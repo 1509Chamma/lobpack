@@ -20,6 +20,14 @@ lobpack convert book.parquet book.lobpack --rename time=ts_recv          # also 
 | `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
 | `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install lobpack[itch]` (Pcodec as the stream coder) |
 
+**Part of a file.** `lobpack.read(path, start=t0, end=t1)` gives the rows whose time (`ts` for `itch`, `ts_recv` for `levels` and `snapshots`)
+is in [t0, t1), and `rows=(i, j)` gives rows i to j - 1; both together give the rows of that range whose time is in [t0, t1).
+The answer is always the slice of a whole read. On an `itch` table written with `lobpack.write(df, path, index=True)`
+(experimental, needs Pcodec) only the pages around the range are decoded, replaying from the nearest stored state of the book:
+on QQQ a one-minute window read in about 8 ms instead of 158 ms for the whole file (one thread). The index costs file size while
+its checkpoints are stored in full: 0.5-1% on thin books, 10% on QQQ and 20% on AAPL, and makes writes slower
+(bench/results/r90_orders_seek.txt). Other files are read whole and then cut.
+
 Extra columns next to a layout are kept. Every value and dtype comes back exactly.
 
 If you sample the book (every second, say) and keep whole snapshots, write them with `layout="snapshots"`: each message lists

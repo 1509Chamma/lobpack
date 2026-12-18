@@ -258,9 +258,26 @@ def _ordc():
     from .experimental import ordc
     return ordc, ordc
 
-def _write_itch(c, coder=None):
+def _write_itch(c, coder=None, index=False):
+    if index: return _write_itch_indexed(c, coder)
     body, meta, ck = _write_itch_body(c, coder)
-    if ck: meta['_ck'] = ck
+    if ck: meta['_secs'] = [(b'ORCK', ck)]      # the replay checkpoint, read only by readers with two threads
+    return body, meta
+
+def _write_itch_indexed(c, coder):
+    """layout version 3: paged streams and a seek table (section ORDC) and replay checkpoints (section ORSK), for read(start=, end=)"""
+    if coder not in (None, 'pcodec'): raise ValueError('index=True needs the pcodec stream coder (coder=None or coder="pcodec")')
+    try:
+        import pcodec  # noqa: F401  (only checks that it is installed)
+    except ImportError:
+        raise ImportError('index=True needs the pcodec package: pip install pcodec') from None
+    from .experimental import ordc, ordc_seek
+    e = np.zeros(len(c['ts']), ordc.EV)
+    for k in ITCH: e[k] = c[k]
+    hd, s = ordc.transform(e); del e
+    body, ck = ordc_seek.encode(hd, s, _threads()); del s
+    meta = dict(layout='itch', version=ordc_seek.VERSION, coder='pcodec', experimental=True, dtypes={k: str(c[k].dtype) for k in ITCH})
+    if ck: meta['_secs'] = [(b'ORSK', ck)]
     return body, meta
 
 def _write_itch_body(c, coder):
@@ -298,7 +315,20 @@ def _write_itch_streams(ordc, hd, s, c, coder, pool=None):
         payload = head + b''.join(enc(s[k]) for k in ordc.STREAMS)
     return payload, dict(layout='itch', version=2 if coder == 'pcodec' else 1, coder=coder, experimental=True, dtypes={k: str(c[k].dtype) for k in ITCH})
 
-def _read_itch(payload, meta, ck=None):
+ITCH_VERSIONS = (1, 2, 3)      # layout versions of the per-order codec this reader knows
+
+def _itch_version(meta):
+    v = meta.get('version', 1)
+    if v not in ITCH_VERSIONS:
+        raise ValueError('this file uses version %r of the per-order layout; this lobpack reads versions %s: upgrade lobpack'
+                         % (v, ', '.join(map(str, ITCH_VERSIONS))))
+    return v
+
+def _read_itch(payload, meta, ck=None, seek=None):
+    if _itch_version(meta) == 3:
+        from .experimental import ordc_seek
+        e = ordc_seek.read_all(payload, seek, _threads())
+        return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
     ordc, ordc_c = _ordc(); n, g, first = struct.unpack_from('<QQQ', payload, 0); o = 24; s = {}
     if meta.get('coder', 'lobpack') == 'pcodec':
         try:
@@ -330,8 +360,67 @@ def _read_itch(payload, meta, ck=None):
     del s
     return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
 
+# ------------------------------------------------------------------------------------------------ part of a file
+def _rows_of(rows, n):
+    """(first, stop) of read(rows=...) as a clipped half-open range of row numbers"""
+    if rows is None: return 0, n
+    try: a, b = rows
+    except (TypeError, ValueError): raise TypeError('rows must be a pair (first, stop)') from None
+    a = 0 if a is None else int(a); b = n if b is None else int(b)
+    if a < 0 or b < 0: raise ValueError('rows must not be negative')
+    return min(a, n), max(min(a, n), min(b, n))
+
+TIME_COLUMN = {'itch': 'ts', 'levels': 'ts_recv', 'snapshots': 'ts_recv'}
+SEEK_KINDS = 'iu'      # time columns a seek table can search (signed or unsigned whole numbers); others are read whole and cut
+
+def _read_part(buf, columns, start, end, rows):
+    """read() with start/end/rows: the indexed itch path when the file has one, else a whole read cut afterwards"""
+    secs = obf6.sections(buf); meta = _meta_of(secs)
+    known = meta is not None and isinstance(meta, dict) and meta.get('schema') == SCHEMA and meta.get('layout') in (*TIME_COLUMN, 'columns')
+    if not known: return _read(buf, columns)      # gives the usual error
+    tcol = TIME_COLUMN.get(meta['layout'])
+    if tcol is None and (start is not None or end is not None): raise ValueError('start and end need a time column; this file has none (use rows=)')
+    if meta['layout'] == 'itch' and _itch_version(meta) == 3: return _read_indexed(buf, secs, meta, columns, start, end, rows)
+    return _read_cut(buf, meta, columns, start, end, rows, tcol)
+
+def _read_cut(buf, meta, columns, start, end, rows, tcol):
+    """a whole read, then the rows asked for: what every partial read must equal"""
+    want = None if columns is None else list(columns)
+    full = _read(buf, None if want is None else list(dict.fromkeys(want + ([tcol] if tcol else []))))      # still checks the names
+    n = len(next(iter(full.values()))) if full else meta['rows']; a, b = _rows_of(rows, n); keep = np.arange(a, b)
+    if start is not None or end is not None:
+        t = full[tcol][a:b]; m = np.ones(len(t), bool)
+        if start is not None: m &= t >= start
+        if end is not None: m &= t < end
+        keep = keep[m]
+    names = meta['order'] if want is None else [k for k in meta['order'] if k in set(want)]
+    return {k: full[k][keep] if len(keep) != n else full[k] for k in names}
+
+def _read_indexed(buf, secs, meta, columns, start, end, rows):
+    """an itch file with a seek table: the event range first, then only the pages and replay it needs"""
+    from .experimental import ordc_seek
+    want = None if columns is None else set(columns)
+    if want is not None and want - set(meta['order']): raise NoSuchColumn('no such column: %s' % ', '.join(sorted(want - set(meta['order']))))
+    a, b = _rows_of(rows, meta['rows']); pg, ck = ordc_seek.open_index(secs[b'ORDC'], secs.get(b'ORSK'))
+    if pg.head['n'] != meta['rows']: raise ValueError('damaged file: the description and the per-order section disagree on the row count')
+    kind = np.dtype(meta['dtypes']['ts']).kind; timed = start is not None or end is not None
+    if timed and kind not in SEEK_KINDS: return _read_cut(buf, meta, columns, start, end, rows, 'ts')      # not whole-number times
+    tr = ordc_seek.event_range(pg, start, end, signed=kind == 'i') if timed else (0, meta['rows'])
+    if tr is None: return _read_cut(buf, meta, columns, start, end, rows, 'ts')      # times go backwards somewhere: not one run of rows
+    a, b = max(a, tr[0]), min(b, tr[1]); b = max(a, b); out = {}
+    if want is None or want & set(ITCH):
+        e = ordc_seek.read_range(pg, ck, a, b)
+        out.update({k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH})
+    if b'COLS' in secs:
+        ext = set(meta['extra']) if want is None else want & set(meta['extra'])
+        if ext:
+            g = _unpack_generic(secs[b'COLS'], ext)
+            for k in ext: d, kd, dt = meta['extra'][k]; out[k] = _from_ints(g[k][a:b], d, kd, dt)
+    names = meta['order'] if want is None else [k for k in meta['order'] if k in want]
+    return {k: out[k] for k in names}
+
 # ------------------------------------------------------------------------------------------------ public API
-def write(df, path=None, layout='auto', coder=None):
+def write(df, path=None, layout='auto', coder=None, index=False):
     """Store a pandas or Polars DataFrame, or a dict of numpy arrays, as a lobpack file.
 
     The file is read back and compared with `df`, column by column, before this returns: if anything differed, an error is
@@ -356,6 +445,9 @@ def write(df, path=None, layout='auto', coder=None):
     coder : {None, 'pcodec', 'lobpack'}, optional
         ``'itch'`` layout only (experimental): the coder for the event streams. By default Pcodec is used when it is
         installed and the package's own coder otherwise; ``'lobpack'`` makes a file that reads without Pcodec.
+    index : bool, default False
+        ``'itch'`` layout only, needs Pcodec (experimental): also store a seek table and replay checkpoints, so that
+        ``read(start=, end=, rows=)`` decodes only the part of the file it returns. The file is larger (docs/USAGE.md).
 
     Returns
     -------
@@ -365,7 +457,7 @@ def write(df, path=None, layout='auto', coder=None):
     Raises
     ------
     ValueError
-        If the columns differ in length, `layout` is not one of the names above, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
+        If the columns differ in length, `layout` is not one of the names above, `index` is set for a layout other than ``'itch'``, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
         ``C``, ``X``, ``D`` or ``U``.
     TypeError
         If `df` is not a table, or a column is not numeric.
@@ -397,7 +489,8 @@ def write(df, path=None, layout='auto', coder=None):
         if not why: body, meta = _write_levels(c, None)
         if body is None and why is None: why = meta
         if body is not None and note: meta['note'] = 'stored as levels: ' + note
-    elif layout == 'itch': body, meta = _write_itch(c, coder)
+    elif layout == 'itch': body, meta = _write_itch(c, coder, index)
+    if index and layout != 'itch': raise ValueError('index=True applies to the itch layout only (levels files are always indexed by block)')
     if body is None:
         if layout != 'columns' and why: meta_note = 'stored column by column: ' + why
         else: meta_note = None
@@ -409,26 +502,34 @@ def write(df, path=None, layout='auto', coder=None):
         q, d, kd = _as_ints(c[k]); ints[k] = q; kinds[k] = [d, kd, str(c[k].dtype)]
     meta.update(schema=SCHEMA, rows=n, order=names, extra=kinds)
     secs = [(b'COLS', _pack_generic(ints))] if ints else []
-    ck = meta.pop('_ck', b''); ms = _meta_section(meta)      # ORCK: the replay checkpoint, read only by readers with two threads
+    extra = meta.pop('_secs', []); ms = _meta_section(meta)      # ORCK or ORSK: the codec's checkpoints
     if meta['layout'] in ('levels', 'snapshots'): out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
-    elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + ([(b'ORCK', ck)] if ck else []) + secs + [ms])
+    elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + extra + secs + [ms])
     else: out = _container(secs + [ms])
-    _check_back(out, c, names, meta['layout'])
+    _check_back(out, c, names, meta['layout'], body, dict(extra).get(b'ORSK'))
     if path is not None:
         tmp = str(path) + '.part'
         with open(tmp, 'wb') as f: f.write(out)
         os.replace(tmp, path)
     return out
 
-def _check_back(out, c, names, layout):
+def _check_back(out, c, names, layout, body=None, checkpoints=None):
     """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
-    through the same code as read(), so the check never holds a whole decoded table (a third less peak memory)."""
+    through the same code as read(), so the check never holds a whole decoded table (a third less peak memory). checkpoints:
+    section ORSK of an indexed itch file, checked against its section ORDC (body) without parsing the file again."""
     def same(k, a, b):
         if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
             raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
     if layout not in ('levels', 'snapshots'):
         back = read(out)
         for k in names: same(k, np.asarray(c[k]), back[k])
+        del back
+        if checkpoints:      # an indexed itch file: every checkpoint must be the state its segment's replay ends in
+            from .experimental import ordc_seek
+            try:
+                ordc_seek.verify(body, checkpoints, _threads())
+            except ValueError:
+                raise RuntimeError('internal error: a replay checkpoint does not read back exactly; nothing written') from None
         return
     secs = obf6.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in obf6._index(out, True)[0]]
     core = [k for k in names if k in LEVELS]; r0 = m0 = 0
@@ -443,7 +544,7 @@ def _check_back(out, c, names, layout):
         back = read(out, rest)
         for k in rest: same(k, np.asarray(c[k]), back[k])
 
-def read(src, columns=None):
+def read(src, columns=None, start=None, end=None, rows=None):
     """Read a file written by `write` into numpy arrays.
 
     Parameters
@@ -453,16 +554,23 @@ def read(src, columns=None):
     columns : list of str, optional
         Only these columns. Columns stored by themselves are then not decoded at all; the order-book codec's own columns are
         decoded together, but only those asked for are returned.
+    start, end : int, optional
+        Only the rows whose time t (``ts`` in the itch layout, ``ts_recv`` in the levels and snapshots layouts) has
+        start <= t < end.
+    rows : (int or None, int or None), optional
+        Only rows first to stop - 1, numbered from 0. With `start` or `end` too: the rows of this range whose time is in range.
 
     Returns
     -------
     dict of str to numpy.ndarray
-        One array per column, in the order they were written, each with the dtype it was written with.
+        One array per column, in the order they were written, each with the dtype it was written with. A part of a file is
+        always what slicing a whole read gives: an itch file written with ``index=True`` decodes only the pages around the
+        range, other files are read whole and then cut.
 
     Raises
     ------
     ValueError
-        If the file is damaged or was not written by `write`.
+        If the file is damaged or was not written by `write`, or `start` or `end` is given for a file without a time column.
     KeyError
         If `columns` names a column the file does not have.
 
@@ -479,6 +587,7 @@ def read(src, columns=None):
     """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     try:
+        if start is not None or end is not None or rows is not None: return _read_part(buf, columns, start, end, rows)
         return _read(buf, columns)
     except (ValueError, NoSuchColumn, ImportError):
         raise
@@ -497,7 +606,7 @@ def _read(buf, columns):
     out = {}
     core = LEVELS if meta['layout'] in ('levels', 'snapshots') else ITCH if meta['layout'] == 'itch' else ()
     if core and (want is None or want & set(core)):          # the codec decodes its columns together
-        out.update(_read_levels(buf, meta, want, secs) if core is LEVELS else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK')))
+        out.update(_read_levels(buf, meta, want, secs) if core is LEVELS else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK'), secs.get(b'ORSK')))
     if b'COLS' in secs:
         ext = set(meta['extra']) if want is None else want & set(meta['extra'])
         if ext:

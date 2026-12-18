@@ -1,0 +1,141 @@
+Round 90 (engineering): random access for the per-order layout, first step (paged streams, seek table, full checkpoints).
+Branch feat/orders-seek against main (0.28.0, built side by side as lobpack_main). Script: bench/orders_seek.py in the branch;
+raw per-run times in r90_orders_seek.json. Hot runs (file bytes in memory), paired: each round runs every variant once in a
+rotating order; medians with 95% bootstrap intervals of the median, and of the per-round paired difference against main.
+Stocks: QQQ (locate 6449) and AA (2) through bench/harness.itch_table; deep: AAPL (14, extracted for round 87 into
+bench/proto/r87/ev/, the deepest book available, ~39,600 live orders); thin: A (1, 86,743 events, ~180 live orders), the
+largest of the other stocks in data/itch/ev/ (the rest there are 9,583-40,708 events and 140-153 live orders).
+
+MACHINE LOAD (read this first): 2 cores. The 1-minute load average stayed 1.05-1.34 for the whole run, i.e. about one core busy
+with other work; before the run another session's process (python models.py ...) was seen at 99% of a core. Two-thread figures
+are therefore the least reliable (one thread often waits for a core), and QQQ's one-thread whole read (158-173 ms, 46-50 ns per
+event) is about 2.5x round 80's 17 ns per event on a quiet machine. Paired rounds put the drift on every variant alike.
+
+SUMMARY
+ Size, write(index=True) vs main's default file (default writes are byte-identical to main on all four stocks):
+   QQQ +10.36% (paged streams + seek table +0.0125 bits/event, checkpoints +3.280)   AA +1.05% (+0.0245, +0.315)
+   AAPL +20.21% (-0.1135, +8.172)   A +0.45% (+0.0228, +0.139)
+   The paged streams are free, as round 87 found (AAPL's are smaller); the cost is full checkpoints on deep books, which
+   chained deltas (the next pull request; round 87: ~1% of the file up to 16k live orders, 2.8% on AAPL) are meant to remove.
+ Whole-file reads of files written by main, branch vs main: no difference beyond noise on any stock or thread count
+   (QQQ +2.4 ms [-2.6, +6.6] and -1.4 [-4.6, +1.9]; AA -0.02 [-0.19, +0.03] and -0.15 [-0.22, +0.02]; AAPL -0.7 [-1.3, +0.5]
+   and -1.1 [-3.6, +4.1]; A -0.01 [-0.05, +0.03] and -0.04 [-0.07, -0.01]).
+ Whole-file reads of index files vs main files: 1 thread QQQ -11.1 ms (-6%), AA +1.0 (+9%), AAPL +2.4 (+4%), A +0.4 (+17%);
+   2 threads QQQ +13.6 ms (+20%, [+8.1, +16.1]), AA +1.0 (+10%), AAPL +4.7 (+8%, [+0.4, +10.1]), A +0.4 (+17%). The cost is
+   one Pcodec call per page (3,117 pages on QQQ) instead of one per stream, and with two threads those calls contend for the
+   GIL: decoding QQQ's pages took 48 ms on one thread and 41 on two in a separate paired check.
+ Writes, index=True vs main (includes the read-back check, which now also replays every checkpoint): 1 thread QQQ +202 ms
+   (+25%), AA +30 (+42%), AAPL +92 (+18%), A +8 (+50%); 2 threads +253, +28, +134, +8 ms. Default writes: no difference.
+ Range reads from index files, 1 thread, 200 random targets each (window start = the time of a uniformly random event);
+   median / p95 against a whole read (1 thread) of the same file; every result equal to the slice of a whole read:
+   QQQ   1 s 8.1 / 9.8 ms, 1 min 7.7 / 9.6, one event 5.7 / 6.5; whole read 158 ms: 19-28x faster
+   AA    1 s 1.8 / 2.2 ms, 1 min 1.9 / 2.2, one event 1.4 / 1.8; whole read 12.6 ms: 7-9x
+   AAPL  1 s 6.0 / 7.8 ms, 1 min 6.5 / 8.5, one event 5.8 / 7.9; whole read 71 ms: 11-12x
+   A     1 s 1.3 / 1.7 ms, 1 min 1.3 / 1.7, one event 1.2 / 1.7; whole read 2.9 ms: 2.2-2.4x
+   Of each QQQ range read, 3.5 ms is lobpack.read checking the checksum of the whole file and copying its sections
+   (obf6.sections; AAPL 2.0 ms): zero-copy sections and per-chunk checksums would take most of it away (not in this change).
+   Reading from a path also reads the whole file from disk first; these runs pass bytes already in memory.
+
+RAW LOG
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['1.05', '1.08', '1.03'], 2026-12-18T20:10:57Z
+baseline /tmp/base_pkg/lobpack_main/__init__.py (0.28.0); branch /home/claude/wt/orders-seek/lobpack/__init__.py
+
+== 6449: 3,448,973 events, checkpoints 52 every 65536 events, mean live orders at checkpoints 6601
+size  main 13,421,149 B (31.131 bits/event); this branch default 13,421,149 B (byte-identical to main: True)
+      index=True 14,811,521 B (34.356 bits/event, +10.36% vs main): ORDC 13,397,097 (main ORDC 13,391,702, main ORCK 29,194), ORSK 1,414,171
+      paged streams + seek table vs main streams: +0.0125 bits/event; checkpoints 3.2802 bits/event
+whole read, 1 thread(s), 15 paired rounds (load before ['1.05', '1.08', '1.03'], after ['1.20', '1.11', '1.05']):
+  main reads main file       median   172.55 ms [95% CI 170.57-175.20], p95 178.31
+  branch reads main file     median   173.56 ms [95% CI 171.18-175.63], p95 211.53; vs main +2.39 ms [-2.61, +6.64]
+  branch reads index file    median   163.88 ms [95% CI 159.11-165.65], p95 173.94; vs main -11.06 ms [-12.63, -6.09]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.20', '1.11', '1.05'], after ['1.34', '1.14', '1.06']):
+  main reads main file       median    69.08 ms [95% CI 65.06-72.68], p95 120.70
+  branch reads main file     median    68.05 ms [95% CI 64.35-72.57], p95 118.67; vs main -1.42 ms [-4.63, +1.91]
+  branch reads index file    median    84.25 ms [95% CI 79.83-86.20], p95 125.92; vs main +13.57 ms [+8.09, +16.09]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.34', '1.14', '1.06'], after ['1.29', '1.14', '1.06']):
+  main write                 median    808.2 ms, min 740.5, max 850.3
+  branch write               median    781.5 ms, min 748.1, max 912.1; vs main +31.0 ms [-60.1, +100.8]
+  branch write index=True    median    994.7 ms, min 946.8, max 1039.0; vs main +202.4 ms [+150.2, +254.2]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.29', '1.14', '1.06'], after ['1.25', '1.13', '1.05']):
+  main write                 median    573.4 ms, min 550.2, max 652.7
+  branch write               median    584.3 ms, min 582.1, max 666.4; vs main +10.8 ms [-67.8, +102.9]
+  branch write index=True    median    834.0 ms, min 797.7, max 884.1; vs main +253.0 ms [+162.6, +320.5]
+range reads from the index file, 1 thread, 200 random targets each (load before ['1.23', '1.13', '1.05']); a whole read takes 157.74 ms (median of 15); every read first checks the checksums of the whole file (obf6.sections, which also copies each section): 3.49 ms of every range read below:
+  1 s           median   8.120 ms, p95   9.840 ms (whole read / median   19.4x); events returned median 175, p95 547; all equal to slices
+  1 min         median   7.745 ms, p95   9.567 ms (whole read / median   20.4x); events returned median 8,621, p95 17,946; all equal to slices
+  single event  median   5.669 ms, p95   6.543 ms (whole read / median   27.8x); events returned median 1, p95 1; all equal to slices
+
+== 2: 394,502 events, checkpoints 12 every 32768 events, mean live orders at checkpoints 272
+size  main 1,593,477 B (32.314 bits/event); this branch default 1,593,477 B (byte-identical to main: True)
+      index=True 1,610,245 B (32.654 bits/event, +1.05% vs main): ORDC 1,594,455 (main ORDC 1,593,245, main ORCK 0), ORSK 15,538
+      paged streams + seek table vs main streams: +0.0245 bits/event; checkpoints 0.3151 bits/event
+whole read, 1 thread(s), 15 paired rounds (load before ['1.21', '1.13', '1.05'], after ['1.21', '1.13', '1.05']):
+  main reads main file       median    10.50 ms [95% CI 10.31-10.72], p95 13.45
+  branch reads main file     median    10.56 ms [95% CI 10.33-10.65], p95 10.78; vs main -0.02 ms [-0.19, +0.03]
+  branch reads index file    median    11.58 ms [95% CI 11.52-11.83], p95 12.19; vs main +0.99 ms [+0.86, +1.23]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.21', '1.13', '1.05'], after ['1.19', '1.13', '1.05']):
+  main reads main file       median    10.52 ms [95% CI 10.47-10.77], p95 11.27
+  branch reads main file     median    10.48 ms [95% CI 10.33-10.65], p95 11.03; vs main -0.15 ms [-0.22, +0.02]
+  branch reads index file    median    11.75 ms [95% CI 11.53-11.79], p95 12.03; vs main +1.04 ms [+0.96, +1.30]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.19', '1.13', '1.05'], after ['1.19', '1.13', '1.05']):
+  main write                 median     71.2 ms, min 69.1, max 73.6
+  branch write               median     71.5 ms, min 69.4, max 85.3; vs main +1.8 ms [-1.2, +2.4]
+  branch write index=True    median    100.7 ms, min 99.5, max 103.0; vs main +29.6 ms [+28.3, +31.0]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.19', '1.13', '1.05'], after ['1.19', '1.13', '1.05']):
+  main write                 median     61.0 ms, min 59.3, max 84.7
+  branch write               median     61.2 ms, min 59.4, max 64.7; vs main +0.3 ms [-1.4, +2.2]
+  branch write index=True    median     88.5 ms, min 85.4, max 109.5; vs main +27.5 ms [+25.8, +28.4]
+range reads from the index file, 1 thread, 200 random targets each (load before ['1.19', '1.13', '1.05']); a whole read takes 12.55 ms (median of 15); every read first checks the checksums of the whole file (obf6.sections, which also copies each section): 0.34 ms of every range read below:
+  1 s           median   1.774 ms, p95   2.213 ms (whole read / median    7.1x); events returned median 24, p95 141; all equal to slices
+  1 min         median   1.877 ms, p95   2.214 ms (whole read / median    6.7x); events returned median 1,063, p95 2,039; all equal to slices
+  single event  median   1.438 ms, p95   1.832 ms (whole read / median    8.7x); events returned median 1, p95 1; all equal to slices
+
+== 14.ev: 1,656,597 events, checkpoints 12 every 131072 events, mean live orders at checkpoints 39578
+size  main 7,520,361 B (36.317 bits/event); this branch default 7,520,361 B (byte-identical to main: True)
+      index=True 9,040,324 B (43.657 bits/event, +20.21% vs main): ORDC 7,347,915 (main ORDC 7,371,411, main ORCK 148,696), ORSK 1,692,155
+      paged streams + seek table vs main streams: -0.1135 bits/event; checkpoints 8.1717 bits/event
+whole read, 1 thread(s), 15 paired rounds (load before ['1.17', '1.12', '1.05'], after ['1.24', '1.14', '1.06']):
+  main reads main file       median    68.35 ms [95% CI 68.03-68.71], p95 70.80
+  branch reads main file     median    67.77 ms [95% CI 67.43-68.51], p95 69.21; vs main -0.67 ms [-1.29, +0.49]
+  branch reads index file    median    70.27 ms [95% CI 69.78-72.56], p95 77.42; vs main +2.43 ms [+1.52, +3.78]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.24', '1.14', '1.06']):
+  main reads main file       median    59.77 ms [95% CI 46.89-63.78], p95 69.35
+  branch reads main file     median    62.17 ms [95% CI 43.33-66.33], p95 67.58; vs main -1.09 ms [-3.61, +4.12]
+  branch reads index file    median    64.37 ms [95% CI 55.77-65.47], p95 69.50; vs main +4.72 ms [+0.42, +10.10]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.28', '1.15', '1.06']):
+  main write                 median    513.8 ms, min 475.7, max 534.6
+  branch write               median    515.7 ms, min 492.4, max 527.4; vs main +7.3 ms [-18.9, +16.8]
+  branch write index=True    median    607.1 ms, min 559.6, max 627.3; vs main +92.5 ms [+61.8, +102.9]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.28', '1.15', '1.06'], after ['1.26', '1.15', '1.06']):
+  main write                 median    370.6 ms, min 367.2, max 504.3
+  branch write               median    387.7 ms, min 363.3, max 470.7; vs main -2.5 ms [-33.7, +65.5]
+  branch write index=True    median    511.5 ms, min 501.9, max 529.9; vs main +133.5 ms [+25.6, +148.8]
+range reads from the index file, 1 thread, 200 random targets each (load before ['1.26', '1.15', '1.06']); a whole read takes 70.87 ms (median of 15); every read first checks the checksums of the whole file (obf6.sections, which also copies each section): 1.97 ms of every range read below:
+  1 s           median   6.031 ms, p95   7.829 ms (whole read / median   11.8x); events returned median 71, p95 338; all equal to slices
+  1 min         median   6.457 ms, p95   8.510 ms (whole read / median   11.0x); events returned median 3,761, p95 15,536; all equal to slices
+  single event  median   5.819 ms, p95   7.928 ms (whole read / median   12.2x); events returned median 1, p95 1; all equal to slices
+
+== 1: 86,743 events, checkpoints 2 every 32768 events, mean live orders at checkpoints 178
+size  main 394,090 B (36.346 bits/event); this branch default 394,090 B (byte-identical to main: True)
+      index=True 395,866 B (36.509 bits/event, +0.45% vs main): ORDC 394,106 (main ORDC 393,859, main ORCK 0), ORSK 1,509
+      paged streams + seek table vs main streams: +0.0228 bits/event; checkpoints 0.1392 bits/event
+whole read, 1 thread(s), 15 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.24', '1.14', '1.06']):
+  main reads main file       median     2.40 ms [95% CI 2.38-2.43], p95 2.46
+  branch reads main file     median     2.39 ms [95% CI 2.37-2.42], p95 2.46; vs main -0.01 ms [-0.05, +0.03]
+  branch reads index file    median     2.81 ms [95% CI 2.79-2.85], p95 2.87; vs main +0.41 ms [+0.36, +0.42]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.24', '1.14', '1.06']):
+  main reads main file       median     2.41 ms [95% CI 2.41-2.44], p95 2.48
+  branch reads main file     median     2.39 ms [95% CI 2.36-2.42], p95 2.45; vs main -0.04 ms [-0.07, -0.01]
+  branch reads index file    median     2.83 ms [95% CI 2.80-2.83], p95 2.92; vs main +0.40 ms [+0.36, +0.42]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.24', '1.14', '1.06']):
+  main write                 median     16.2 ms, min 15.8, max 17.4
+  branch write               median     16.3 ms, min 15.9, max 17.9; vs main -0.0 ms [-0.5, +0.6]
+  branch write index=True    median     24.6 ms, min 23.7, max 24.9; vs main +8.0 ms [+7.5, +8.5]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.24', '1.14', '1.06'], after ['1.22', '1.14', '1.06']):
+  main write                 median     16.5 ms, min 15.9, max 16.9
+  branch write               median     16.4 ms, min 16.0, max 18.2; vs main +0.1 ms [-0.3, +0.3]
+  branch write index=True    median     24.5 ms, min 24.1, max 26.6; vs main +8.4 ms [+7.7, +9.7]
+range reads from the index file, 1 thread, 200 random targets each (load before ['1.22', '1.14', '1.06']); a whole read takes 2.88 ms (median of 15); every read first checks the checksums of the whole file (obf6.sections, which also copies each section): 0.05 ms of every range read below:
+  1 s           median   1.325 ms, p95   1.722 ms (whole read / median    2.2x); events returned median 9, p95 44; all equal to slices
+  1 min         median   1.325 ms, p95   1.706 ms (whole read / median    2.2x); events returned median 291, p95 963; all equal to slices
+  single event  median   1.179 ms, p95   1.745 ms (whole read / median    2.4x); events returned median 1, p95 1; all equal to slices

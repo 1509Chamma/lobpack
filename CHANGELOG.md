@@ -31,6 +31,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   between them wherever that is smaller, block by block, and `read` gives the snapshots back. 3.1 times smaller than `levels`
   on Coinbase ETH-USD at full depth every second, never more than a few bytes larger (decision 0006). `lobpack info`
   describes these files too, with how many blocks store changes between snapshots.
+- Random access for the experimental per-order (`itch`) layout: `write(..., index=True)` stores paged streams, a seek table and
+  replay checkpoints, and `read(path, start=, end=, rows=)` returns a time or row range by decoding only the pages it needs
+  (QQQ: one minute in about 8 ms instead of 158 ms for the whole file). `start`, `end` and `rows` work on every file; files
+  without an index are read whole and cut. Index files are 0.5-20% larger until checkpoints are stored as deltas.
 
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
@@ -44,6 +48,9 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 **Format**
 - Flag bit 17 of a block marks a block of changes between snapshots (docs/SPEC.md section 3b), written only in the new
   `snapshots` layout. Files in every other layout are unchanged; older versions refuse `snapshots` files with an error.
+- Per-order layout version 3 (section `ORDC`) and section `ORSK`, written only with `index=True` (docs/SPEC.md 10g, 10h,
+  docs/decisions/0008). Readers before this version reject such files as damaged rather than misread them; files of
+  versions 1 and 2 and default writes are unchanged, byte for byte.
 
 **Changed**
 - The C core builds with MSVC and on ARM, so lobpack now installs and is tested on macOS (Apple silicon) and Windows as well as

@@ -319,3 +319,120 @@ def test_ordc_without_pdep_writes_the_same_bytes():
         b = lobpack.write(t, coder='lobpack'); back = lobpack.read(b)
     finally: ordc.L.ordc_use_pdep(int(on))
     assert a == b and all(np.array_equal(back[k], t[k]) for k in t)
+# ---- random access for the per-order layout (write(index=True), read(start=, end=, rows=))
+def _itch_small():
+    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); return {k: np.ascontiguousarray(e[k]) for k in e.dtype.names}
+
+def _small_grid(monkeypatch):
+    """pages of 128 events in chunks of 512 and checkpoints every 256 or 512 events, so 3,000 events cross every kind of boundary"""
+    from lobpack.experimental import ordc_seek as S
+    monkeypatch.setattr(S, 'PAGE_EVENTS', 128); monkeypatch.setattr(S, 'CHUNK_EVENTS', 512); monkeypatch.setattr(S, 'PAGES_PER_CHUNK', 4)
+    monkeypatch.setattr(S, 'CK_GRID', 256); monkeypatch.setattr(S, 'CK_SPACING', ((10, 256), (1_000_000, 512)))
+    monkeypatch.setattr(S, 'THREADS_MIN_EVENTS', 1000)
+    return S
+
+def _same(r, ref):
+    assert list(r) == list(ref)
+    for k in ref: assert r[k].dtype == ref[k].dtype and np.array_equal(r[k], ref[k]), k
+
+def test_itch_index_ranges_equal_slices_of_a_whole_read(monkeypatch):
+    """every range read (by rows, by time, both, empty, at page, chunk and checkpoint boundaries) equals the slice of a whole read"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    S = _small_grid(monkeypatch); t = _itch_small(); t['extra'] = np.arange(len(t['ts']), dtype=np.int32) * 3
+    b = lobpack.write(t, index=True); secs = obf6.sections(b); n = len(t['ts'])
+    assert lobpack.frames.meta(b)['version'] == 3 and b'ORSK' in secs and b'ORCK' not in secs
+    ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])); assert ck.spacing == 512 and len(ck) == 5
+    for th in ('1', '2'):
+        monkeypatch.setenv('LOBPACK_THREADS', th); _same(lobpack.read(b), t)
+    rng = np.random.default_rng(90); edges = [0, 1, n - 1, n] + [m + d for m in range(128, n, 128) for d in (-1, 0, 1)]
+    ts = t['ts']
+    for it in range(400):
+        if it % 3 == 0: i, j = sorted(int(x) for x in rng.choice(edges, 2))
+        else: i = int(rng.integers(0, n + 1)); j = int(rng.integers(i, n + 1))
+        if it % 7 == 0: j = i                                                  # empty
+        _same(lobpack.read(b, rows=(i, j)), {k: v[i:j] for k, v in t.items()})
+        s0 = int(ts[min(i, n - 1)]) + int(rng.integers(-2, 3)); s1 = s0 + int(rng.choice([0, 1, 10**6, 10**9, 10**12]))
+        m = (ts >= s0) & (ts < s1)
+        _same(lobpack.read(b, start=s0, end=s1), {k: v[m] for k, v in t.items()})
+        m2 = m.copy(); m2[:i] = False; m2[j:] = False
+        _same(lobpack.read(b, start=s0, end=s1, rows=(i, j), columns=['price', 'extra']), {k: t[k][m2] for k in ('price', 'extra')})
+    _same(lobpack.read(b, start=int(ts[-1]) + 1), {k: v[:0] for k, v in t.items()})
+    _same(lobpack.read(b, end=int(ts[0])), {k: v[:0] for k, v in t.items()})
+    _same(lobpack.read(b, rows=(None, 10)), {k: v[:10] for k, v in t.items()})
+
+def test_itch_index_default_grid_and_unsorted_times(monkeypatch):
+    """the shipped grid on a short table (one page, no checkpoint), and times that go backwards (read whole, then cut)"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    t = _itch_small(); b = lobpack.write(t, index=True); assert b'ORSK' not in obf6.sections(b)
+    _same(lobpack.read(b, rows=(5, 2000)), {k: v[5:2000] for k, v in t.items()})
+    u = dict(t); u['ts'] = t['ts'].copy(); u['ts'][100] = u['ts'][0] - 1; S = _small_grid(monkeypatch); b = lobpack.write(u, index=True)
+    s0, s1 = int(u['ts'][50]), int(u['ts'][2500]); m = (u['ts'] >= s0) & (u['ts'] < s1)
+    assert S.event_range(S.Paged(obf6.sections(b)[b"ORDC"]), s0, s1) is None
+    _same(lobpack.read(b, start=s0, end=s1), {k: v[m] for k, v in u.items()})
+
+def test_itch_index_time_bounds_and_signs(monkeypatch):
+    """time ranges seek in the order of the column's type: bounds outside its range, signed times on either side of 0, and
+    times that wrap around 2^64 (sorted gaps, unsorted times) all give what cutting a whole read gives"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    S = _small_grid(monkeypatch); t = _itch_small(); n = len(t['ts'])
+    def check(u, bounds):
+        b = lobpack.write(u, index=True); ts = u['ts'].astype(object)
+        for s0, s1 in bounds:
+            m = np.array([(s0 is None or x >= s0) and (s1 is None or x < s1) for x in ts], bool)
+            _same(lobpack.read(b, start=s0, end=s1), {k: v[m] for k, v in u.items()})
+        return b
+    big = 2**64; t0 = int(t['ts'][0]); mid = int(t['ts'][n // 2])
+    check(t, [(-1, None), (None, big), (-big, big), (mid + 0.5, None), (None, mid + 0.5), (big - 1, None)])
+    for lo in (-10**14, -(2**63)):      # signed times: all negative, then starting at the most negative int64
+        u = dict(t); u['ts'] = (t['ts'].astype(np.int64) - t0 + lo).astype(np.int64)
+        b = check(u, [(0, None), (-1, None), (None, 0), (lo, lo + 10**6), (-(2**63) - 5, None), (None, big)])
+        assert S.Paged(obf6.sections(b)[b'ORDC']).sorted
+    u = dict(t); u['ts'] = (t['ts'].astype(np.int64) - t0 - 10**6).astype(np.int64)      # crosses 0: int64 and uint64 orders disagree
+    b = check(u, [(0, None), (-500, 500), (None, -1)]); assert not S.Paged(obf6.sections(b)[b'ORDC']).sorted
+    u = dict(t); u['ts'] = (t['ts'] - np.uint64(t0) + np.uint64(big - 2000)).astype(np.uint64)      # wraps around 2^64: gaps all >= 0
+    b = check(u, [(1, None), (0, 2**63), (big - 2000, None)]); assert not S.Paged(obf6.sections(b)[b'ORDC']).sorted
+
+
+def test_itch_ranges_without_an_index_and_on_levels():
+    """read(start=, end=, rows=) on files without an index reads whole and cuts: same answer"""
+    t = _itch_small(); b = lobpack.write(t, coder='lobpack'); s0, s1 = int(t['ts'][300]), int(t['ts'][1700]); m = (t['ts'] >= s0) & (t['ts'] < s1)
+    _same(lobpack.read(b, start=s0, end=s1), {k: v[m] for k, v in t.items()})
+    _same(lobpack.read(b, rows=(7, 9), columns=['type']), {'type': t['type'][7:9]})
+    n = 40; c = dict(ts_recv=np.arange(n, dtype=np.int64) * 1000 + 10**18, ts_exch=np.arange(n, dtype=np.int64) * 1000 + 10**18 - 5000,
+                     msg=np.arange(n, dtype=np.int64), side=np.where(np.arange(n) % 2 == 0, 1, -1).astype(np.int8),
+                     price=10_000 + np.where(np.arange(n) % 2 == 0, -1, 1), size=np.arange(1, n + 1, dtype=np.int64))
+    b = lobpack.write(c); r = lobpack.read(b, start=10**18 + 5000, end=10**18 + 9000)
+    _same(r, {k: v[5:9] for k, v in c.items()})
+    try:
+        lobpack.read(lobpack.write({'x': np.arange(5)}), start=1); assert False
+    except ValueError: pass
+    try:
+        lobpack.read(lobpack.write({'x': np.arange(5)}), columns=['missing'], rows=(0, 5)); assert False
+    except KeyError: pass
+
+def test_itch_index_version_errors_and_damage(monkeypatch):
+    """a version 3 section is rejected by the version 1 and 2 parsers (never misread); an unknown version names itself; damage is caught"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    from lobpack import frames
+    _small_grid(monkeypatch); t = _itch_small(); b = lobpack.write(t, index=True); secs = obf6.sections(b); m = frames.meta(b)
+    for old in (dict(m, version=2, coder='pcodec'), dict(m, version=1, coder='lobpack')):      # what readers before version 3 would do
+        with pytest.raises(ValueError): frames._read_itch(secs[b'ORDC'], old)
+    with pytest.raises(ValueError, match='version 4'): frames._read_itch(secs[b'ORDC'], dict(m, version=4))
+    rng = np.random.default_rng(3); caught = 0
+    for _ in range(60):
+        bad = bytearray(b); at = int(rng.integers(16, len(b))); bad[at] ^= 1 << int(rng.integers(8))
+        try:
+            r = lobpack.read(bytes(bad), rows=(1000, 2000)); assert all(np.array_equal(r[k], t[k][1000:2000]) for k in t)
+        except ValueError: caught += 1
+    assert caught > 50      # every section has its own checksum; the few misses are bytes outside what this read touches
+
+def test_itch_index_empty_book_at_checkpoints(monkeypatch):
+    """every order deleted right after it is added: the book is empty at every checkpoint, which then has no body columns"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    _small_grid(monkeypatch); n = 3000; i = np.arange(n)
+    t = dict(ts=(10**12 + i * 1000).astype(np.uint64), ref=(i // 2 + 1).astype(np.uint64), new_ref=np.zeros(n, np.uint64),
+             shares=np.full(n, 100, np.uint32), price=(1000 + (i // 2) % 7).astype(np.uint32),
+             type=np.where(i % 2 == 0, ord('A'), ord('D')).astype(np.uint8), side=np.where(i % 4 < 2, ord('B'), ord('S')).astype(np.uint8))
+    t['shares'][1::2] = 0; t['price'][1::2] = 0; t['side'][1::2] = 0
+    b = lobpack.write(t, index=True); assert b'ORSK' in obf6.sections(b)
+    for a, z in ((0, n), (255, 1025), (512, 513), (2999, 3000)): _same(lobpack.read(b, rows=(a, z)), {k: v[a:z] for k, v in t.items()})

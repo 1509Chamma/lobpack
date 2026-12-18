@@ -216,20 +216,27 @@ static int64_t inv_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **
 done:
     free(f.w); free(f.c); free(o); free(fr); free(slot); return rc;
 }
-#define PUTC(k) do { cols->ts[k] = x->ts; cols->ref[k] = x->ref; cols->new_ref[k] = x->new_ref; cols->shares[k] = x->shares; cols->price[k] = x->price; cols->type[k] = x->type; cols->side[k] = x->side; } while (0)
+/* event i goes to row i - o0 of the columns; events before o0 are replayed but not written (a range read starts at a checkpoint
+   before its first event) */
+#define PUTC(i) do { if (all || (i) >= o0) { int64_t k_ = (i) - o0; cols->ts[k_] = x->ts; cols->ref[k_] = x->ref; cols->new_ref[k_] = x->new_ref; cols->shares[k_] = x->shares; cols->price[k_] = x->price; cols->type[k_] = x->type; cols->side[k_] = x->side; } } while (0)
 /* straight into the seven columns: no event buffer */
 /* Checkpoints: the replay state at event i0 = stream positions, running sums and the live orders in arrival order (their
    ranks depend only on that order). A reader with two threads replays [0, i0) and [i0, n) at once; the first half must end at exactly
    the checkpoint's stream positions and live count, so a checkpoint that does not match the file is reported as damage. */
 typedef struct { int64_t pos[NS]; uint64_t ts, prev_ref, prev_match, last_px[256]; int64_t L; uint64_t *ref; int32_t *shares; uint32_t *price; } ck_t;
-static int64_t seg_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, const cols_t *cols,
-                        int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect) {
+/* all = 1: every event is written (o0 <= i0); a constant at each call, so the whole-file replay has no per-event test */
+LP_INLINE int64_t seg_body(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt,
+                        const cols_t *cols, int64_t o0, const int all, int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect) {
     int64_t pos[NS] = {0}; int rc = 0; if (i0 < 0 || i1 > n || i0 > i1) return -1; if (ck) for (int k = 0; k < NS; k++) { if (ck->pos[k] < 0 || ck->pos[k] > cnt[k]) return -1; pos[k] = ck->pos[k]; }
+    if (ck && (ck->L < 0 || ck->L > n)) return -1;
 #define GET(k, v) do { if (pos[k] >= cnt[k]) { rc = -1; goto done; } (v) = S[k][pos[k]++]; } while (0)
-    bm_t f; bm_init(&f, n + 2); int32_t *slot = malloc((n + 2) * sizeof(int32_t)); int64_t cap = 1024, nfree = 0, used = 0;
+    /* sequence numbers count the checkpoint's live orders and then the orders added in [i0, i1): a segment's tables are sized
+       by the segment, not by the whole file */
+    int64_t nseq = (ck ? ck->L : 0) + (i1 - i0) + 2;
+    bm_t f; bm_init(&f, nseq); int32_t *slot = malloc(nseq * sizeof(int32_t)); int64_t cap = 1024, nfree = 0, used = 0;
     ord_t *o = malloc(cap * sizeof(ord_t)); int32_t *fr = malloc(cap * sizeof(int32_t));
     int64_t seq = 0, live = 0; uint64_t last_px[256] = {0}; uint64_t prev_ref = 0, prev_match = 0, ts = first;
-    if (ck) { if (ck->L < 0 || ck->L > n) { rc = -1; goto done; }
+    if (ck) {
         ts = ck->ts; prev_ref = ck->prev_ref; prev_match = ck->prev_match; memcpy(last_px, ck->last_px, sizeof last_px);
         for (int64_t j = 0; j < ck->L; j++) { if (used == cap) { cap *= 2; o = realloc(o, cap * sizeof(ord_t)); fr = realloc(fr, cap * sizeof(int32_t)); }
             seq++; slot[seq] = (int32_t)used; o[used++] = (ord_t){ck->ref[j], ck->shares[j], ck->price[j]}; bm_set(&f, seq); live++; } }   /* unsigned: damaged input wraps instead of overflowing */
@@ -282,13 +289,18 @@ static int64_t seg_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **
 done:
     free(f.w); free(f.c); free(o); free(fr); free(slot); return rc;
 }
+static int64_t seg_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, const cols_t *cols, int64_t o0,
+                        int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect) {
+    return o0 <= i0 ? seg_body(n, g, first, S, cnt, cols, o0, 1, i0, i1, ck, ck_out, ck_expect)
+                    : seg_body(n, g, first, S, cnt, cols, o0, 0, i0, i1, ck, ck_out, ck_expect);
+}
 LP_EXPORT int64_t ordc_inverse(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, ev_t *out) {
     return inv_core(n, g, first, S, cnt, out, NULL);
 }
 LP_EXPORT int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt,
                           uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side};
-    return seg_core(n, g, first, S, cnt, &c, 0, n, NULL, NULL, NULL);
+    return seg_core(n, g, first, S, cnt, &c, 0, 0, n, NULL, NULL, NULL);
 }
 
 /* ---- whole-number stream decoders (the formats written by lobpack.columns.enc; see lobpack/legacy/kraken.py _enc/_dec) */
@@ -413,10 +425,21 @@ LP_EXPORT int64_t ordc_ck_sizeof(void) { return sizeof(ck_t); }
 LP_EXPORT int64_t ordc_ck_make(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, ck_t *out,
                      uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side}; out->ref = NULL; out->shares = NULL; out->price = NULL;
-    return seg_core(n, g, first, S, cnt, &c, 0, i0, NULL, out, NULL); }
+    return seg_core(n, g, first, S, cnt, &c, 0, 0, i0, NULL, out, NULL); }
 LP_EXPORT void ordc_ck_free(ck_t *c) { free(c->ref); free(c->shares); free(c->price); c->ref = NULL; c->shares = NULL; c->price = NULL; }
 /* first half [0, i0) checked against ck, or second half [i0, n) started from ck */
 LP_EXPORT int64_t ordc_seg(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, int64_t i1, const ck_t *ck, int64_t second,
                  uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side};
-    return second ? seg_core(n, g, first, S, cnt, &c, i0, i1, ck, NULL, NULL) : seg_core(n, g, first, S, cnt, &c, i0, i1, NULL, NULL, ck); }
+    return second ? seg_core(n, g, first, S, cnt, &c, 0, i0, i1, ck, NULL, NULL) : seg_core(n, g, first, S, cnt, &c, 0, i0, i1, NULL, NULL, ck); }
+/* The general segment replay behind random access: events [i0, i1) replayed from ck (NULL: the empty book at event 0), each event i
+   from o0 on written to row i - o0 of the columns (o0 may be below i0: the rows then start at i0 - o0). The streams may be a window of the file's streams, as long as ck's positions
+   count from the window's start. ck_out (may be NULL) receives the state after event i1 - 1; ck_expect (may be NULL) must equal it
+   exactly, or the call fails as for damaged input. Returns 0, or -1 for damaged streams or a checkpoint that does not match. */
+LP_EXPORT int64_t ordc_range(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, int64_t i1, int64_t o0,
+                   const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect,
+                   uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
+    cols_t c = {ts, ref, new_ref, shares, price, type, side};
+    if (ck_out) { ck_out->ref = NULL; ck_out->shares = NULL; ck_out->price = NULL; ck_out->L = 0; }
+    if (o0 < 0) return -1;
+    return seg_core(n, g, first, S, cnt, &c, o0, i0, i1, ck, ck_out, ck_expect); }

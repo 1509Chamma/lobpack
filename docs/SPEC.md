@@ -215,3 +215,54 @@ on that side, in price units); i64 L, the number of live orders; then three whol
 each: the live orders' references as zigzag gaps from the previous one, their shares, and their prices in price units as zigzag
 gaps, all in the order the orders arrived (their age ranks depend only on that order). A reader that uses it must check that
 replaying [0, i0) ends in exactly this state (positions, sums, last prices and every live order) and treat any difference as damage.
+
+## 10g. Paged per-order streams with a seek table (ORDC layout version 3, from version 0.29, experimental)
+
+Written by `lobpack.write(..., index=True)`; the file description says `"version": 3, "coder": "pcodec"`. Files of versions 1
+and 2 are unchanged and still read. Section `ORDC` then holds, little endian:
+
+    u64 n | u64 g | u64 first | u64 0xFFFFFFFFFFFFFFFF | u32 P | u32 C | u8 sorted | u32 h | h bytes: Pcodec wrapped file header
+    | u64 t | t bytes: the seek table | the 16 streams' bodies, back to back
+
+The first 24 bytes are as in versions 1 and 2. The all-ones word at byte 24 is there for older readers: a version 2 reader takes it
+as the first stream's value count and a version 1 reader as the type stream's count, and both reject the section as damaged
+instead of misreading it. From this version on, readers also reject a description version they do not know with a message
+that names it. P is the page size in events (2^14) and C the chunk size in events (2^18), the only values allowed for now.
+`sorted` is 1 if the event times never decrease read both as unsigned and as signed 64-bit integers, so they all lie on one
+side of 2^63 (time ranges are then found by seeking, in the order of the column's type; otherwise they are read whole and cut).
+
+Pages and chunks are cut by event number, not by stream position: page b holds, for every stream, the values that events
+[bP, (b+1)P) put in it (section 9's transform), and chunk c holds pages [c C/P, (c+1) C/P). With B = ceil(n / P) pages and
+K = ceil(B P / C) chunks, the seek table is one whole-number column (the coder of section 9) of B (1 + 2 x 16) + 16 K values:
+the time of each page's first event as zigzag differences from the previous one (the first from 0); for each stream in order,
+the number of its values in each page; for each stream, the byte length of each page; for each stream, the byte length of each
+chunk's Pcodec metadata. A stream's body is its chunks in order, each chunk its metadata followed by its pages in order. A page
+without values has no bytes and its chunk none either if all its pages are empty; a page with values may also take 0 bytes
+(Pcodec writes nothing for some constant pages). Values are Pcodec i64 (the uint64 stream values with the same bits), coded at
+level 8 with the chunk's pages given as exact page sizes, so every page decodes by itself given its chunk's metadata.
+A reader checks that the type and gap streams hold exactly P values per page (n - (B-1)P on the last), that empty pages and
+chunks have no bytes, and that the bodies fill the section exactly.
+
+To find the first event at or after a time t: take the last page whose first time is below t, decode that page of the gap
+stream (one value per event) and add the gaps to the page's first time.
+
+## 10h. Replay checkpoints for random access (section ORSK, with ORDC version 3, optional)
+
+    u8 version (1) | u32 K | u32 m | u16 s | s x u8 side | u64 t | t bytes: checkpoint table | m bodies, back to back
+
+Checkpoint j (0 <= j < m) is the replay state after events [0, (j+1) K): (j+1) K < n, and K is a multiple of P. The table is one
+whole-number column of m (5 + s) values: zigzag differences (from the previous checkpoint, the first from 0) of the time of event
+(j+1)K - 1, of the running reference and of the running match number; the number of live orders; the body's byte length; then
+for each listed side the zigzag differences of the last add price on that side (0 if none yet). Every other side's last price
+is 0. The stream positions are those of the seek table at page (j+1)K / P. A body is the live orders in arrival order as three
+columns, each a u32 byte length and a Pcodec standalone blob of i64 values (level 8; no bytes if there are no live orders): the
+references as zigzag gaps from the previous one (the first from 0), the shares, the prices in price units as zigzag gaps.
+The writer picks K from the book's mean number of live orders at page boundaries: 2^15 events below 1,000, 2^16 below 16,000,
+else 2^17 (bench/results/r87_random_access.txt). Version 1 holds only full checkpoints; a later version may hold checkpoints
+coded against the one before, and readers that do not know a version must say so.
+
+To read events [i, j): take the last checkpoint at or before i (or the empty book at event 0), decode pages from its page to
+the page of event j - 1 of every stream, replay from the checkpoint and keep events from i on. A reader using two threads for
+a whole read may split it at the checkpoint nearest n / 2 and must check that the first half ends in exactly that checkpoint's
+state, as for section ORCK. `write` checks every checkpoint this way before it returns. A range read cannot check the
+checkpoint it starts from against the events before it; section checksums guard the bytes.

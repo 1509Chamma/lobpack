@@ -186,3 +186,11 @@ def test_info_describes_snapshots_files():
     deep = walk(600, 40, 2, seed=1, window=40); churn = walk(600, 3, 50, seed=2, window=3)
     b = lobpack.write(table(deep + churn), layout='snapshots'); out = '\n'.join(describe(b))
     assert kinds(b) == [1, 0] and 'blocks stored as changes between snapshots: 1 of 2' in out
+
+
+def test_time_and_row_ranges():
+    """read(start=, end=, rows=) on a snapshots file is the slice of a whole read (ts_recv is its time column)"""
+    c = table(walk(300, 10, 3)); b = lobpack.write(c, layout='snapshots'); t = c['ts_recv']; s0, s1 = int(t[100]), int(t[900])
+    m = (t >= s0) & (t < s1)
+    same({k: v[m] for k, v in c.items()}, lobpack.read(b, start=s0, end=s1))
+    same({k: v[5:50] for k, v in c.items()}, lobpack.read(b, rows=(5, 50)))

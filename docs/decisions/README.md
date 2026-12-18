@@ -12,3 +12,4 @@ Records are not edited once accepted; a later record supersedes an earlier one.
 | [0005](0005-name-and-extension.md) | The project is called lobpack and files end in `.lobpack` | Accepted |
 | [0006](0006-snapshot-layout.md) | Sampled books get their own layout, stored as changes between snapshots where that is smaller | Accepted |
 | [0007](0007-runtime-cpu-dispatch.md) | Wheels carry a baseline and an x86-64-v3 build and the processor picks one at import | Accepted |
+| [0008](0008-paged-per-order-streams.md) | Per-order files can carry a seek table and replay checkpoints for random access | Accepted |

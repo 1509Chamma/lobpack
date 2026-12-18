@@ -21,9 +21,30 @@ def samples():
         for s, side in ((1, sorted(b, reverse=True)[:k]), (-1, sorted(a)[:k])): rows += [(10**18 + m * 10**9, m, s, p, (b if s == 1 else a)[p]) for p in side]
     x = np.array(rows, np.int64); sn = dict(ts_recv=x[:, 0], ts_exch=x[:, 0] - 3000, msg=x[:, 1], side=x[:, 2].astype(np.int8), price=x[:, 3], size=x[:, 4])
     out = [lobpack.write(lv), lobpack.write(gen), lobpack.write(t, coder='lobpack'), lobpack.write(sn, layout='snapshots')]
-    try: out.append(lobpack.write(t, coder='pcodec'))
+    try:
+        out.append(lobpack.write(t, coder='pcodec'))
+        small_grid(); out.append(lobpack.write(t, index=True))      # paged streams, seek table and checkpoints (section ORSK)
     except ImportError: pass
     return out
+
+def small_grid():
+    """pages of 128 events and checkpoints every 512, so the 3,000-event sample has 24 pages and 5 checkpoints to damage"""
+    from lobpack.experimental import ordc_seek as S
+    S.PAGE_EVENTS, S.CHUNK_EVENTS, S.PAGES_PER_CHUNK, S.CK_GRID, S.CK_SPACING = 128, 512, 4, 512, ((1_000_000, 512),)
+
+def read_some(b, r):
+    """a whole read, then for files with a seek table a row range and a time range (the parts a range read touches). Each read
+    is tried even when an earlier one refused the file, since the range paths decode and replay differently; a ValueError is
+    raised after all of them if any refused it, and any other error at once."""
+    reads = [lambda: lobpack.read(b)]
+    if b'ORSK' in b:
+        i = r.randrange(3001); t = 14_000_000_000_000 + r.randrange(22 * 10**12); rows = (i, i + r.randrange(1500)); span = r.randrange(10**12)
+        reads += [lambda: lobpack.read(b, rows=rows), lambda: lobpack.read(b, start=t, end=t + span)]
+    refused = None
+    for one in reads:
+        try: one()
+        except ValueError as e: refused = refused or e
+    if refused: raise refused
 
 def damage_and_reseal(buf, r):
     """damage the payload of one block or section, then recompute the checksums that cover it, so that the decoder itself
@@ -47,11 +68,11 @@ def damage_and_reseal(buf, r):
         struct.pack_into('<Q', b, e, obf6._xxh(bytes(b[i:e])))
     return bytes(b)
 
-def _read(b):
-    """True if the damaged file reads; `info` on it must also give either a description or ValueError"""
+def _read(b, r):
+    """True if the damaged file reads (read_some); `info` on it must also give either a description or ValueError"""
     try: describe(b)
     except ValueError: pass
-    try: lobpack.read(b); return True
+    try: read_some(b, r); return True
     except ValueError: return False
 
 def main():
@@ -60,7 +81,7 @@ def main():
     for i in range(a.rounds):
         if a.reseal:
             b = damage_and_reseal(r.choice(files), r)
-            if _read(b): ok += 1
+            if _read(b, r): ok += 1
             else: bad += 1
             continue
         b = bytearray(r.choice(files))
@@ -70,7 +91,7 @@ def main():
             if how < 0.6: b[r.randrange(len(b))] ^= 1 << r.randrange(8)
             elif how < 0.8: del b[r.randrange(len(b)):]
             else: b[r.randrange(len(b))] = r.randrange(256)
-        if _read(bytes(b)): ok += 1
+        if _read(bytes(b), r): ok += 1
         else: bad += 1
     print(f"{a.rounds} damaged files{' (checksums recomputed)' if a.reseal else ''}: {bad} rejected with an error, {ok} read (no crash)")
 

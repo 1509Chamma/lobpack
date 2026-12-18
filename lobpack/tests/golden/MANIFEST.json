@@ -39,6 +39,24 @@
    "layout": "columns",
    "sha256_of_values": "af3d0a912a49d8e0a96babba59f40f04a284083735e4b6fe2844f3e47aac5dd2",
    "written_by": "0.25.0"
+  },
+  "itch_v1_0.28.obf": {
+   "kind": "table",
+   "layout": "itch",
+   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "written_by": "0.28.0"
+  },
+  "itch_v2_0.28.obf": {
+   "kind": "table",
+   "layout": "itch",
+   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "written_by": "0.28.0"
+  },
+  "itch_v2_orck_0.28.obf": {
+   "kind": "table",
+   "layout": "itch",
+   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "written_by": "0.28.0"
   }
  },
  "note": "each file lists the version that wrote it; every later version must read it to the same values"
