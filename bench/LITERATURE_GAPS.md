@@ -96,6 +96,14 @@ event and AA in 20.84, against 20.43 and 21.29 in obf 0.27.0 and 20.23 (QQQ) in 
 So obf sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
 own learning cost. Cross-stock context in a whole-day file is still untested. See results/r66_timestamp_floor.txt.
 
+**Measured again (results/r92_timestamps.txt, all 363M events of the development ITCH day, bits only).** The single-stock floor
+holds at about 20.0 bits an event on QQQ (own-history models: QQQ 20.09, AA 20.99, A 22.99). Other information barely helps:
+the whole market's last event saves at most 0.05 bits on QQQ; related listings (GOOG and GOOGL) 0.01 bits or less; ETF pairs
+cluster within 10 microseconds 4-10 times more often than chance, but that is worth only 0.01-0.07 bits for QQQ (0.31 for TQQQ
+given QQQ), less than a cross-stock code's own overhead; and order lifetimes as context save 0.00-0.02 bits. Below 1
+microsecond, the bits of gaps of 10 microseconds or more are uniform. Conclusion: a multi-stock container would save under 0.25%
+on QQQ and a lifetime-conditioned timestamp kind nothing; the timestamp cost is close to irreducible.
+
 ### 5. Choosing encodings for serially correlated blocks by exact cost (medium fit, testable, low effort)
 
 BtrBlocks picks schemes from a sample of ten 64-value runs, excludes date and timestamp columns from its evaluation, and has
