@@ -88,6 +88,8 @@ Kept rows are numbered 0, 1, 2, ... through the block, both sides together.
   that of the kept row u before the next kept row to come (the row that created the level being removed). It is on the same side.
 * Symbol 254: a kept row whose size is a copy (section 8). Its price is the price of the row the size is copied from.
 A first row coded by 248 or 254 leaves F unchanged. Neither symbol has raw bits in streams 17 or 18.
+The reference writer uses them only when asked: in every block (`refs=True`), or in the blocks they make more than 3% smaller
+(`refs='auto'`); a reader needs nothing new.
 
 ## 8. Sizes
 Each kept row has one symbol in stream 10: an index into the dictionary, or 255 followed by a u16 id in stream 13. Ids:

@@ -7,6 +7,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCK_FLAGS_AT = 4 + 6 * 8 + 4      # OBF6 block header (docs/SPEC.md): magic, six i64 fields, the stream count, then the u32 flags
 RESERVED_FLAG_BITS = (17, 20, 31)  # one bit of each reserved range a reader must refuse
 BLOCK_DATA_AT = BLOCK_FLAGS_AT + 4 + 2  # a byte inside the first stream entry, just after the flags (docs/SPEC.md section 3)
+REFS_FLAG_BIT = 16                 # set in a block that uses price references (docs/SPEC.md section 7)
+BLOCK_SECONDS = 600                # obf6.write's default block length
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
 def test_arrays():
@@ -148,7 +150,7 @@ def test_level_writer_prefix_choice_matches_both_ways():
     bid = 10_000 - rng.integers(0, 3, M); ask = bid + 1 + rng.integers(0, 3, M); P = np.column_stack([bid, ask]).ravel()
     sz = np.array([100, 250, 400]); q = sz[rng.integers(0, 2, 2 * M)]      # sizes that flip back and forth: the 'size before' kind wins
     a = (T, ex, nb, na, P, q); auto = obf6.write(*a); both = []
-    c = (T - T[0]) // (600 * 10**9); cut = np.r_[0, np.flatnonzero(np.diff(c)) + 1, M]; J = np.r_[0, np.cumsum(nb + na)]
+    c = (T - T[0]) // (BLOCK_SECONDS * 10**9); cut = np.r_[0, np.flatnonzero(np.diff(c)) + 1, M]; J = np.r_[0, np.cumsum(nb + na)]
     assert len(cut) > 3 and min(np.diff(cut)) >= 2000
     for i in range(len(cut) - 1):
         m = slice(cut[i], cut[i + 1]); j = slice(J[cut[i]], J[cut[i + 1]]); x = obf6.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j])[0]
@@ -219,3 +221,53 @@ def test_info_checks_block_checksums(tmp_path, capsys):
     p = tmp_path / 'damaged.lobpack'; p.write_bytes(bytes(buf))
     try: _info(capsys, p); assert False
     except SystemExit as e: assert 'block 0 fails its checksum' in str(e)
+
+
+def _orders_at_fresh_prices(M, seed=3, gap=200_000_000):
+    """one-row messages where orders are placed at scattered prices and later cancelled: price references pay, sizes never repeat"""
+    rng = np.random.default_rng(seed); T = (10**18 + np.cumsum(rng.integers(1, gap, M))).astype(np.int64); live = []; P = []; q = []
+    for _ in range(M):
+        if live and (rng.random() < 0.5 or len(live) > 400): P.append(live.pop(rng.integers(len(live)))); q.append(0)
+        else:
+            p = int(rng.integers(10**5, 10**5 + 20000))
+            while p in live: p = int(rng.integers(10**5, 10**5 + 20000))
+            live.append(p); P.append(p); q.append(int(rng.integers(1, 10**6)))
+    return T, T // 1000 - 7, np.ones(M, np.int64), np.zeros(M, np.int64), np.array(P), np.array(q)
+
+def _flags(b):
+    """the header flags of every block"""
+    e, o, _ = obf6._index(b); out = []
+    for t, ln, r, h in e: out.append(struct.unpack_from('<I', b, o + BLOCK_FLAGS_AT)[0]); o += ln
+    return out
+
+def test_level_writer_chooses_price_references_per_block():
+    """refs='auto' keeps price references in a block only if they make it more than 3% smaller, like the 'size before' kind; the
+    blocks must be exactly those of the exact rule (every block encoded every way), and refs=False / True still force them"""
+    a = _orders_at_fresh_prices(12000); T, ex, nb, na, P, q = a; auto = obf6.write(*a, refs=obf6.REFS_PER_BLOCK)
+    c = (T - T[0]) // (BLOCK_SECONDS * 10**9); cut = np.r_[0, np.flatnonzero(np.diff(c)) + 1, len(T)]; J = np.r_[0, np.cumsum(nb + na)]
+    assert len(cut) > 2 and min(np.diff(cut)[:-1]) >= obf6.HEAD_MIN_MESSAGES      # the prefix path is taken
+    best = []
+    for i in range(len(cut) - 1):
+        m = slice(cut[i], cut[i + 1]); j = slice(J[cut[i]], J[cut[i + 1]])
+        s = {(sl, rf): obf6.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j], refs=rf, slot=sl)[0] for sl in (False, 'undo') for rf in (False, True)}
+        cur = (False, False)
+        while True:
+            ok = [k for k in (('undo', cur[1]) if not cur[0] else None, (cur[0], True) if not cur[1] else None) if k and len(s[k]) < obf6.FEATURE_GAIN * len(s[cur])]
+            if not ok: break
+            cur = min(ok, key=lambda k: len(s[k]))
+        best.append(s[cur])
+    assert b''.join(best) in auto and all(f >> REFS_FLAG_BIT & 1 for f in _flags(auto))
+    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs=False))) and all(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs=True)))
+    r = obf6.read(auto, flat=False); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q) and np.array_equal(r['recv_ns'], T)
+    one = _orders_at_fresh_prices(1500, gap=4 * 10**8)            # a single short block: no prefix, every way encoded in full
+    b = obf6.write(*one, refs=obf6.REFS_PER_BLOCK); assert _flags(b)[0] >> REFS_FLAG_BIT & 1 and np.array_equal(obf6.read(b)['price'], one[4])
+
+def test_price_references_stay_off_unless_asked_for():
+    """per-block price references cost reads 26-35% on the hours they change, so they are opt-in: by default obf6.write and
+    lobpack.write never use them, even where they would pay; any other string than 'auto' is refused"""
+    T, ex, nb, na, P, q = a = _orders_at_fresh_prices(6000)
+    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a)))
+    t = dict(ts_recv=T, ts_exch=ex * 1000, msg=np.arange(len(T)), side=np.ones(len(T), np.int8), price=P / 100, size=q)
+    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(lobpack.write(t)))
+    assert any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs='auto')))
+    with pytest.raises(ValueError): obf6.write(*a, refs='always')

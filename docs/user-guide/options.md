@@ -42,5 +42,7 @@ LOBPACK_CFLAGS="-O1 -g -fsanitize=address" pip install .      # a debugging buil
 
 The price-level codec, `lobpack.obf6`, has options of its own for people who call it directly: price references (`refs=True`),
 size slots, exchange-time steps, keeping the feed's listing order and heartbeats. `lobpack.write` and the venues already choose
-these per block, so you only need them when building something new on the codec. The
+these per block, so you only need them when building something new on the codec. One is a size-over-speed setting that nothing
+turns on for you: `refs='auto'` keeps price references in each block where they make it more than 3% smaller, which made two
+Coinbase BTC hours 5.3 and 5.6% smaller but read 26 to 35% slower. The
 [usage notes](../USAGE.md#options-of-write) list each one with its measured effect on size and speed.

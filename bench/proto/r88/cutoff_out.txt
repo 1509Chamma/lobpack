@@ -1,0 +1,14 @@
+prefix ratio minus whole-block ratio, refs over the kind tried first (all 48 blocks):
+  min -0.0136 (cb_BTC_09 block 5, plain: prefix 0.9281, block 0.9416)
+  max +0.0153 (cb_BTC_21 block 5, plain: prefix 0.9534, block 0.9381)
+  median +0.0023
+deciding ratios (prefix, refs over kind tried first) per hour, every block as head:  {'cb_ETH_09': (1.001, 1.002), 'cb_ETH_21': (1.001, 1.002), 'cb_BTC_09': (0.928, 0.97), 'cb_BTC_21': (0.948, 0.971), 'by_BTC_09': (1.0, 1.007), 'by_BTC_21': (1.0, 1.008), 'by_ETH_10': (1.005, 1.012), 'by_ETH_21': (1.002, 1.006)}
+
+cut-off  pairs differing from exact  bytes lost  full encodes per block (mean over the 288 pairs)
+  0.970    12 of 288                    419,564   1.46
+  0.980     0 of 288                          0   1.50
+  0.985     0 of 288                          0   1.50
+  0.990     0 of 288                          0   1.50
+  0.995     0 of 288                          0   1.50
+  1.000     0 of 288                          0   1.52
+  1.010     0 of 288                          0   2.23

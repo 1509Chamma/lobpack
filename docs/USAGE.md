@@ -124,7 +124,7 @@ Inside a message rows are stored bids best price first, then asks best price fir
 | option | what it does | size | read time |
 |---|---|---|---|
 | (none) | every update, in the stored order | 22.70 bits per update (tuning hours) | fastest: about 5 to 6 ns per update in C |
-| `refs=True` | a price may name an earlier row (a cancel names the order it cancels; an order placed again names its first placing) | 5 to 7% smaller | about 2 ns more |
+| `refs=True` / `refs='auto'` | a price may name an earlier row (a cancel names the order it cancels; an order placed again names its first placing); `True` in every block, `'auto'` per block only where it saves more than 3%: a size-over-speed setting, off by default | `'auto'`: 5.3 and 5.6% smaller on two Coinbase BTC hours, unchanged on Coinbase ETH and Bybit (bench/results/r88_block_refs.txt) | about 2.2 ns a row more in blocks that use it (26 to 35% on those hours), and 60% slower writes there |
 | `slot=None` (default) | a size may be the change from the last size at the same price; used per block only where it saves more than 3% (`True` always, `False` never) | 21% smaller on a Bybit top-50 window, 1.4 to 2.1% on Coinbase if forced | none on Bybit, about 0.5 ns on Coinbase if forced |
 | `step=None` (default) | the exchange time as its step from the previous message, per block where that is smaller | about 1 bit per row on Bybit | none |
 | `heartbeats=dict(...)` | keeps the heartbeat lines (receive time, time, sequence, last trade id) | +0.15 to 0.27 bits | none (own section) |

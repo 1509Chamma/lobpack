@@ -1,0 +1,10 @@
+cb_ETH_09  today 3,247,799 new 3,247,799 (+0.00%) exact 3,247,799 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+cb_ETH_21  today 3,542,699 new 3,542,699 (+0.00%) exact 3,542,699 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+cb_BTC_09  today 3,973,397 new 3,750,850 (-5.60%) exact 3,750,850 (-5.60%)  refs blocks 6/6  encode work 3.05 block-encodes per block (21 calls)  read back: this version True, 0.28.0 True  ['plain+refs']
+cb_BTC_21  today 3,740,228 new 3,543,211 (-5.27%) exact 3,543,211 (-5.27%)  refs blocks 6/6  encode work 3.05 block-encodes per block (21 calls)  read back: this version True, 0.28.0 True  ['plain+refs']
+by_BTC_09  today 3,681,939 new 3,681,939 (+0.00%) exact 3,681,939 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+by_BTC_21  today 3,138,224 new 3,138,224 (+0.00%) exact 3,138,224 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+by_ETH_10  today 2,616,823 new 2,616,823 (+0.00%) exact 2,616,823 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+by_ETH_21  today 3,220,944 new 3,220,944 (+0.00%) exact 3,220,944 (+0.00%)  refs blocks 0/6  encode work 1.05 block-encodes per block (9 calls)  read back: this version True, 0.28.0 True  ['undo']
+ALL       today 27,162,053 new 26,742,489 (-1.54%) exact 26,742,489 (-1.54%)
+blocks where the sampled choice differs from exact: none (0 of 48)

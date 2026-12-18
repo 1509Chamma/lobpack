@@ -1,6 +1,19 @@
 """Order book format, COPY profile, second layout (prototype). Exact. Prices are integer ticks, sizes integers; inside a message bids best-first, then asks best-first."""
 import ctypes as ct, numpy as np, zstandard as zs, struct, os
 from concurrent.futures import ThreadPoolExecutor
+# Choosing the slower coding options of each block in write(). Measured on the eight development hours: price references in
+# bench/results/r88_block_refs.txt, the 'size before' kind in the per-block encoding study it cites (bench/results/r86_encoding_choice.txt).
+FEATURE_GAIN=0.97         # a slower feature (the 'size before' kind, price references) is kept in a block only if it makes it more than 3% smaller
+                          # than the best option without it: each costs the reader about 1 to 2 ns a row, so it has to earn it
+GROUP_BLOCKS=6            # one sampled prefix settles, for a group of this many blocks, which options are worth a full encode
+HEAD_MIN_MESSAGES=2000    # a group's first block needs this many messages for its prefix to be a fair sample (else every option is encoded)
+PREFIX_SHARE=10           # the sampled prefix is the first 1/PREFIX_SHARE of the block's messages
+UNDO_ONLY_BELOW=0.955     # prefix size ratio 'size before' / plain below which only 'size before' is encoded in full, and above which only
+PLAIN_ONLY_ABOVE=1.03     # plain: on a prefix the slot kinds look worse than on the whole block (their tables start empty), so 'size before
+                          # only' is safe and 'plain only' needs a wide margin
+REFS_TRY_BELOW=0.995      # prefix size ratio with / without price references below which they are encoded in full: on the 48 development
+                          # blocks the prefix ratio was at most 0.015 above the whole block's, and the hours that need them sit at 0.93-0.97
+REFS_PER_BLOCK='auto'     # write(refs=REFS_PER_BLOCK): choose price references per block (opt-in, size over speed)
 def _lib():
     import glob
     here=os.path.dirname(os.path.abspath(__file__))
@@ -41,15 +54,169 @@ def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=
     return h+b''.join(y for _,y,_ in out),{k:len(out[i][1]) for i,k in enumerate(NAMES)}
 def round_sizes(q,d):
     q=np.asarray(q,np.int64);e=np.maximum(np.floor(np.log10(np.maximum(q,1))).astype(int)-d+1,0);u=10**e;return np.where(q>0,(q+u//2)//u*u,0)
+class _Done:
+    """A finished result, so that code written for futures also runs without a thread pool."""
+    def __init__(s,v): s.v=v
+    def result(s): return s.v
+def _threads():
+    """threads the writers and readers may use: LOBPACK_THREADS if set (1 = single-threaded), else every core"""
+    try: return max(1,int(os.environ.get('LOBPACK_THREADS') or os.environ['OBF_THREADS']))      # OBF_THREADS: the name before 0.28
+    except (KeyError,ValueError): return os.cpu_count() or 1
+def _refs_per_block(refs):
+    """True if write(refs=...) asks for price references to be chosen per block, False if it forces them on or off."""
+    if not isinstance(refs,str): return False
+    if refs!=REFS_PER_BLOCK: raise ValueError('refs must be False, True or %r'%REFS_PER_BLOCK)
+    return True
+class _BlockEncoder:
+    """The blocks of one write(): encodes a whole block, or the sampled prefix of one, with a given size kind and reference setting.
+    Blocks are independent and the C encoder releases the GIL, so encodes run in parallel when threads allow; the bytes do not change."""
+    def __init__(s,T,ex,nb,na,P,q,cut,J,level,digits,step):
+        s.cols=(T,ex,nb,na,P,q);s.cut=cut;s.J=J;s.level=level;s.digits=digits;s.step=step
+        s.pool=ThreadPoolExecutor(_threads()) if _threads()>1 else None
+    def _encode(s,a,e,sl,rf):
+        """messages a to e (rows J[a] to J[e]) as one block: (bytes, stream sizes)"""
+        T,ex,nb,na,P,q=s.cols;m=slice(a,e);j=slice(s.J[a],s.J[e])
+        return encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],s.level,s.digits,rf,sl,s.step)
+    def messages(s,i):
+        """the number of messages in block i"""
+        return s.cut[i+1]-s.cut[i]
+    def block(s,i,sl,rf):
+        """block i encoded with size kind sl and price references rf: (bytes, stream sizes)"""
+        return s._encode(s.cut[i],s.cut[i+1],sl,rf)
+    def prefix_size(s,i,sl,rf):
+        """the size in bytes of block i's sampled prefix, encoded with size kind sl and price references rf"""
+        return len(s._encode(s.cut[i],s.cut[i]+s.messages(i)//PREFIX_SHARE,sl,rf)[0])
+    def submit(s,f,*x):
+        """f(*x), in the thread pool if there is one: something with .result()"""
+        return s.pool.submit(f,*x) if s.pool else _Done(f(*x))
+    def close(s):
+        """waits for the encodes still running and frees the threads"""
+        if s.pool: s.pool.shutdown()
+def _for_group(opts,i,value):
+    """sets opts of every block in the group that block i heads"""
+    for b in range(i,min(i+GROUP_BLOCKS,len(opts))): opts[b]=value
+def _group_heads(bk,nbk):
+    """the first block of each group whose prefix is a fair sample"""
+    return [i for i in range(0,nbk,GROUP_BLOCKS) if bk.messages(i)>=HEAD_MIN_MESSAGES]
+def _settle_kinds(bk,heads,kinds,rf,done):
+    """Sets, per group, the size kinds worth a full encode from the 'size before' / plain ratio of its head's prefix. The head's 'size before'
+    encode is started meanwhile (into done): it is needed unless the group turns out 'plain only', which is rare.
+    Returns the prefix sizes, {(block, kind): bytes}."""
+    r=[(bk.submit(bk.prefix_size,i,False,rf),bk.submit(bk.prefix_size,i,'undo',rf)) for i in heads]
+    for i in heads: done[(i,'undo',rf)]=bk.submit(bk.block,i,'undo',rf)
+    for (f0,f1),i in zip(r,heads):
+        ratio=f1.result()/f0.result()
+        _for_group(kinds,i,('undo',) if ratio<UNDO_ONLY_BELOW else (False,) if ratio>PLAIN_ONLY_ABOVE else (False,'undo'))
+    return {(i,sl):f.result() for (f0,f1),i in zip(r,heads) for sl,f in ((False,f0),('undo',f1))}
+def _settle_refs(bk,heads,kinds,refsets,sizes):
+    """Sets, per group, whether price references are worth a full encode: only if they make its head's prefix, in the size kind tried first,
+    smaller than REFS_TRY_BELOW of its size without them. sizes: the prefix sizes _settle_kinds already has."""
+    kb=[kinds[i][0] for i in heads]
+    r=[(bk.submit(bk.prefix_size,i,k,True),sizes.get((i,k)) or bk.submit(bk.prefix_size,i,k,False)) for i,k in zip(heads,kb)]
+    for (f2,f0),i in zip(r,heads):
+        ratio=f2.result()/(f0 if isinstance(f0,int) else f0.result())
+        _for_group(refsets,i,(False,True) if ratio<REFS_TRY_BELOW else (False,))
+def _both_open(kinds,refsets,i):
+    """True if block i still has both slower features open"""
+    return len(kinds[i])==2 and len(refsets[i])==2
+def _smaller(res,k,than):
+    """True if the encode k is more than 3% (FEATURE_GAIN) smaller than the encode than"""
+    return len(res[k][0])<FEATURE_GAIN*len(res[than][0])
+def _encode_open(bk,kinds,refsets,done):
+    """Every block encoded in full in each option still open: {(block, kind, refs): (bytes, stream sizes)}. 'Size before' and price references
+    together are encoded only where each alone earns its keep, because they catch the same returning sizes (on every block of the
+    development hours, the second gained less on top of the first than it did alone)."""
+    first=[(i,sl,rf) for i in range(len(kinds)) for sl in kinds[i] for rf in refsets[i] if not (_both_open(kinds,refsets,i) and sl and rf)]
+    futs={k:done.get(k) or bk.submit(bk.block,*k) for k in first}
+    res={k:f.result() for k,f in futs.items()}
+    late=[i for i in range(len(kinds)) if _both_open(kinds,refsets,i) and _smaller(res,(i,'undo',False),(i,False,False))
+          and _smaller(res,(i,False,True),(i,False,False))]
+    lf={(i,'undo',True):bk.submit(bk.block,i,'undo',True) for i in late};res.update({k:f.result() for k,f in lf.items()})
+    return res
+def _marginal_choice(res,i,refsets):
+    """The encode kept for block i: starting from the cheapest to read, each slower feature is added only while it makes the block
+    more than 3% (FEATURE_GAIN) smaller than the best option without it. Returns (bytes, stream sizes)."""
+    size=lambda k:len(res[(i,)+k][0])
+    cur=(False,refsets[i][0]) if (i,False,refsets[i][0]) in res else ('undo',refsets[i][0])
+    while True:
+        nxt=[k for k in (('undo',cur[1]) if cur[0] is False else None,(cur[0],True) if cur[1] is False else None) if k is not None and (i,)+k in res]
+        ok=[k for k in nxt if size(k)<FEATURE_GAIN*size(cur)]
+        if not ok: return res[(i,)+cur]
+        cur=min(ok,key=size)
+def _choose_blocks(bk,nbk,slot,refs):
+    """Every block encoded with the options write() keeps for it: a list of (bytes, stream sizes).
+    Steps: the options open per block, a sampled prefix per group to close the clear-cut ones, full encodes of the rest, then the choice."""
+    per_block=_refs_per_block(refs);rf=False if per_block else bool(refs)
+    kinds=[(False,) if slot is False else ('undo',) if slot is True else (False,'undo')]*nbk      # size kinds still open per block
+    refsets=[(False,True) if per_block else (rf,)]*nbk                                               # price references off / on still open
+    done={};heads=_group_heads(bk,nbk) if nbk>=2 and (slot is None or per_block) else []
+    if heads:
+        sizes=_settle_kinds(bk,heads,kinds,rf,done) if slot is None else {}
+        if per_block: _settle_refs(bk,heads,kinds,refsets,sizes)
+    res=_encode_open(bk,kinds,refsets,done)
+    return [_marginal_choice(res,i,refsets) for i in range(nbk)]
 def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,heartbeats=None,order=None,order_max=None,slot=None,step=None,_ordered=False):
-    """T receive time ns and ex exchange time us (one per message), nb/na updates per message, P ticks, q sizes. Blocks are independent.
-    order: for each update, its position in the feed's listing of its message (see sort_feed); stored so that read(feed_order=True) gives the feed's own order back.
-    order_max=8 keeps that order only for sides of at most 8 rows (where Coinbase's listing still follows the order of events) and costs a tenth as much.
-    refs=True also lets a price be given by naming an earlier row (a cancel names the row that placed the order; an order placed again names its first placing).
-    Smaller files, read row by row instead of eight at a time.
-    slot: sizes may be given as the change from the last size at the same price, or as that price's size before the last (feeds where a level's size keeps changing, such as a top-of-book window).
-    None = per block, only where it saves more than 3%; True = always; False = never.
-    step: the exchange time as its step from the previous message instead of its distance from the receive time. None = per block, whichever is smaller."""
+    """Encode price-level updates as an OBF6 file: independent blocks of ``chunk_s`` seconds of receive time, then optional sections.
+
+    Parameters
+    ----------
+    T, ex : array of int, one per message
+        Receive time in nanoseconds and exchange time in microseconds.
+    nb, na : array of int, one per message
+        The number of bid and ask rows of each message.
+    P, q : array of int, one per row
+        Prices in ticks (positive, below 2^30) and sizes (0 to 2^56). Inside a message, bids strictly best first, then asks
+        strictly best first.
+    chunk_s : int, default 600
+        Seconds of receive time per block.
+    digits : int, optional
+        Round sizes to this many significant digits (lossy); None keeps them exact.
+    level : int, default 19
+        zstd level of the streams that use it.
+    stats : dict, optional
+        If given, the bytes of each stream are added to it, by stream name.
+    refs : {False, True, 'auto'}, default False
+        Price references: a price may be given by naming an earlier row (a cancel names the row that placed the order; an order
+        placed again names its first placing). Smaller files where orders come and go at the same prices, but blocks that use
+        them are read row by row instead of eight rows at a time. False never uses them; True always does; ``'auto'``
+        (REFS_PER_BLOCK) is a size-over-speed setting that keeps them in each block only where they make it more than 3%
+        smaller (on the development hours: 5.3 and 5.6% smaller Coinbase BTC files that read 26 to 35% slower and write 60%
+        slower, bench/results/r88_block_refs.txt).
+    heartbeats : dict of arrays, optional
+        Heartbeat lines to keep (recv_ns, time_us, sequence, last_trade_id), stored in their own section.
+    order : array of int, optional
+        For each row, its position in the feed's listing of its message (see sort_feed); stored so that
+        ``read(feed_order=True)`` gives the feed's own order back. Needs exact sizes.
+    order_max : int, optional
+        Keep that order only for sides of at most this many rows (8 suits Coinbase, whose listing still follows the order of
+        events there, and costs a tenth as much).
+    slot : {None, False, True}, default None
+        Sizes may be given as the change from the last size at the same price, or as that price's size before the last (feeds
+        where a level's size keeps changing, such as a top-of-book window). None chooses per block, only where it saves more
+        than 3%; True always; False never.
+    step : {None, False, True}, default None
+        The exchange time as its step from the previous message instead of its distance from the receive time. None chooses
+        per block, whichever is smaller.
+
+    Returns
+    -------
+    bytes
+        The whole file. The bytes do not depend on the number of threads (LOBPACK_THREADS).
+
+    Raises
+    ------
+    ValueError
+        If the rows of a message are not in book order, a price or size is out of range, `order` is not an arrangement of
+        each message, or `refs` is not False, True or 'auto'.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> T = np.array([1_000_000_000, 1_000_050_000])
+    >>> buf = write(T, T // 1000 - 5, np.array([1, 1]), np.array([1, 1]), np.array([99, 101, 100, 102]), np.array([5, 6, 7, 8]))
+    >>> read(buf)['price'].tolist()
+    [99, 101, 100, 102]
+    """
     T=np.asarray(T,np.int64);ex=np.asarray(ex,np.int64);nb=np.asarray(nb,np.int64);na=np.asarray(na,np.int64);P=np.asarray(P,np.int64);q=np.asarray(q,np.int64)
     if len(P)>1 and not _ordered:      # _ordered: the caller has already checked this (lobpack.write does, in one pass of its own)
         J0=np.r_[0,np.cumsum(nb+na)][:-1];st=np.zeros(len(P)+1,bool);st[J0]=True;st[J0+nb]=True;bid=np.zeros(len(P)+1,np.int8);np.add.at(bid,J0,1);np.add.at(bid,J0+nb,-1);bid=np.cumsum(bid)[:len(P)]>0
@@ -58,28 +225,10 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
     if (q<0).any() or (q>=2**56).any() or (P<=0).any() or (P>=2**30).any(): raise ValueError('prices must be positive ticks below 2^30 and sizes between 0 and 2^56')
     if digits: q=round_sizes(q,digits)
     c=(T-T[0])//(chunk_s*10**9);cut=np.r_[0,np.flatnonzero(np.diff(c))+1,len(T)];J=np.r_[0,np.cumsum(nb+na)];out=[]
-    def one(i,sl):
-        m=slice(cut[i],cut[i+1]);j=slice(J[cut[i]],J[cut[i+1]]);return encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],level,digits,refs,sl,step)
-    nbk=len(cut)-1;kind=[(False,) if slot is False else ('undo',) if slot is True else (False,'undo')]*nbk;done={}
-    pool=ThreadPoolExecutor(_threads()) if _threads()>1 else None
-    sub=(lambda f,*x:pool.submit(f,*x)) if pool else (lambda f,*x:_Done(f(*x)))
-    if slot is None and nbk>=2:      # a 10% prefix of each group's first block, encoded both ways, settles the kind for that group of 6 blocks
-        def pre(i,sl):                # where it is clear-cut; the full encode in the slower kind is then skipped. On a prefix the slot kinds look
-            e=cut[i]+(cut[i+1]-cut[i])//10;m=slice(cut[i],e);j=slice(J[cut[i]],J[e])      # worse than on the whole block (their tables start empty),
-            return len(encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],level,digits,refs,sl,step)[0])      # so 'undo only' is safe, 'plain only' needs a wide margin
-        heads=[i for i in range(0,nbk,6) if cut[i+1]-cut[i]>=2000];r=[(sub(pre,i,False),sub(pre,i,'undo')) for i in heads]
-        for i in heads: done[(i,'undo')]=sub(one,i,'undo')      # needed unless the group turns out 'plain only', which is rare; starts while the prefixes run
-        for (f0,f1),i in zip(r,heads):
-            ratio=f1.result()/f0.result();ks=('undo',) if ratio<0.955 else (False,) if ratio>1.03 else (False,'undo')
-            for b in range(i,min(i+6,nbk)): kind[b]=ks
-    futs=[done.get((i,sl)) or sub(one,i,sl) for i in range(nbk) for sl in kind[i]]      # blocks are independent and the C encoder releases the GIL, so blocks
-    res=[f.result() for f in futs];k=0                                                    # are encoded in parallel; the bytes do not change
-    if pool: pool.shutdown()
-    for i in range(nbk):
-        if len(kind[i])==2:      # write the block both ways (plain; change at this price with the 'back to the size before' kind) and keep the second only if it is more than 3% smaller
-            (x,st_),(x2,st2)=res[k],res[k+1];k+=2
-            if len(x2)<0.97*len(x): x,st_=x2,st2      # those kinds cost the reader about 1 to 2 ns a row, so they have to earn it
-        else: (x,st_)=res[k];k+=1
+    bk=_BlockEncoder(T,ex,nb,na,P,q,cut,J,level,digits,step)
+    try: blocks=_choose_blocks(bk,len(cut)-1,slot,refs)
+    finally: bk.close()
+    for i,(x,st_) in enumerate(blocks):
         out.append((int(T[cut[i]]),x,int(J[cut[i+1]]-J[cut[i]])))
         if stats is not None:
             for kk,v in st_.items(): stats[kk]=stats.get(kk,0)+v
@@ -98,13 +247,6 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
             parts.append(buf_[:k_].tobytes())
         tail+=_section(b'ORD1',struct.pack('<BII',int(grouped),int(order_max or 0),len(parts))+b''.join(struct.pack('<I',len(x)) for x in parts)+b''.join(parts))
     return head+struct.pack('<Q',_xxh(head))+b''.join(x for _,x,_ in out)+tail
-class _Done:
-    def __init__(s,v): s.v=v
-    def result(s): return s.v
-def _threads():
-    """threads the writers and readers may use: LOBPACK_THREADS if set (1 = single-threaded), else every core"""
-    try: return max(1,int(os.environ.get('LOBPACK_THREADS') or os.environ['OBF_THREADS']))      # OBF_THREADS: the name before 0.28
-    except (KeyError,ValueError): return os.cpu_count() or 1
 HB_COLS=('recv_ns','time_us','sequence','last_trade_id')
 def _xxh(b): return L.obf6_xxh(bytes(b),l_(len(b)))
 def _section(tag,payload): body=tag+struct.pack('<Q',len(payload))+payload;return body+struct.pack('<Q',_xxh(body))

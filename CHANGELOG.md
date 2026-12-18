@@ -6,6 +6,12 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 ## Unreleased
 
 **Added**
+- `obf6.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
+  and keeps them only where they make the block more than 3% smaller. A 10% prefix of each group of six blocks decides whether
+  they are worth a full encode. On the eight development hours, two Coinbase BTC hours get 5.6% and 5.3% smaller (all eight
+  1.54%) and the other six are byte for byte the same, but the hours that change read 26 to 35% slower and write 60% slower, so
+  the default stays `refs=False` and `lobpack.write` does not use it. Files are readable by every earlier version (price
+  references have always been part of the format).
 - `lobpack.benchmarks`: a standard benchmark anyone can run against their own format. A format is a class with a writer and a
   reader; the suite measures size, exactness, write and read time (median and worst) and peak memory against lobpack, Parquet,
   Arrow and Pcodec, on a sample that ships with the package or on the public Nasdaq ITCH day (downloaded once, never
