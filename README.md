@@ -1,6 +1,19 @@
-# lobpack
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="lobpack logo" width="120">
+</p>
 
-*Compact, lossless storage for limit order books (LOB).*
+<h1 align="center">lobpack</h1>
+
+<p align="center"><em>Compact, lossless storage for limit order books (LOB).</em></p>
+
+<p align="center">
+  <a href="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml"><img alt="Lean proofs" src="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml/badge.svg"></a>
+  <img alt="Python 3.10 to 3.13" src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776ab">
+  <img alt="Platform: Linux x86-64" src="https://img.shields.io/badge/platform-Linux%20x86--64-lightgrey">
+  <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-green"></a>
+</p>
 
 **Store full-depth limit order book data in about half the space of Parquet, losslessly, and read it straight back into pandas
 or Polars.**
