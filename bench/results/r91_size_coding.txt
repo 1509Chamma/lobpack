@@ -1,0 +1,125 @@
+Size coding: how far are lobpack's size bits from what the data allows, and which context would close the gap?
+(LITERATURE_GAPS question 3 on the size stream; PROOFS open problem 3.) Sizes and correctness only, no timings.
+Data: Coinbase ETH-USD 09h and Bybit BTCUSDT 09h of 10 Dec, every update, prices and sizes divided by their common divisor as
+obf.write does. These are the hours r82/r84a used as development data; DATASETS.md lists them under the held-out day, and no
+other price-level hour is on disk, so treat every number here as development-data numbers. Only kept rows (size > 0) carry a
+size; removals are a flag in the price symbol and are not counted. Scripts bench/proto/r91/ (lpbits.py, models.py,
+analyze.py, static.py, mixpost.py), hypotheses bench/proto/r91/HYPOTHESES.md (written before measuring), raw numbers in
+bench/proto/r91/lpbits.json and cache/*.npz.
+
+Today's coder (obf6.write as obf.write calls it: refs=False, slot per block). Files decode back exactly (prices and sizes
+checked). Size streams = size_sym, dollar/samedollar corrections, escapes, dictionary, samedollar_row, bits_size. Per-kind
+split: each kept row's size id recovered by parsing the block's streams; the symbol stream's bytes are shared out by -log2 of
+the symbol's in-block frequency (scaled to the stream's real bytes), raw bits exact. Per-row costs sum to the streams exactly.
+
+                         cb_ETH_09                       by_BTC_09
+  file                   3,247.8 KB                      3,223.3 KB
+  size streams           1,834.2 KB (56% of file)        1,265.9 KB (39% of file)
+  kept sizes             882,648                         1,400,867
+  bits per size          16.62                           7.23
+  kind: rows / bits per row
+    change at price      263,260 / 15.8                  893,435 / 8.2
+    copy                 204,990 / 12.4                  224,298 / 9.3
+    digits               200,904 / 33.5                    1,443 / 23.2
+    back to before       158,539 / 2.5                   281,032 / 2.3
+    same dollar           44,276 / 13.5                      659 / 26.5
+    dollar                10,679 / 20.6                        - 
+  (refs=True moves some copies into prices and makes the size streams 0.7% / 3.4% larger; not used below.)
+
+Adaptive models (sequential: each gives P(size) before seeing it, then updates; every one is a proper distribution over the
+positive integers via PPMC escapes ending in a 'digits' base code; all state reset at each 600 s block as lobpack's blocks).
+Mean bits per kept size:
+  model                                                                        cb_ETH_09   by_BTC_09
+  lobpack today                                                                   16.62        7.23
+  base: (trailing zeros, bit length) adaptive + raw bits                          28.59        8.23
+  G: exact value, order 0                                                         20.56        8.05
+  level: exact value given (side, price), all past sizes there                    18.56        7.92
+  trans1: exact value given the level's previous size (global table)              19.17        7.46
+  trans2: given the level's last two sizes                                        19.27        7.51
+  hist: index among the level's last 3 distinct sizes, else delta model           19.30        7.01
+  histR: as hist, new values from delta and recency models half-and-half          16.67        6.62
+  delta: change from the level's previous size, exact, escape to bit length       23.63        7.88
+  recent: rank among the last 64 distinct sizes (any price)                       20.70        9.02
+  recentF: rank among all distinct sizes of the block, binned like lobpack        20.47        8.83
+  dist: exact value given distance from the best price (log2 tick buckets)        20.23        7.96
+  tzctx: base code given the previous size's trailing zeros (round lots)          28.46        8.24
+  ord: change is an order: cancel of one of the level's last 4 added orders,
+       else rank among recent order sizes, else exact, else digits                18.44        7.44
+  mixture of all models, weights per (present, history length, dist)             16.05        6.22
+  mixture of all models + lobpack's own per-row code, same weights                15.08        6.23
+  lobpack + histR + ord, same weights                                             15.32        6.54
+  lobpack + histR + ord + level + trans1, same weights                            15.25        6.39
+  lobpack + histR, weights per present                                            15.62        6.62
+('present' = the price currently has a size in the book. Mixtures: fixed-share Bayesian weights, alpha 1e-3, one vector per
+context, reset per block. Mixing in lobpack's per-row code is valid because its tables are in the block, but its per-row
+symbol costs are the frequency-based share above, not exact Huffman lengths.)
+Best adaptive against today: by_BTC_09 -13.9% of size bits (1,265.9 -> 1,089.9 KB, -5.5% of the file);
+cb_ETH_09 -9.3% (1,834.2 -> 1,663.6 KB, -5.2% of the file). After the first 300 s (book filled) the models-only gain is
+13.7% (Bybit) and 2.1% (Coinbase), as for the whole hour. Learning across the hour instead of per block: Bybit 6.21 vs 6.25
+bits (0.6%), Coinbase slightly worse (16.30 vs 16.25): per-block reset costs nothing worth keeping state for.
+
+Where the gain is, by the level's history (j = index of the size among the level's last 3 distinct sizes: 0 = same as its
+last size, 1 = the one before (lobpack's 'back to before'), 2 = the one before that, 3 = new), mix = all-models mixture:
+  by_BTC_09   class           share   lobpack b/row   mix b/row   saved KB
+              j=1 present     18.4%        2.45          2.02        13.7
+              j=2 present      3.5%        6.62          4.06        15.8
+              j=3 present     41.0%        9.49          8.88        43.1
+              j=0 absent      12.8%        3.02          2.08        21.0   (level comes back with the size it left with)
+              j=1 absent       2.7%        3.13          3.39        -1.2
+              j=2 absent       1.4%        6.84          3.89         7.3
+              j=3 absent      20.1%       10.39          8.33        72.5   (exact-value frequency: G 8.03, dist 8.11)
+  cb_ETH_09   j=0 present      6.7%        2.73          3.83        -8.1
+              j=1 present     16.9%        2.85          2.21        12.1
+              j=2 present      2.1%       12.36          5.70        15.6
+              j=3 present     30.7%       28.22         25.06       107.0   (order model: cancels of known orders, repeated order sizes)
+              j=0 absent       9.4%        2.77          2.75         0.2
+              j=1 absent       1.9%        4.18          4.82        -1.3
+              j=2 absent       1.0%       11.30          5.29         6.7
+              j=3 absent      31.3%       21.02         23.65       -90.8   (lobpack's copy kind beats every model here; hence mixing it in)
+Sizes come back: 39% (Bybit) and 38% (Coinbase) of kept sizes equal one of the level's last 3 distinct sizes (j<3);
+'second before' (j=2) is 4.9% / 3.1% and costs lobpack 6.6-12.4 bits today against ~4-6 adaptively.
+
+Static two-pass estimate (fits lobpack's per-block Huffman tables): in-sample entropy of lobpack's own size ids per 600 s
+block, 6 bits per table entry, raw bits as coded; changes applied to the ids, compared against the same estimate of today's
+ids (which is within 1.1% / 1.7% of the real streams):
+                                                                   cb_ETH_09            by_BTC_09
+  today's ids, one table                                           16.91 b  (0.0%)      7.15 b  (0.0%)
+  + 'second before' kind (j=2, no raw bits)                        16.74    (-1.0%)     7.10    (-0.6%)
+  today's ids, two tables chosen by 'level present'                16.71    (-1.2%)     6.85    (-4.2%)
+  + second before, two tables by present                           16.53    (-2.3%)     6.81    (-4.8%)
+  + second before, eight tables by present x dist (0,1,2,3+)       16.49    (-2.5%)     6.69    (-6.4%)
+So a static coder gets less than half the adaptive gain: about -2.5% (Coinbase) and -6.4% (Bybit) of size bits, i.e. about
+-1.4% and -2.5% of the file. The rest needs counts that follow the level (exact-value frequencies, transitions, order sizes).
+
+Reader cost, in operations per size (no timings):
+- Today: one Huffman table lookup per symbol (8 rows at a time), raw-bit read, for change/undo one slot-table load.
+- Static + present/second-before: the slot entry gains a third size and a 'present' bit (the reader sees removal flags in the
+  price stream, so it can keep it): +1 load and +1 store per kept row, +1 table select per symbol; no change to the
+  Huffman decode itself. dist buckets need the best price on each side, i.e. a replayed book (ordered map: ~log2(levels)
+  steps per row) - most of the dist gain (1.6 points on Bybit) is not worth that.
+- Adaptive: decoding a mixture over an open alphabet means binarising the value (PAQ-style) or decoding a candidate index
+  first (<=5 symbols) then the value; for K components each step is a hash lookup + count update + K multiplies + a
+  normalisation, and a range-coder step with a division. Lean version (lobpack-like base + level history + order model, K=3):
+  roughly 50-100 operations per size for candidate rows, and ~(value bits) x K binary decisions (~75-150 ops) for fresh
+  Coinbase values; full mixture as measured (K=15): several hundred, with random hash accesses. Against ~5-10 for today.
+
+Hypotheses:
+H1 refuted for Coinbase (16.6 bits, not 9-11: 23% of sizes are fresh 'digits' at 33.5 bits), roughly held for Bybit (7.2,
+   just above 5-7).
+H2 held for Bybit (level history alone -8.4%, in a mixture -13.9%), refuted for Coinbase in the other direction: the history
+   model alone is level with lobpack (16.67 vs 16.62) but mixed with lobpack's own code it saves 6.4%.
+H3 refuted on Bybit: the global transition table and level frequencies add 3 points on top of history (-8.5% -> -11.5%);
+   on Coinbase they add under 1 point.
+H4 held: distance from best is worth 0.09 (Bybit) and 0.33 (Coinbase) bits as a context for the value; as a context for the
+   mixture weights it adds 0.7 and 1.4 points; static, 1.6 points on Bybit.
+H5 held: trailing-zero (round-lot) context changes the base code by under 0.15 bits.
+H6 partly: the mixture lands at -13.9% (Bybit, below the 15-25% guessed) and -9.3% (Coinbase, above the 3-8%); a static
+   coder with one new kind and context tables gets less than half of it, so most of the gain does need adaptive coding.
+H7 held: per-block reset costs 0.6% (Bybit) and nothing on Coinbase.
+
+Verdict. The best honest model found codes sizes 13.9% (Bybit) / 9.3% (Coinbase) below lobpack, about 5% of either file; the
+true floor is lower still (only these contexts were tried). Worth a small engineering prototype for the static part: a
+'level present' bit in the slot table selecting between two size-symbol tables plus a 'second before' kind (-4.8% / -2.3%
+of size bits, -1.9% / -1.3% of the file, a few operations per size). The adaptive coder is not worth putting in the fast
+path; it is a candidate for an optional archive profile, and the measurement to make before building it is reader ops and
+time on a lean 3-component version (owned by whoever holds the timing machine).

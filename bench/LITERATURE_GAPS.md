@@ -73,6 +73,15 @@ unmeasured. Attack: run itchpress on the dev ITCH day restricted to the 11 dev s
 compare bytes per event on the fields both store and decode time; then try one cheap context (previous message type, or the
 side) on our two largest streams to see how much of the gap a static coder can close.
 
+**Measured for sizes (results/r91_size_coding.txt, the two development price-level hours, sizes only).** Sizes are 56% of the
+Coinbase file (16.6 bits each; 23% are fresh values at 33.5 bits) and 39% of the Bybit file (7.2 bits each). Adaptive models
+reset every block (level history, a model of cancels of recently added orders, transitions, value frequency, mixed with today's
+code) save 9.3% (Coinbase) and 13.9% (Bybit) of size bits, about 5% of either file; most of it comes from sizes coming back
+(38-39% equal one of the level's last three distinct sizes). A static two-pass version that fits today's per-block tables (two
+size tables chosen by whether the level exists, plus a "second size before" kind) saves 2.3% and 4.8% of size bits, 1.3-1.9% of
+the file, for a few extra operations per size; the adaptive coder would cost 50-300 operations per size against 5-10 today, so it
+suits only an optional archive profile.
+
 ### 4. The entropy floor of timestamps (high fit, testable, low-medium effort)
 
 Timestamps are the largest part of both formats' output (about 44% in itchpress; 21.4 of 32.7 bits an event on QQQ here,
