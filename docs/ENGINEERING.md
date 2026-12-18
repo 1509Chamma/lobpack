@@ -112,6 +112,8 @@ A change is done when:
 - **Small functions.** A function that does several things is split into named steps; a public function should read as a short
   list of those steps.
 - **Lint.** `ruff check` must pass (configured in `pyproject.toml`). Older modules still use a denser style; they are brought in
-  line when they are next changed. C is C11
-with GCC/Clang extensions for now; new code should keep a portable fallback for anything that needs AVX2 or BMI2. Comments say
-why, not what, and carry measurements with their source where a choice was measured.
+  line when they are next changed.
+- **C.** C is C11 and builds with GCC, Clang and MSVC: builtins, 128-bit arithmetic, attributes and exported symbols go through
+  `lobpack/portable.h`, and anything that needs AVX2 or BMI2 has a plain C fallback chosen at compile time (`-DNOSIMD` forces
+  it) that gives the same bytes.
+- **Comments** say why, not what, and carry measurements with their source where a choice was measured.

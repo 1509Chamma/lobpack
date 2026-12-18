@@ -26,7 +26,7 @@ exactly, in far fewer bytes than general-purpose formats manage.
 
 !!! warning "Experimental until peer review"
     The price-level layout is stable: files written today will keep reading. The per-order layout is experimental and may
-    change. Only Linux on x86-64 is supported for now. Keep your raw recordings until you trust lobpack with your data.
+    change. It runs on Linux, macOS and Windows, on x86-64 and on ARM. Keep your raw recordings until you trust lobpack with your data.
 
 ## Install
 

@@ -10,7 +10,7 @@
   <a href="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml"><img alt="Lean proofs" src="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml/badge.svg"></a>
   <img alt="Python 3.10 to 3.13" src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776ab">
-  <img alt="Platform: Linux x86-64" src="https://img.shields.io/badge/platform-Linux%20x86--64-lightgrey">
+  <img alt="Platforms: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
   <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-green"></a>
 </p>
@@ -113,13 +113,12 @@ how; `bench/README.md` covers the full research benchmark behind the numbers abo
 ## Status
 
 **Experimental until peer review.** The price-level layout is stable: files written today will keep reading. The per-order layout
-is experimental and may change. Only Linux on x86-64 is supported for now; the C core does not yet build on macOS (Apple
-silicon) or on Windows.
+is experimental and may change. Linux, macOS (Apple silicon) and Windows on 64-bit machines are supported and tested in CI.
 
 ## Install
 
 ```
-pip install .                    # from this folder; builds the C part for your machine
+pip install .                    # from this folder; set LOBPACK_NATIVE=1 to build the C part for this processor only (faster)
 pip install ".[pandas,itch]"     # with pandas, Polars and Pcodec for the per-order layout
 ```
 

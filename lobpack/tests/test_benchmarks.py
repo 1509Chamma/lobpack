@@ -105,8 +105,9 @@ def test_itch_reader_survives_a_longest_message_split_across_feeds():
 def test_profile_dir_and_config(tmp_path):
     t = lb.data.synthetic_levels(300); np.savez(tmp_path / 'mine.npz', **t)
     cfg_file = tmp_path / 'bench.toml'
+    # paths as TOML literal strings ('...'): in "..." the backslashes of a Windows path would be read as escapes
     cfg_file.write_text(f'formats = ["lobpack", "tests.missing:Format"]\nruns = 1\nmemory = false\ndata = "files"\n'
-                        f'profile_dir = "{tmp_path / "prof"}"\n[[files]]\npath = "{tmp_path / "mine.npz"}"\nkind = "levels"\n')
+                        f"profile_dir = '{tmp_path / 'prof'}'\n[[files]]\npath = '{tmp_path / 'mine.npz'}'\nkind = \"levels\"\n")
     cfg = lb.BenchmarkConfig.load(cfg_file)
     assert cfg.runs == 1 and cfg.data == 'files' and cfg.memory is False
     cfg.formats = ['lobpack']

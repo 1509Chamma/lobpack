@@ -40,9 +40,12 @@ text before it writes anything, and nothing is ever overwritten or deleted. Keep
 
 Licence: MIT (see LICENSE).
 
-The C part uses AVX2 and BMI2 when the processor has them (x86-64 since about 2015) and plain C otherwise: `LOBPACK_CFLAGS="-O3
--march=x86-64" pip install .` builds the plain path, which reads about 35% slower (11.0 against 8.2 ns a row on Bybit, 8.2
-against 6.0 on Coinbase) and writes byte-identical files. ARM should take the same plain path but has not been tried.
+The C part builds with GCC, Clang and MSVC, on x86-64 and ARM (Linux, macOS on Apple silicon, Windows). A plain `pip install .`
+targets a baseline processor, so the build (or a wheel made from it) runs on any 64-bit machine, and takes the plain C paths.
+`LOBPACK_NATIVE=1 pip install .` builds for the processor at hand instead (`-march=native`): on x86-64 with AVX2 and BMI2 (any
+Intel or AMD processor since about 2015) the reader is then about 35% faster (8.2 against 11.0 ns a row on Bybit, 6.0 against
+8.2 on Coinbase), but the library will not run on an older processor. `LOBPACK_CFLAGS` replaces the flags altogether. Every
+build writes byte-for-byte the same files.
 
 ## One interface for any order book feed
 Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `lobpack.LevelFeed`; a

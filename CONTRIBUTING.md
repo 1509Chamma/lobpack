@@ -9,7 +9,7 @@ How changes are made (commit messages, branches, pull requests, versions, the de
 
 ```bash
 git clone <this repository> && cd lobpack
-python -m pip install -e ".[test]"          # builds the C parts with -O3 -march=native (set LOBPACK_CFLAGS to change)
+LOBPACK_NATIVE=1 python -m pip install -e ".[test]"   # builds the C parts for this machine (-march=native); see setup.py
 python -m pytest -q --pyargs lobpack.tests
 python tools/fuzz_files.py --rounds 1000    # damaged files must give an error, never a crash
 ruff check lobpack tools                    # lint

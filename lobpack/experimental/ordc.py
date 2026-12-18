@@ -87,7 +87,7 @@ L.ordc_read_v1.restype = ct.c_int64
 L.ordc_read_v1.argtypes = [_V, _I, _V, _V, _I] + [_V] * 7
 import zstandard as _zs
 _ZDC = _zs.ZstdDecompressor()
-@ct.CFUNCTYPE(ct.c_long, ct.c_void_p, ct.c_long, ct.c_void_p, ct.c_long)
+@ct.CFUNCTYPE(ct.c_int64, ct.c_void_p, ct.c_int64, ct.c_void_p, ct.c_int64)
 def _zd(src, slen, dst, rw):
     try:      # the same checks as _unhb: the frame may not claim another size, and must give exactly rw bytes
         y = ct.string_at(src, slen); cs = _zs.frame_content_size(y)

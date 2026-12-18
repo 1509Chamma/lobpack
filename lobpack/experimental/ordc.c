@@ -6,9 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __BMI2__
-#include <immintrin.h>
-#endif
+#include "../portable.h"
 
 #pragma pack(push, 1)
 typedef struct { uint64_t ts, ref, new_ref; uint32_t shares, price; uint8_t type, side; } ev_t;
@@ -39,33 +37,33 @@ static inline void bm_set(bm_t *b, int64_t s) { b->w[s >> 6] |= 1ULL << (s & 63)
 static inline void bm_clr(bm_t *b, int64_t s) { b->w[s >> 6] &= ~(1ULL << (s & 63)); b->c[s >> 12]--; }
 static inline int64_t bm_above(bm_t *b, int64_t s, int64_t top) {     /* live seqs in (s, top] */
     int64_t r = 0, wi = s >> 6, wt = top >> 6;
-    if (wi == wt) return __builtin_popcountll(b->w[wi] & (~0ULL << (s & 63) << 1) & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1)));
-    r += __builtin_popcountll(b->w[wi] & ((s & 63) == 63 ? 0 : (~0ULL << ((s & 63) + 1))));
+    if (wi == wt) return lp_popcount64(b->w[wi] & (~0ULL << (s & 63) << 1) & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1)));
+    r += lp_popcount64(b->w[wi] & ((s & 63) == 63 ? 0 : (~0ULL << ((s & 63) + 1))));
     int64_t w = wi + 1;
-    while (w < wt && (w & 63)) r += __builtin_popcountll(b->w[w++]);
+    while (w < wt && (w & 63)) r += lp_popcount64(b->w[w++]);
     while (w + 64 <= wt) { r += b->c[w >> 6]; w += 64; }
-    while (w < wt) r += __builtin_popcountll(b->w[w++]);
-    r += __builtin_popcountll(b->w[wt] & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1)));
+    while (w < wt) r += lp_popcount64(b->w[w++]);
+    r += lp_popcount64(b->w[wt] & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1)));
     return r;
 }
 static inline int64_t bm_kth_newest(bm_t *b, int64_t k, int64_t top) { /* the k-th live seq counting down from top (k >= 1), -1 if none */
     if (k < 1) return -1;
     int64_t w = top >> 6; uint64_t x = b->w[w] & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1));
-#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)
+#if defined(__BMI2__) && defined(LP_X86) && !defined(LOBPACK_GENERIC) && !defined(__znver1__) && !defined(__znver2__)
     if (w >= 1) {      /* the two newest words at once, picked without a branch (they hold the order in 84% of lookups) */
-        uint64_t x1 = b->w[w - 1]; int64_t c0 = __builtin_popcountll(x), c1 = c0 + __builtin_popcountll(x1);
+        uint64_t x1 = b->w[w - 1]; int64_t c0 = lp_popcount64(x), c1 = c0 + lp_popcount64(x1);
         if (k <= c1) { int64_t i = k > c0; uint64_t y = i ? x1 : x; int64_t kk = k - (i ? c0 : 0);
-            return ((w - i) << 6) + __builtin_ctzll(_pdep_u64(1ULL << (__builtin_popcountll(y) - kk), y)); }
+            return ((w - i) << 6) + lp_ctz64(_pdep_u64(1ULL << (lp_popcount64(y) - kk), y)); }
         k -= c1; w -= 1; x = 0;      /* falls into the loop below with both words used up (x = 0 counts nothing) */
     }
 #endif
     for (;;) {
-        int pc = __builtin_popcountll(x);
+        int pc = lp_popcount64(x);
         if (pc >= k) {
-#if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)      /* pdep is one fast instruction except on AMD before Zen 3 */
-            return (w << 6) + __builtin_ctzll(_pdep_u64(1ULL << (pc - k), x));      /* the (pc-k+1)-th lowest set bit */
+#if defined(__BMI2__) && defined(LP_X86) && !defined(LOBPACK_GENERIC) && !defined(__znver1__) && !defined(__znver2__)      /* pdep is one fast instruction except on AMD before Zen 3 */
+            return (w << 6) + lp_ctz64(_pdep_u64(1ULL << (pc - k), x));      /* the (pc-k+1)-th lowest set bit */
 #else
-            for (int i = 1; i < k; i++) x &= ~(1ULL << (63 - __builtin_clzll(x))); return (w << 6) + 63 - __builtin_clzll(x);
+            for (int i = 1; i < k; i++) x &= ~(1ULL << (63 - lp_clz64(x))); return (w << 6) + 63 - lp_clz64(x);
 #endif
         }
         k -= pc; if (--w < 0) return -1;
@@ -105,7 +103,7 @@ static inline void ht_del(ht_t *h, uint64_t k) {
 
 typedef struct { uint64_t ref; int32_t shares; uint32_t price; } ord_t;   /* per add sequence number (16 bytes; the index is the seq) */
 
-int64_t ordc_transform(const ev_t *e, int64_t n, uint64_t g, uint64_t **S, int64_t *cnt) {
+LP_EXPORT int64_t ordc_transform(const ev_t *e, int64_t n, uint64_t g, uint64_t **S, int64_t *cnt) {
     for (int k = 0; k < NS; k++) cnt[k] = 0;
     int TIX[256]; for (int i = 0; i < 256; i++) TIX[i] = -1; for (int i = 0; TYPES[i]; i++) TIX[(uint8_t)TYPES[i]] = i;      /* no strchr per event */
 #define DIVG(v) (g == 1 ? (v) : (v) / g)
@@ -261,10 +259,10 @@ static int64_t seg_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **
 done:
     free(f.w); free(f.c); free(o); free(fr); free(slot); return rc;
 }
-int64_t ordc_inverse(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, ev_t *out) {
+LP_EXPORT int64_t ordc_inverse(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, ev_t *out) {
     return inv_core(n, g, first, S, cnt, out, NULL);
 }
-int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt,
+LP_EXPORT int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt,
                           uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side};
     return seg_core(n, g, first, S, cnt, &c, 0, n, NULL, NULL, NULL);
@@ -272,7 +270,7 @@ int64_t ordc_inverse_cols(int64_t n, uint64_t g, uint64_t first, const uint64_t 
 
 /* ---- whole-number stream decoders (the formats written by lobpack.columns.enc; see lobpack/legacy/kraken.py _enc/_dec) */
 /* mode 0: n values as 7-bit groups, low group first, high bit set on every byte but a value's last */
-int64_t ws_unvar(const uint8_t *a, int64_t len, int64_t n, uint64_t *out) {
+LP_EXPORT int64_t ws_unvar(const uint8_t *a, int64_t len, int64_t n, uint64_t *out) {
     int64_t i = 0, k = 0;
     while (k < n) {
         uint64_t v = 0; int sh = 0;
@@ -286,7 +284,7 @@ int64_t ws_unvar(const uint8_t *a, int64_t len, int64_t n, uint64_t *out) {
     return i == len ? 0 : -1;
 }
 /* mode 2: one symbol 4*b+sub per value, then the raw low bits of all values back to back, low bit first */
-int64_t ws_bins(const uint8_t *sym, int64_t n, const uint8_t *bits, int64_t nbytes, uint64_t tot, uint64_t *out) {
+LP_EXPORT int64_t ws_bins(const uint8_t *sym, int64_t n, const uint8_t *bits, int64_t nbytes, uint64_t tot, uint64_t *out) {
     /* bits must be followed by at least 8 readable bytes (the caller pads) */
     uint64_t pos = 0; if ((tot + 7) >> 3 > (uint64_t)nbytes) return -1;
     for (int64_t k = 0; k < n; k++) {
@@ -303,7 +301,7 @@ int64_t ws_bins(const uint8_t *sym, int64_t n, const uint8_t *bits, int64_t nbyt
     return pos == tot ? 0 : -1;
 }
 /* mode 1: a high part per value (one byte, 255 = escape to a varint list), then s low bits per value packed back to back */
-int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int64_t erlen, const uint8_t *low, int64_t lowlen, int s, uint64_t *out) {
+LP_EXPORT int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int64_t erlen, const uint8_t *low, int64_t lowlen, int s, uint64_t *out) {
     if (s < 0 || s > 20) return -1;
     if (n && ((uint64_t)(n - 1) * s >> 3) + 3 >= (uint64_t)lowlen) return -1;
     int64_t ei = 0; uint32_t mask = (1u << s) - 1;
@@ -326,7 +324,7 @@ int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int64_t erlen,
    the caller's seven columns. Returns 0 on success, -1 for a damaged section, -2 where a piece is zstd-compressed or of a kind this
    path does not handle (the caller then takes the Python path, which gives the same values). hd is the Huffman decoder of libobf6
    (huf_dec_n: src must have 64 readable bytes after slen). */
-typedef long (*hufdec_t)(const uint8_t *, long, uint8_t *, long);
+typedef int64_t (*hufdec_t)(const uint8_t *, int64_t, uint8_t *, int64_t);
 static hufdec_t ZD;      /* zstd pieces: the caller's decoder (Python's zstandard through a callback); returns bytes written or < 0 */
 static int64_t sec_unhb(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, uint8_t **raw, int64_t *rl) {
     if (*o + 9 > len) return -1;
@@ -338,9 +336,9 @@ static int64_t sec_unhb(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, 
     uint8_t *r = malloc((size_t)L + 80); if (!r) return -1; memset(r + L, 0, 80);
     if (f == 0) memcpy(r, y, st);
     else if (f == 3) memset(r, L ? y[0] : 0, (size_t)L);
-    else if (f == 4) { if (ZD(y, (long)st, r, (long)rw) != (long)rw) { free(r); return -1; } }
+    else if (f == 4) { if (ZD(y, (int64_t)st, r, (int64_t)rw) != (int64_t)rw) { free(r); return -1; } }
     else { uint8_t *src = malloc((size_t)st + 80); if (!src) { free(r); return -1; } memcpy(src, y, st); memset(src + st, 0, 80);
-           long got = hd(src, (long)st, r, (long)rw); free(src); if (got < 0) { free(r); return -1; } }
+           int64_t got = hd(src, (int64_t)st, r, (int64_t)rw); free(src); if (got < 0) { free(r); return -1; } }
     *o += st; *raw = r; *rl = L; return 0;
 }
 static int64_t sec_dec(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, uint64_t **out, int64_t *cnt) {
@@ -373,7 +371,7 @@ static int64_t sec_dec(const uint8_t *b, int64_t len, int64_t *o, hufdec_t hd, u
     } else return -2;
     free(r1); *out = v; *cnt = n; *o = q; return 0;
 }
-int64_t ordc_read_v1(const uint8_t *b, int64_t len, void *hdp, void *zdp, int64_t n_expect,
+LP_EXPORT int64_t ordc_read_v1(const uint8_t *b, int64_t len, void *hdp, void *zdp, int64_t n_expect,
                      uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     hufdec_t hd = (hufdec_t)hdp; ZD = (hufdec_t)zdp;
     if (len < 24) return -1;
@@ -388,14 +386,14 @@ int64_t ordc_read_v1(const uint8_t *b, int64_t len, void *hdp, void *zdp, int64_
 }
 
 /* ---- checkpoints for a two-thread replay (see seg_core) */
-int64_t ordc_ck_sizeof(void) { return sizeof(ck_t); }
-int64_t ordc_ck_make(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, ck_t *out,
+LP_EXPORT int64_t ordc_ck_sizeof(void) { return sizeof(ck_t); }
+LP_EXPORT int64_t ordc_ck_make(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, ck_t *out,
                      uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side}; out->ref = NULL; out->shares = NULL; out->price = NULL;
     return seg_core(n, g, first, S, cnt, &c, 0, i0, NULL, out, NULL); }
-void ordc_ck_free(ck_t *c) { free(c->ref); free(c->shares); free(c->price); c->ref = NULL; c->shares = NULL; c->price = NULL; }
+LP_EXPORT void ordc_ck_free(ck_t *c) { free(c->ref); free(c->shares); free(c->price); c->ref = NULL; c->shares = NULL; c->price = NULL; }
 /* first half [0, i0) checked against ck, or second half [i0, n) started from ck */
-int64_t ordc_seg(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, int64_t i1, const ck_t *ck, int64_t second,
+LP_EXPORT int64_t ordc_seg(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t i0, int64_t i1, const ck_t *ck, int64_t second,
                  uint64_t *ts, uint64_t *ref, uint64_t *new_ref, uint32_t *shares, uint32_t *price, uint8_t *type, uint8_t *side) {
     cols_t c = {ts, ref, new_ref, shares, price, type, side};
     return second ? seg_core(n, g, first, S, cnt, &c, i0, i1, ck, NULL, NULL) : seg_core(n, g, first, S, cnt, &c, i0, i1, NULL, NULL, ck); }

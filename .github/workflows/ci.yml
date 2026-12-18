@@ -25,29 +25,53 @@ jobs:
   test:
     name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    # Only Linux x86-64 is supported so far: the C core uses GCC/Clang builtins, 128-bit integers and AVX2/BMI2, so it does not
-    # build with MSVC (Windows) or on Apple silicon yet. Add those runners back once the portable fallbacks exist.
+    # ubuntu-latest is x86-64 (GCC), macos-latest is Apple silicon (Clang, arm64), windows-latest is x86-64 (MSVC). The default
+    # build flags are portable (see setup.py), so these test the plain C paths; the fuzz job below also runs the AVX2 ones.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Build and install (portable flags, no -march=native)
-        env:
-          LOBPACK_CFLAGS: "-O3"
+      - name: Build and install (default, portable flags)
         run: python -m pip install ".[test]"
       - name: Tests
         # run outside the checkout, so the installed package (with its compiled part) is tested, not the source folder
         working-directory: ${{ runner.temp }}
         run: python -m pytest -q --pyargs lobpack.tests
-  fuzz:
-    name: fuzz damaged files under AddressSanitizer
+      - name: The default build has no AVX instruction (Linux)
+        # a -march in the flags Python was built with once made the default build an AVX2 one on these runners; setup.py now
+        # names -march=x86-64, and this keeps it that way
+        if: runner.os == 'Linux'
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          libs=$(python -c "import glob, os, lobpack; d = os.path.dirname(lobpack.__file__); print(' '.join(glob.glob(d + '/_libobf6*.so') + glob.glob(d + '/experimental/_libordc*.so')))")
+          test -n "$libs"
+          for f in $libs; do
+            if objdump -d "$f" | grep -q ymm; then echo "$f has AVX code in the baseline build"; exit 1; fi
+          done
+  portable-helpers:
+    name: plain C helpers match the compiler builtins
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tools/portable_selftest.sh
+  fuzz:
+    name: fuzz damaged files under AddressSanitizer (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: plain C
+            flags: "-DLOBPACK_GENERIC"
+          - name: AVX2 and BMI2
+            flags: "-march=x86-64-v3"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,7 +79,10 @@ jobs:
           python-version: "3.12"
       - name: Build with AddressSanitizer
         env:
-          LOBPACK_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer"
+          LOBPACK_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer ${{ matrix.flags }}"
         run: python -m pip install ".[test]"
       - name: Fuzz
-        run: LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0 python tools/fuzz_files.py --rounds 3000
+        run: |
+          export LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0
+          python tools/fuzz_files.py --rounds 3000
+          python tools/fuzz_files.py --rounds 1000 --reseal

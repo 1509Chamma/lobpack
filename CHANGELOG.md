@@ -18,7 +18,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   the format specification, design decisions, proofs and an API reference generated from the docstrings (`lobpack.benchmarks`
   included, beside the guide to benchmarking your own format), plus an `llms.txt` for AI agents. It states two known limits:
   in a `columns` float column of exact decimals `-0.0` reads back as `0.0`, and an `itch` table with an event type other than
-  `AFECXDU` raises `ValueError` rather than falling back to `columns`. `pip install ".[docs]"` and `mkdocs serve` to preview it; CI builds it on every push.
+  `AFECXDU` raises `ValueError` rather than falling back to `columns`. `pip install ".[docs]"` and `mkdocs serve` to preview
+  it; CI builds it on every push.
 - Fuller docstrings for the public functions and the venue classes.
 
 **Fixed**
@@ -31,6 +32,9 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   checked). The same description is available from Python as `lobpack.fileinfo.describe(buf)`.
 
 **Changed**
+- The C core builds with MSVC and on ARM, so lobpack now installs and is tested on macOS (Apple silicon) and Windows as well as
+  Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `LOBPACK_NATIVE=1` builds for the
+  processor at hand (`-march=native`), as the default did before. Files are byte-for-byte the same on every platform.
 - `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
 
 ## 0.28.0 (18 Dec 2026)

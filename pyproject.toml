@@ -29,7 +29,7 @@ lobpack = "lobpack.__main__:cli"
 packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental", "lobpack.benchmarks", "lobpack.tests"]
 
 [tool.setuptools.package-data]
-"lobpack" = ["obf6.c"]
+"lobpack" = ["obf6.c", "portable.h"]
 "lobpack.experimental" = ["ordc.c"]
 "lobpack.benchmarks" = ["_itch.c", "default.toml"]
 "lobpack.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]

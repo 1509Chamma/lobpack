@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../portable.h"      /* LP_EXPORT: Windows exports only the functions marked with it */
 
 /* A message frame is a 2-byte length followed by at most 65,535 bytes, so a message split across two feeds needs this much room. */
 #define ITCH_MAX_FRAME (2 + 65535)
@@ -22,15 +23,15 @@ typedef struct {
 
 static inline uint64_t be(const unsigned char *p, int n) { uint64_t v = 0; for (int i = 0; i < n; i++) v = (v << 8) | p[i]; return v; }
 
-itch_state *itch_new(int mode) { itch_state *s = calloc(1, sizeof *s); if (s) s->mode = mode; return s; }
-void itch_want(itch_state *s, int locate) { if (locate >= 0 && locate < 65536) s->want[locate] = 1; }
-void itch_free(itch_state *s) { if (!s) return; for (int i = 0; i < 65536; i++) free(s->ev[i]); free(s); }
-uint64_t itch_count(itch_state *s, int l) { return s->count[l]; }
-const char *itch_symbol(itch_state *s, int l) { return s->sym[l]; }
-uint64_t itch_nev(itch_state *s, int l) { return s->nev[l]; }
-const itch_ev *itch_events(itch_state *s, int l) { return s->ev[l]; }
-uint64_t itch_messages(itch_state *s) { return s->nmsg; }
-int itch_failed(itch_state *s) { return s->failed; }
+LP_EXPORT itch_state *itch_new(int mode) { itch_state *s = calloc(1, sizeof *s); if (s) s->mode = mode; return s; }
+LP_EXPORT void itch_want(itch_state *s, int locate) { if (locate >= 0 && locate < 65536) s->want[locate] = 1; }
+LP_EXPORT void itch_free(itch_state *s) { if (!s) return; for (int i = 0; i < 65536; i++) free(s->ev[i]); free(s); }
+LP_EXPORT uint64_t itch_count(itch_state *s, int l) { return s->count[l]; }
+LP_EXPORT const char *itch_symbol(itch_state *s, int l) { return s->sym[l]; }
+LP_EXPORT uint64_t itch_nev(itch_state *s, int l) { return s->nev[l]; }
+LP_EXPORT const itch_ev *itch_events(itch_state *s, int l) { return s->ev[l]; }
+LP_EXPORT uint64_t itch_messages(itch_state *s) { return s->nmsg; }
+LP_EXPORT int itch_failed(itch_state *s) { return s->failed; }
 
 static void one(itch_state *s, const unsigned char *m, unsigned len) {
     s->nmsg++; if (len < 11) return;
@@ -57,7 +58,7 @@ static void one(itch_state *s, const unsigned char *m, unsigned len) {
 }
 
 /* feed n bytes of the uncompressed stream; returns 0, or -1 if out of memory */
-int itch_feed(itch_state *s, const unsigned char *b, uint64_t n) {
+LP_EXPORT int itch_feed(itch_state *s, const unsigned char *b, uint64_t n) {
     uint64_t i = 0;
     while (s->ncarry && i < n) {      /* finish a message split across chunks */
         s->carry[s->ncarry++] = b[i++];

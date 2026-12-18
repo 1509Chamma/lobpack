@@ -12,7 +12,8 @@ reading part of a file.
 
 ## Install
 
-lobpack needs Python 3.10 or later and, for now, Linux on x86-64 with a C compiler. It is not on PyPI yet, so install it from a
+lobpack needs Python 3.10 or later and a C compiler (GCC or Clang on Linux and macOS, MSVC on Windows), on x86-64 or ARM.
+It is not on PyPI yet, so install it from a
 copy of the repository:
 
 ```bash
@@ -21,14 +22,14 @@ pip install ".[pandas]"          # lobpack with pandas and Polars
 pip install ".[pandas,itch]"     # also Pcodec, which makes the experimental per-order layout smaller
 ```
 
-Installing builds the C part with `-O3 -march=native`, using AVX2 and BMI2 where the processor has them. To build a portable
-copy, set the flags yourself:
+Installing builds a portable copy of the C part, for any 64-bit processor. To build one for this processor only, which uses
+AVX2 and BMI2 where it has them (on x86-64 the portable copy reads about a third slower):
 
 ```bash
-LOBPACK_CFLAGS="-O3 -march=x86-64" pip install .
+LOBPACK_NATIVE=1 pip install .
 ```
 
-The portable build writes byte-identical files and reads about a third slower.
+Both builds write byte-identical files.
 
 Check that it works:
 

@@ -28,12 +28,14 @@ Files are the same whatever the number of threads.
 
 ## Build flags
 
-The C part is built for the machine it is installed on (`-O3 -march=native`). Set `LOBPACK_CFLAGS` when installing to build for
-other machines, for example a cluster with older processors; the portable build writes byte-identical files and reads about a
-third slower:
+By default the C part is built for any 64-bit processor (baseline x86-64 or ARMv8), so a copy runs wherever it is copied.
+`LOBPACK_NATIVE=1` builds it for the processor at hand (`-march=native`, `/arch:AVX2` with MSVC), which may not run on older
+processors; on x86-64 the portable build reads about a third slower. Both write byte-identical files. `LOBPACK_CFLAGS` replaces
+the flags entirely ([usage notes](../USAGE.md)):
 
 ```bash
-LOBPACK_CFLAGS="-O3 -march=x86-64" pip install .
+LOBPACK_NATIVE=1 pip install .
+LOBPACK_CFLAGS="-O1 -g -fsanitize=address" pip install .      # a debugging build
 ```
 
 ## The block format underneath
