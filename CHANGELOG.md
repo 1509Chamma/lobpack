@@ -240,4 +240,4 @@
 
 ## Earlier
 
-Early development (before version 0.1) is described in `bench/HISTORY.md`.
+The early development of the format is described in `bench/HISTORY.md`.
