@@ -1,0 +1,212 @@
+{
+ "cb_ETH_09": {
+  "raw updates": {
+   "rows": 1209066,
+   "parquet-zstd3": 5930560,
+   "arrow-lz4": 8693130,
+   "pcodec-l12": 3924531,
+   "lobpack": 2843287
+  },
+  "every 1 s, top 10, whole snapshots": {
+   "rows": 66000,
+   "snapshots": 3300,
+   "parquet-zstd3": 348360,
+   "arrow-lz4": 473010,
+   "pcodec-l12": 203476,
+   "lobpack": 167535
+  },
+  "every 1 s, top 10, changes": {
+   "rows": 92034,
+   "snapshots": 3300,
+   "parquet-zstd3": 396103,
+   "arrow-lz4": 562202,
+   "pcodec-l12": 206041,
+   "lobpack": 183446
+  },
+  "every 1 s, top 50, whole snapshots": {
+   "rows": 330000,
+   "snapshots": 3300,
+   "parquet-zstd3": 1122293,
+   "arrow-lz4": 1420882,
+   "pcodec-l12": 797161,
+   "lobpack": 509294
+  },
+  "every 1 s, top 50, changes": {
+   "rows": 226198,
+   "snapshots": 3300,
+   "parquet-zstd3": 990114,
+   "arrow-lz4": 1369490,
+   "pcodec-l12": 583003,
+   "lobpack": 502167
+  },
+  "every 1 s, full depth, whole snapshots": {
+   "rows": 2124252,
+   "snapshots": 3300,
+   "parquet-zstd3": 3099750,
+   "arrow-lz4": 3649682,
+   "pcodec-l12": 7662164,
+   "lobpack": 2570510
+  },
+  "every 1 s, full depth, changes": {
+   "rows": 343812,
+   "snapshots": 3300,
+   "parquet-zstd3": 1627979,
+   "arrow-lz4": 2228410,
+   "pcodec-l12": 1000457,
+   "lobpack": 827015
+  },
+  "every 5 s, top 10, whole snapshots": {
+   "rows": 13200,
+   "snapshots": 660,
+   "parquet-zstd3": 79419,
+   "arrow-lz4": 107386,
+   "pcodec-l12": 43629,
+   "lobpack": 42203
+  },
+  "every 5 s, top 10, changes": {
+   "rows": 23602,
+   "snapshots": 660,
+   "parquet-zstd3": 97495,
+   "arrow-lz4": 131738,
+   "pcodec-l12": 50191,
+   "lobpack": 48724
+  },
+  "every 5 s, top 50, whole snapshots": {
+   "rows": 66000,
+   "snapshots": 660,
+   "parquet-zstd3": 309648,
+   "arrow-lz4": 394642,
+   "pcodec-l12": 193586,
+   "lobpack": 155184
+  },
+  "every 5 s, top 50, changes": {
+   "rows": 78456,
+   "snapshots": 660,
+   "parquet-zstd3": 326375,
+   "arrow-lz4": 427530,
+   "pcodec-l12": 180677,
+   "lobpack": 164892
+  },
+  "every 5 s, full depth, whole snapshots": {
+   "rows": 424948,
+   "snapshots": 660,
+   "parquet-zstd3": 907532,
+   "arrow-lz4": 1141114,
+   "pcodec-l12": 1302737,
+   "lobpack": 642674
+  },
+  "every 5 s, full depth, changes": {
+   "rows": 137924,
+   "snapshots": 660,
+   "parquet-zstd3": 616814,
+   "arrow-lz4": 847626,
+   "pcodec-l12": 378186,
+   "lobpack": 334960
+  }
+ },
+ "by_BTC_09": {
+  "raw updates": {
+   "rows": 1689943,
+   "parquet-zstd3": 7969546,
+   "arrow-lz4": 13210834,
+   "pcodec-l12": 3725204,
+   "lobpack": 2862755
+  },
+  "every 1 s, top 10, whole snapshots": {
+   "rows": 66000,
+   "snapshots": 3300,
+   "parquet-zstd3": 209432,
+   "arrow-lz4": 397242,
+   "pcodec-l12": 113223,
+   "lobpack": 87925
+  },
+  "every 1 s, top 10, changes": {
+   "rows": 84793,
+   "snapshots": 3300,
+   "parquet-zstd3": 255567,
+   "arrow-lz4": 451786,
+   "pcodec-l12": 129066,
+   "lobpack": 108150
+  },
+  "every 1 s, top 50, whole snapshots": {
+   "rows": 330000,
+   "snapshots": 3300,
+   "parquet-zstd3": 751543,
+   "arrow-lz4": 1465842,
+   "pcodec-l12": 472755,
+   "lobpack": 324332
+  },
+  "every 1 s, top 50, changes": {
+   "rows": 333216,
+   "snapshots": 3300,
+   "parquet-zstd3": 774986,
+   "arrow-lz4": 1476330,
+   "pcodec-l12": 445195,
+   "lobpack": 358688
+  },
+  "every 1 s, full depth, whole snapshots": {
+   "rows": 330000,
+   "snapshots": 3300,
+   "parquet-zstd3": 751543,
+   "arrow-lz4": 1465842,
+   "pcodec-l12": 472755,
+   "lobpack": 324332
+  },
+  "every 1 s, full depth, changes": {
+   "rows": 333216,
+   "snapshots": 3300,
+   "parquet-zstd3": 774986,
+   "arrow-lz4": 1476330,
+   "pcodec-l12": 445195,
+   "lobpack": 358688
+  },
+  "every 5 s, top 10, whole snapshots": {
+   "rows": 13200,
+   "snapshots": 660,
+   "parquet-zstd3": 55851,
+   "arrow-lz4": 95834,
+   "pcodec-l12": 23855,
+   "lobpack": 24426
+  },
+  "every 5 s, top 10, changes": {
+   "rows": 24525,
+   "snapshots": 660,
+   "parquet-zstd3": 63526,
+   "arrow-lz4": 114810,
+   "pcodec-l12": 35033,
+   "lobpack": 32550
+  },
+  "every 5 s, top 50, whole snapshots": {
+   "rows": 66000,
+   "snapshots": 660,
+   "parquet-zstd3": 180827,
+   "arrow-lz4": 364642,
+   "pcodec-l12": 94563,
+   "lobpack": 89265
+  },
+  "every 5 s, top 50, changes": {
+   "rows": 109217,
+   "snapshots": 660,
+   "parquet-zstd3": 233553,
+   "arrow-lz4": 409810,
+   "pcodec-l12": 130108,
+   "lobpack": 111725
+  },
+  "every 5 s, full depth, whole snapshots": {
+   "rows": 66000,
+   "snapshots": 660,
+   "parquet-zstd3": 180827,
+   "arrow-lz4": 364642,
+   "pcodec-l12": 94563,
+   "lobpack": 89265
+  },
+  "every 5 s, full depth, changes": {
+   "rows": 109217,
+   "snapshots": 660,
+   "parquet-zstd3": 233553,
+   "arrow-lz4": 409810,
+   "pcodec-l12": 130108,
+   "lobpack": 111725
+  }
+ }
+}

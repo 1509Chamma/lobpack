@@ -1,0 +1,56 @@
+Aggregation study: the book sampled every 1 s or 5 s, at top 10, top 50 or full depth, stored as whole snapshots or as changes
+between consecutive snapshots (size 0 = level left the view). Coinbase ETH 09h and Bybit BTC 09h (development data), the first 5
+minutes replayed to fill the book and excluded from every table. Same flat table (ts_recv, ts_exch, msg, side, price, size) in every
+format; lobpack stores each sample as one message of the level layout. Bybit's feed is 50 levels deep, so its 'full depth' = top 50.
+Script bench/proto/r82/agg.py, hypotheses bench/proto/r82/HYPOTHESES.md (written first), raw numbers r82_aggregation.json.
+
+cb_ETH_09: raw updates 1,209,066 rows; Parquet 5.93 MB, Arrow 8.69, Pcodec 3.92, lobpack 2.84 MB
+  table                                                 rows lobpack KB bits/row vs raw Parquet | same table: Parquet/lp Arrow/lp Pcodec/lp
+  raw updates                                      1,209,066     2843.3     18.8           2.1x |       2.09     3.06      1.38
+  every 1 s, top 10, whole snapshots                  66,000      167.5     20.3          35.4x |       2.08     2.82      1.21
+  every 1 s, top 10, changes                          92,034      183.4     15.9          32.3x |       2.16     3.06      1.12
+  every 1 s, top 50, whole snapshots                 330,000      509.3     12.3          11.6x |       2.20     2.79      1.57
+  every 1 s, top 50, changes                         226,198      502.2     17.8          11.8x |       1.97     2.73      1.16
+  every 1 s, full depth, whole snapshots           2,124,252     2570.5      9.7           2.3x |       1.21     1.42      2.98
+  every 1 s, full depth, changes                     343,812      827.0     19.2           7.2x |       1.97     2.69      1.21
+  every 5 s, top 10, whole snapshots                  13,200       42.2     25.6         140.5x |       1.88     2.54      1.03
+  every 5 s, top 10, changes                          23,602       48.7     16.5         121.7x |       2.00     2.70      1.03
+  every 5 s, top 50, whole snapshots                  66,000      155.2     18.8          38.2x |       2.00     2.54      1.25
+  every 5 s, top 50, changes                          78,456      164.9     16.8          36.0x |       1.98     2.59      1.10
+  every 5 s, full depth, whole snapshots             424,948      642.7     12.1           9.2x |       1.41     1.78      2.03
+  every 5 s, full depth, changes                     137,924      335.0     19.4          17.7x |       1.84     2.53      1.13
+
+by_BTC_09: raw updates 1,689,943 rows; Parquet 7.97 MB, Arrow 13.21, Pcodec 3.73, lobpack 2.86 MB
+  table                                                 rows lobpack KB bits/row vs raw Parquet | same table: Parquet/lp Arrow/lp Pcodec/lp
+  raw updates                                      1,689,943     2862.8     13.6           2.8x |       2.78     4.61      1.30
+  every 1 s, top 10, whole snapshots                  66,000       87.9     10.7          90.6x |       2.38     4.52      1.29
+  every 1 s, top 10, changes                          84,793      108.2     10.2          73.7x |       2.36     4.18      1.19
+  every 1 s, top 50, whole snapshots                 330,000      324.3      7.9          24.6x |       2.32     4.52      1.46
+  every 1 s, top 50, changes                         333,216      358.7      8.6          22.2x |       2.16     4.12      1.24
+  every 1 s, full depth, whole snapshots             330,000      324.3      7.9          24.6x |       2.32     4.52      1.46
+  every 1 s, full depth, changes                     333,216      358.7      8.6          22.2x |       2.16     4.12      1.24
+  every 5 s, top 10, whole snapshots                  13,200       24.4     14.8         326.3x |       2.29     3.92      0.98
+  every 5 s, top 10, changes                          24,525       32.5     10.6         244.8x |       1.95     3.53      1.08
+  every 5 s, top 50, whole snapshots                  66,000       89.3     10.8          89.3x |       2.03     4.08      1.06
+  every 5 s, top 50, changes                         109,217      111.7      8.2          71.3x |       2.09     3.67      1.16
+  every 5 s, full depth, whole snapshots              66,000       89.3     10.8          89.3x |       2.03     4.08      1.06
+  every 5 s, full depth, changes                     109,217      111.7      8.2          71.3x |       2.09     3.67      1.16
+
+Findings against the hypotheses:
+H1 confirmed: aggregation does most of the work, for every format. Stored in lobpack, the sampled tables are 2.3x to 140x (Coinbase)
+   and 22x to 330x (Bybit) smaller than Parquet on every update; Parquet on the same sampled tables is 1.2x to 2.4x bigger than lobpack.
+H2 and H5 refuted: on whole snapshots lobpack's lead over Parquet does NOT grow. It stays 1.9-2.4x at top 10 and top 50 and FALLS
+   to 1.2x (1 s) and 1.4x (5 s) at Coinbase full depth: zstd finds the long runs of unchanged deep levels that repeat from one
+   snapshot to the next, while lobpack codes every level of every snapshot on its own. Pcodec is worse still there (it has no
+   matching across rows). On the smallest tables (top 10 every 5 s) lobpack and Pcodec are level (Bybit: Pcodec 2% smaller).
+H3 confirmed: on changes between snapshots lobpack is 1.8-2.3x smaller than Parquet, as on raw updates.
+H4 only at depth: changes are 3.1x smaller than whole snapshots at Coinbase full depth every 1 s (1.9x every 5 s), but at top 10
+   and top 50 they are LARGER, because every move of the best price shifts the whole window and each shifted level is both a removal
+   and an addition.
+The multiplier this points to: a snapshot layout that stores each snapshot as its changes from the one before but hands back whole
+   snapshots. On Coinbase full depth every 1 s that is 0.83 MB instead of 2.57 MB (3.1x) and 3.7x smaller than Parquet's whole
+   snapshots; choosing per block between whole and changes (whichever is smaller) would also cover the shallow windows.
+What users can be told: keeping the book every 5 s at top 10 levels takes ~42 KB an hour for Coinbase ETH and ~24 KB for Bybit BTC
+   in lobpack, 140x and 330x less than Parquet with every update; on that same sampled table lobpack is about 2x smaller than
+   Parquet and level with Pcodec. The earlier 77-101x figures (17 Dec, older codec) were against the raw JSON text, and the 101x
+   also rounded sizes, so it was not lossless.

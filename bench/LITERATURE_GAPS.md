@@ -103,6 +103,17 @@ Interleaving several ANS or Huffman decoders hides the dependency between consec
 time. This is known engineering rather than a research gap, and only matters for layout version 1 now that version 2 hands
 streams to Pcodec, which already interleaves its tANS decoders ([Loncaric 2025](https://doi.org/10.48550/arXiv.2502.06112)).
 
+### 8. A snapshot layout: whole snapshots stored as changes (found by measurement, testable, low-medium effort)
+
+Measured on the development hours (results/r82_aggregation.txt): on whole snapshots of the full book, the level layout's lead over
+Parquet falls from about 2x to 1.2-1.4x, because zstd finds the deep levels that repeat from one snapshot to the next while the
+level layout codes every level of every snapshot on its own. Storing each snapshot as its changes from the one before costs 3.1x
+less on Coinbase full depth every second (0.83 MB instead of 2.57 MB an hour), but on shallow windows (top 10, top 50) the changes
+are larger than the snapshots, because every move of the best price shifts the whole window. Attack: a snapshot layout that
+returns whole snapshots but stores, per block, whichever is smaller: the snapshot or its changes, with the window shift coded as a
+single offset rather than as removals and additions. Prior art to check: delta coding of successive snapshots in time-series
+databases and in video coding (key frames and predicted frames).
+
 ## Also noted
 
 The columnar-format study also argues for simple encodings, because choosing among many schemes at decode time costs branch
