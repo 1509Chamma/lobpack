@@ -4,8 +4,9 @@
 
 ## Context
 In a market-by-order feed such as Nasdaq ITCH, every cancel, execution and replacement names the order it acts on by a 64-bit
-reference number. The orders acted on are nearly always recent: on QQQ about 60% of these events name one of the last 64 live
-orders added and about 80% one of the last 128.
+reference number. The orders acted on are nearly always recent. Counting each stock's live orders from the newest, on the
+Nasdaq ITCH day of 30 January 2019 these events name one of the 64 newest in 96.0% of cases and one of the 128 newest in 98.7%
+(median rank 6), across all 8,695 stocks; on QQQ the figures are 92.3% and 97.0% (`bench/results/r84b_market_scale.txt`).
 
 ## Decision
 The per-order layout replays the book while writing and reading, and stores each reference as the order's rank among the live

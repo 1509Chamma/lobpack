@@ -29,8 +29,10 @@ explained. Any of them would make a short paper.
 1. **Timestamps are mostly noise.** On Nasdaq ITCH, the gap between events costs about 20 bits, and its low bits are uniform:
    the best of several adaptive models gets within 0.4 to 0.45 bits an event of what lobpack spends (`r66_timestamp_floor.txt`).
    Open: a model of order arrival under which this floor can be stated and proved, and whether events in other stocks lower it.
-2. **The order an event acts on is almost always a recent one.** On QQQ and AA, about 60% of executions, cancels and deletes act
-   on an order from roughly the last 64 orders added, and about 80% from roughly the last 128 (`r67_write_and_replay.txt`). Open: the distribution of this
+2. **The order an event acts on is almost always a recent one.** Counting each stock's live orders from the newest, 96.0% of
+   executions, cancels, deletes and replacements on a whole Nasdaq day act on one of the 64 newest and 98.7% on one of the 128
+   newest (median rank 6; QQQ 92.3% and 97.0%), yet the tail is long in deep books: the 99th percentile rank is 31,847 on AAPL
+   (`r84b_market_scale.txt`). Open: the distribution of this
    recency rank, and a matching bound on the bits needed to say which order an event acts on.
 3. **Sizes at a price come back.** On Bybit, a level's size is often exactly its size before the last change ("back to the size
    before" covers up to 38% of rows on ETH). Open: why, and how much of a level's size history is predictable in principle.
