@@ -2,6 +2,9 @@
 
 Thank you for helping. This project stores people's market data, so correctness comes before speed, and speed before size.
 
+How changes are made (commit messages, branches, pull requests, versions, the definition of done) is set out in
+[docs/ENGINEERING.md](docs/ENGINEERING.md); the reasons behind the main design choices are in [docs/decisions/](docs/decisions/).
+
 ## Getting set up
 
 ```bash
@@ -9,6 +12,7 @@ git clone <this repository> && cd lobpack
 python -m pip install -e ".[test]"          # builds the C parts with -O3 -march=native (set LOBPACK_CFLAGS to change)
 python -m pytest -q --pyargs lobpack.tests
 python tools/fuzz_files.py --rounds 1000    # damaged files must give an error, never a crash
+ruff check lobpack tools                    # lint
 ```
 
 ## Adding a venue
@@ -46,4 +50,9 @@ Speed and size claims must come from the benchmark harness, with held-out data a
 
 ## Pull requests
 
-Keep them small and focused. Include tests. Describe what changed on disk, if anything.
+Keep them small and focused, with a Conventional Commit title, tests, and a note of what changed on disk, if anything. The
+template asks for each of these. To check commit messages locally:
+
+```bash
+printf '#!/bin/sh\npython tools/check_commit_msg.py --file "$1"\n' > .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+```

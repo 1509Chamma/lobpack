@@ -1,5 +1,19 @@
 # Changelog
 
+All notable changes to lobpack are recorded here, newest first, in the style of [Keep a Changelog](https://keepachangelog.com/).
+Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor version changes with the file format or the API.
+
+## Unreleased
+
+**Added**
+- Engineering rules (`docs/ENGINEERING.md`): Conventional Commit messages, branch names, pull requests, versions and the
+  definition of done, checked in CI by `tools/check_commit_msg.py` and `ruff`.
+- Decision records (`docs/decisions/`) for the main design choices.
+- A logo, badges, and issue templates for feature requests and research proposals.
+
+**Changed**
+- `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
+
 ## 0.28.0 (18 Dec 2026)
 
 **Changed**

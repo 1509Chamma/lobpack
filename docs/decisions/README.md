@@ -1,0 +1,12 @@
+# Decision records
+
+Short records of decisions that shape the format or the project. Each says what was decided, why, and what follows from it.
+Records are not edited once accepted; a later record supersedes an earlier one.
+
+| No. | Decision | Status |
+|---|---|---|
+| [0001](0001-record-decisions.md) | Record decisions | Accepted |
+| [0002](0002-independent-blocks.md) | Price levels are stored in independent ten-minute blocks | Accepted |
+| [0003](0003-read-back-every-write.md) | Every write is read back and compared before it is kept | Accepted |
+| [0004](0004-recency-rank-references.md) | Order events name their order by recency rank, not by id | Accepted |
+| [0005](0005-name-and-extension.md) | The project is called lobpack and files end in `.lobpack` | Accepted |
