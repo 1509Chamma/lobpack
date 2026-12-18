@@ -1,0 +1,151 @@
+Round 89 (proofs): checkpoint spacing, delta checkpoints and naming a live order, in Lean 4 + Mathlib (v4.37.0).
+Project: /home/claude/lean/lobbound (scratch copy of proofs/). New modules: LobBound/Checkpoints.lean, LobBound/DeltaCheckpoints.lean,
+LobBound/OrderNaming.lean, all imported from LobBound.lean. `lake build` passes (18,471 jobs); `grep -rn sorry LobBound` finds nothing;
+#print axioms on every theorem below gives only [propext, Classical.choice, Quot.sound]. No new axioms.
+Scratch-project change: lakefile.toml gained a `LobBound` lean_lib (it only built the empty `Lobbound` template before) and LobBound.lean was
+created. To ship into lobpack, copy the three .lean files into proofs/LobBound/ and add their three imports to proofs/LobBound.lean; the
+lobpack lakefile needs no change. Measurements behind the targets: r80_checkpoint_spacing.txt, r84b_market_scale.txt, r87_random_access.txt.
+
+=====================================================================================================================================
+1. SQUARE-ROOT LAW FOR CHECKPOINT SPACING (LobBound/Checkpoints.lean)
+   Model (r80 section 3): a checkpoint of S bits (S = L*b, L live orders, b ~ 34-35 bits each) every K events adds S/K bits per event;
+   random access costs c*K work. checkpointCost S c K := S / K + c * K;  optSpacing S c := sqrt (S / c).
+
+ two_sqrt_le_checkpointCost
+   Plain: for S, c >= 0 and any spacing K > 0, size plus access work is at least 2*sqrt(S*c) (AM-GM).
+   Lean:  (hS : 0 ≤ S) (hc : 0 ≤ c) (hK : 0 < K) : 2 * Real.sqrt (S * c) ≤ checkpointCost S c K
+   (via the identity checkpointCost_sub_two_sqrt: S/K + cK - 2√(Sc) = (√S - √c·K)² / K.)
+
+ checkpointCost_optSpacing
+   Plain: the bound is attained at K* = sqrt(S/c).
+   Lean:  (hS : 0 < S) (hc : 0 < c) : checkpointCost S c (optSpacing S c) = 2 * Real.sqrt (S * c)
+
+ checkpointCost_eq_min_iff
+   Plain: K* is the only spacing that attains the minimum.
+   Lean:  (hS : 0 < S) (hc : 0 < c) (hK : 0 < K) : checkpointCost S c K = 2 * Real.sqrt (S * c) ↔ K = optSpacing S c
+
+ isMinOn_checkpointCost
+   Lean:  (hS : 0 < S) (hc : 0 < c) : IsMinOn (checkpointCost S c) (Set.Ioi 0) (optSpacing S c)
+
+ checkpointCost_antitoneOn / checkpointCost_monotoneOn
+   Plain: the cost falls on (0, K*] and rises on [K*, ∞).
+   Lean:  (hS : 0 ≤ S) (hc : 0 < c) (ha : 0 < a) (hab : a ≤ b) (hb : b ≤ optSpacing S c) : checkpointCost S c b ≤ checkpointCost S c a
+          (hS : 0 ≤ S) (hc : 0 < c) (ha : optSpacing S c ≤ a) (hab : a ≤ b) : checkpointCost S c a ≤ checkpointCost S c b
+
+ exists_floor_or_ceil_optimal   (discrete version)
+   Plain: over whole-number spacings K >= 1, one of floor(K*) and ceil(K*) (whichever is positive and cheaper) is optimal.
+   Lean:  (hS : 0 < S) (hc : 0 < c) : ∃ m ∈ ({⌊optSpacing S c⌋₊, ⌈optSpacing S c⌉₊} : Finset ℕ), 0 < m ∧
+            ∀ n : ℕ, 0 < n → checkpointCost S c m ≤ checkpointCost S c n
+
+ checkpoint_tradeoff   (the format's form)
+   Plain: with L live orders at b bits, access work c per event and a price lam (bits per event per unit of work),
+          L*b/K + lam*c*K >= 2*sqrt(L*b*lam*c), with equality exactly at K = sqrt(L*b/(lam*c)). The best cost scales as sqrt(L*b):
+          shrinking a checkpoint is the lever, not K.
+   Lean:  (hL : 0 < L) (hb : 0 < b) (hlam : 0 < lam) (hc : 0 < c) (hK : 0 < K) :
+            2 * Real.sqrt (L * b * (lam * c)) ≤ L * b / K + lam * c * K ∧
+            (L * b / K + lam * c * K = 2 * Real.sqrt (L * b * (lam * c)) ↔ K = Real.sqrt (L * b / (lam * c)))
+
+ Not covered (as r80 says): c rising with L (table growth), L varying through the day, and the two-level/chained schemes' K1.
+
+=====================================================================================================================================
+2. DELTA CHECKPOINT SIZE (LobBound/DeltaCheckpoints.lean)
+   Model: states are Finsets of live orders. fullCost b L := b * |L|; deltaCost b L₁ L₂ := |L₁| + b * |L₂ \ L₁| (survivor bitmap over
+   L₁ + new orders in full; r80's bitmap delta and r84b's estimate, without changed sizes and without r87's gap-list option).
+
+ deltaCost_le_fullCost_iff
+   Plain: a delta is no larger than a full checkpoint exactly when |L₁| <= b * |L₁ ∩ L₂|.
+   Lean:  (b : ℕ) (L₁ L₂ : Finset α) : deltaCost b L₁ L₂ ≤ fullCost b L₂ ↔ L₁.card ≤ b * (L₁ ∩ L₂).card
+
+ deltaCost_lt_fullCost_iff
+   Lean:  deltaCost b L₁ L₂ < fullCost b L₂ ↔ L₁.card < b * (L₁ ∩ L₂).card
+
+ fullCost_sub_deltaCost
+   Plain: the saving is exactly b*(survivors) - |L₁| bits.
+   Lean:  (fullCost b L₂ : ℤ) - deltaCost b L₁ L₂ = b * (L₁ ∩ L₂).card - L₁.card
+
+ survival_iff
+   Plain: for b > 0 and nonempty L₁, the condition says the surviving share of L₁ is at least 1/b.
+   Lean:  (hb : 0 < b) (hL : L₁.Nonempty) : (1 : ℚ) / b ≤ ((L₁ ∩ L₂).card : ℚ) / L₁.card ↔ L₁.card ≤ b * (L₁ ∩ L₂).card
+
+ deltaCost_eq_base_add
+   Plain: delta = |L₁| + (1 - σ) * full, σ = share of L₂ already live in L₁. This is r80's suggested bound
+          "delta <= (1 - survival) * full + L_base", and it holds with equality in this model.
+   Lean:  (hL : L₂.Nonempty) : (deltaCost b L₁ L₂ : ℚ) = L₁.card + (1 - ((L₁ ∩ L₂).card : ℚ) / L₂.card) * fullCost b L₂
+
+ Chains: chainCost b L m := fullCost b (L 0) + Σ_{i<m} deltaCost b (L i) (L (i+1));  allFullCost b L m := Σ_{i≤m} fullCost b (L i).
+
+ allFullCost_sub_chainCost
+   Plain: a chain saves exactly the sum of its per-step savings.
+   Lean:  (allFullCost b L m : ℤ) - chainCost b L m = ∑ i ∈ Finset.range m, ((b : ℤ) * (L i ∩ L (i + 1)).card - (L i).card)
+
+ chainCost_le_allFullCost / chainCost_lt_allFullCost
+   Lean:  (h : ∀ i < m, (L i).card ≤ b * (L i ∩ L (i + 1)).card) : chainCost b L m ≤ allFullCost b L m
+          (strict if additionally some step j < m has (L j).card < b * (L j ∩ L (j + 1)).card)
+
+ chainCost_le_allFullCost_of_survival   (the clean sufficient condition)
+   Plain: if at every step at least a 1/b share of live orders survives to the next state, the delta chain costs no more than
+          full checkpoints at every state. With b ~ 35 the threshold is 2.9% survival; measured survival is 37-95% (r80) and the
+          p10 over active stocks is ~32% (r84b), so in this model deltas win on every measured book.
+   Lean:  (hb : 0 < b) (h : ∀ i < m, (L i).Nonempty → (1 : ℚ) / b ≤ ((L i ∩ L (i + 1)).card : ℚ) / (L i).card) :
+            chainCost b L m ≤ allFullCost b L m
+
+ Not covered: survivors' changed sizes (round 80/87 pay for them), fixed per-checkpoint bytes, the gap-list coding of removals.
+
+=====================================================================================================================================
+3. NAMING A LIVE ORDER (LobBound/OrderNaming.lean, imports SourceCoding)
+
+ exists_logb_le_length   (counting/Kraft lower bound)
+   Plain: with n >= 1 live orders, any uniquely decodable binary code naming one of them spends at least log2 n bits (real log,
+          sharper than Counting.lean's floor) on some order.
+   Lean:  (hn : 0 < n) (c : Fin n → List Bool) (hinj : Function.Injective c)
+          (hud : IsUniquelyDecodable ((Finset.univ.image c : Finset (List Bool)) : Set (List Bool))) : ∃ i, Real.logb 2 n ≤ (c i).length
+
+ logb_le_expectedLength_uniform
+   Plain: if every live order is equally likely, any such code averages at least log2 n bits (the general statement,
+          average >= entropy, is SourceCoding's entropy_le_expectedLength).
+   Lean:  (same hypotheses) : Real.logb 2 n ≤ expectedLength (fun _ => (1 / n : ℝ)) c
+
+ Two-part code: twoPartCode n k r = false :: (r in ⌈log2 k⌉ bits) if r < k, else true :: (r in ⌈log2 n⌉ bits);
+ r = recency rank (0 = newest), fixed-width little-endian binary via Nat.testBit.
+
+ twoPartCode_injective, twoPartCode_prefixFree
+   Plain: the code is lossless and prefix-free (decodable on the fly).
+   Lean:  Function.Injective (twoPartCode n k);  IsPrefixFree ((Finset.univ.image (twoPartCode n k) : Finset (List Bool)) : Set (List Bool))
+
+ expectedLength_twoPartCode   (exact)
+   Lean:  (hsum : ∑ i, p i = 1) : expectedLength p (twoPartCode n k) = 1 + windowMass p k * Nat.clog 2 k + (1 - windowMass p k) * Nat.clog 2 n
+   where windowMass p k = Σ_{rank < k} p.
+
+ expectedLength_twoPartCode_le   (the requested upper bound)
+   Plain: if the event acts on one of the k <= n newest with probability at least π, the code averages at most
+          1 + π⌈log2 k⌉ + (1-π)⌈log2 n⌉ bits.
+   Lean:  (hkn : k ≤ n) (hsum : ∑ i, p i = 1) (hπ : π ≤ windowMass p k) :
+            expectedLength p (twoPartCode n k) ≤ 1 + π * Nat.clog 2 k + (1 - π) * Nat.clog 2 n
+
+ entropy_le_twoPart   (sandwich, connects to SourceCoding)
+   Lean:  (hkn : k ≤ n) (hp : ∀ i, 0 ≤ p i) (hsum) (hπ) : entropy p ≤ expectedLength p (twoPartCode n k) ∧
+            expectedLength p (twoPartCode n k) ≤ 1 + π * Nat.clog 2 k + (1 - π) * Nat.clog 2 n
+
+ recency_example   (the measurement plugged in)
+   Plain: 96% of references in the 64 newest (r84b, whole Nasdaq day) and at most 8,192 live orders: at most
+          1 + 0.96*6 + 0.04*13 = 7.28 bits per reference, against 13 bits for a flat rank. (AAPL's 42,774-order peak fits 2^16:
+          the same formula gives 7.40.)
+   Lean:  (h64 : 64 ≤ n) (hn : n ≤ 2 ^ 13) (hsum : ∑ i, p i = 1) (hπ : (0.96 : ℝ) ≤ windowMass p 64) :
+            expectedLength p (twoPartCode n 64) ≤ 7.28
+
+ Caveats: references are modelled as draws from one fixed distribution over ranks (the 96% is a pooled frequency, not a per-event
+ probability), n is fixed per reference, and the escape branch spends ⌈log2 n⌉ rather than ⌈log2 (n-k)⌉. The open problem in PROOFS.md
+ (the distribution of the rank itself, and a matching lower bound for real streams) is not touched: the lower bound here needs p.
+
+=====================================================================================================================================
+SUGGESTED PROOFS.md ROWS (table "Proved and machine-checked")
+
+| `two_sqrt_le_checkpointCost`, `checkpointCost_eq_min_iff`, `exists_floor_or_ceil_optimal`, `checkpoint_tradeoff` (`Checkpoints.lean`) | Storing an S-bit checkpoint every K events costs S/K bits per event plus c·K access work; the total is at least 2√(Sc), reached only at K = √(S/c), and over whole numbers the best K is ⌊√(S/c)⌋ or ⌈√(S/c)⌉. | Classical (AM–GM, the Young/Daly interval), formalised |
+| `deltaCost_le_fullCost_iff`, `fullCost_sub_deltaCost`, `deltaCost_eq_base_add` (`DeltaCheckpoints.lean`) | A delta checkpoint (one survivor bit per old live order plus new orders in full) is no larger than a full one exactly when more than one old order in b survives, b the bits per order in full; its size is the old live count plus (1 − survival) times a full checkpoint. | Specific to lobpack |
+| `chainCost_le_allFullCost_of_survival`, `allFullCost_sub_chainCost` (`DeltaCheckpoints.lean`) | A chain of deltas between consecutive checkpoints costs no more than full checkpoints throughout whenever each step keeps at least a 1/b share of its live orders (2.9% at 35 bits an order), and saves exactly the sum of the per-step savings. | Specific to lobpack |
+| `exists_logb_le_length`, `logb_le_expectedLength_uniform` (`OrderNaming.lean`) | Any uniquely decodable code that names one of n live orders spends at least log₂ n bits on some order, and at least log₂ n on average if all are equally likely. | Classical (Kraft–McMillan), formalised |
+| `expectedLength_twoPartCode_le`, `entropy_le_twoPart`, `recency_example` (`OrderNaming.lean`) | A flag bit plus a rank among the k newest orders (else among all n) is prefix-free and averages at most 1 + π⌈log₂ k⌉ + (1 − π)⌈log₂ n⌉ bits when a share π of references hit the k newest: with 96% in the 64 newest and up to 8,192 live orders, at most 7.28 bits against 13 for a flat rank. | Specific to lobpack |
+
+Suggested edits to "Measured but not proved": item 4 (checkpoints) can now say the single-level trade-off curve is proved
+(`Checkpoints.lean`) and the open part is the two-level/chained design with survival decaying in K1; item 2 (recency) can cite the
+two-part upper bound and keep open the rank distribution and a lower bound that needs no assumed p.

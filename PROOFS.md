@@ -17,6 +17,11 @@ Every theorem below builds with no `sorry`; CI rebuilds them whenever `proofs/` 
 | `binDecode_binEncode`, `binSub_lt_four`, `binEncode_low_lt` (`Bins.lean`) | lobpack's quarter-octave number code (a bin symbol plus raw low bits) is lossless, and its parts have the sizes the format assumes. | Specific to lobpack |
 | `mtfDecode_mtfEncode` (`MoveToFront.lean`) | Naming an item by its rank among recent items (how lobpack names the order an event acts on) decodes back exactly. | Specific to lobpack |
 | `varDecode_varEncode`, `varEncode_lt_256` (`Varint.lean`) | The variable-length integer code round-trips and only produces bytes. | Specific to lobpack |
+| `two_sqrt_le_checkpointCost`, `checkpointCost_eq_min_iff`, `exists_floor_or_ceil_optimal`, `checkpoint_tradeoff` (`Checkpoints.lean`) | Storing an S-bit checkpoint every K events costs S/K bits per event plus c·K access work; the total is at least 2√(Sc), reached only at K = √(S/c), and over whole numbers the best K is ⌊√(S/c)⌋ or ⌈√(S/c)⌉. | Classical (AM–GM, the Young/Daly interval), formalised |
+| `deltaCost_le_fullCost_iff`, `fullCost_sub_deltaCost`, `deltaCost_eq_base_add` (`DeltaCheckpoints.lean`) | A delta checkpoint (one survivor bit per old live order plus new orders in full) is no larger than a full one exactly when at least one old order in b survives, b being the bits per order in full; its size is the old live count plus (1 − survival) times a full checkpoint. | Specific to lobpack |
+| `chainCost_le_allFullCost_of_survival`, `allFullCost_sub_chainCost` (`DeltaCheckpoints.lean`) | A chain of deltas between consecutive checkpoints costs no more than full checkpoints throughout whenever each step keeps at least a 1/b share of its live orders (2.9% at 35 bits an order), and saves exactly the sum of the per-step savings. | Specific to lobpack |
+| `exists_logb_le_length`, `logb_le_expectedLength_uniform` (`OrderNaming.lean`) | Any uniquely decodable code that names one of n live orders spends at least log₂ n bits on some order, and at least log₂ n on average if all are equally likely. | Classical (Kraft–McMillan), formalised |
+| `expectedLength_twoPartCode_le`, `entropy_le_twoPart`, `recency_example` (`OrderNaming.lean`) | A flag bit plus a rank among the k newest orders (else among all n) is prefix-free and averages at most 1 + π⌈log₂ k⌉ + (1 − π)⌈log₂ n⌉ bits when a share π of references hit the k newest: with 96% in the 64 newest and up to 8,192 live orders, at most 7.28 bits against 13 for a flat rank. | Specific to lobpack |
 
 The classical results are not new mathematics; they are here because the format's lower bounds rest on them. To check them:
 `cd proofs && lake exe cache get && lake build`.
@@ -37,7 +42,9 @@ explained. Any of them would make a short paper.
 3. **Sizes at a price come back.** On Bybit, a level's size is often exactly its size before the last change ("back to the size
    before" covers up to 38% of rows on ETH). Open: why, and how much of a level's size history is predictable in principle.
 4. **How often to checkpoint a replay.** Storing the book's state every K events lets a reader start mid-file and replay on
-   several cores, at a cost in size. A model of the best K (it should depend on the number of live orders and the replay cost)
-   is being measured now; a proved trade-off curve is open.
+   several cores, at a cost in size. The single-level trade-off is now proved (`Checkpoints.lean`), and so is when a delta
+   checkpoint or a chain of them beats full ones (`DeltaCheckpoints.lean`). Open: the best design when survival decays with the
+   spacing and the replay cost grows with the number of live orders, and bounds for deltas that also store survivors' changed
+   sizes (`r80_checkpoint_spacing.txt`, `r87_random_access.txt`).
 5. **How close is a replayed book to the floor?** lobpack and itchpress both store only what a replayed order book fails to
    predict. Open: a lower bound for any lossless coder of an order-book event stream, given the book.
