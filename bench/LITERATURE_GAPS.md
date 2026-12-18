@@ -112,6 +112,16 @@ evaluation caps large datasets at 2 million rows ([Loncaric 2025](https://doi.or
 benchmark already measures whole files, write time, memory, cold reads and p95; adding random access and the out-of-sample
 sets would make it a contribution in its own right.
 
+**Measured (results/r87_random_access.txt, five ITCH stocks from 276 to 37,800 live orders; sizes, work counts and
+correctness, no timing).** Chained delta checkpoints beat both full checkpoints and the two-level scheme at every depth: each
+delta costs 2.4-7% of a full checkpoint on QQQ and 1-7.6% on AAPL, but 38-74% on thin books, and the two-level scheme came out
+at 0.99-1.32 bits/event on QQQ, not the 0.62 estimated from survival alone. Cutting the per-order streams into pages every 2^14
+events on a 2^18-event grid is free (-0.13 to +0.03 bits/event) plus 0.02-0.04 for a seek and time table. A default rule (pages
+every 2^14; a checkpoint every 2^15 events below 1k live orders, 2^16 below 16k, else 2^17; a full checkpoint every 32
+checkpoints) adds 0.7-1.0% to the file (2.8% on AAPL) and cuts the 95th-percentile access work 2-14x against full checkpoints
+of the same size. Every delta, replay and time seek was verified exact. Next: an engineering change (paged streams and seek table
+first, then chained checkpoints) with access latency timed.
+
 ### 7. Faster entropy decoding of our own streams (low-medium fit, testable, medium effort)
 
 Interleaving several ANS or Huffman decoders hides the dependency between consecutive symbols and lets SIMD work

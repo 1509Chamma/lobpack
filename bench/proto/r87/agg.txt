@@ -1,0 +1,633 @@
+
+=== AA: n=394,502, live mean 276 (max 311), file 32.30 bits/event, full checkpoint 35.2 bits/live order
+  checks: deltas verified 481 | replay of every 2^12 segment from rebuilt checkpoints identical: True | segments from own pages only: 23/23 | time seeks exact: 300/300
+  chained delta / full by spacing: 2^12 38.4%, 2^14 45.0%, 2^16 56.4%
+  pages + seek table (bits/event): 2^12 +0.103+0.092, 2^13 +0.039+0.066, 2^14 +0.006+0.044, 2^15 -0.010+0.032, 2^16 -0.018+0.024, 2^17 -0.022+0.020, 2^18 -0.024+0.017
+  checkpoint bits/event by K (P = K):   full | two-level best K1 (delta share) | chained best K1 (delta share) | two-level at K1=16K | chained at K1=16K
+   K=2^12    2.388 |  1.274 @K1=2^15  (45.7%) |  0.946 @K1=2^19  (38.4%) |  1.325 |  1.033 |
+   K=2^13    1.194 |  0.704 @K1=2^16  (51.4%) |  0.521 @K1=2^19  (41.6%) |  0.750 |  0.562 |
+   K=2^14    0.596 |  0.382 @K1=2^17  (56.9%) |  0.286 @K1=2^19  (45.0%) |  0.383 |  0.302 |
+   K=2^15    0.295 |  0.202 @K1=2^19  (64.9%) |  0.161 @K1=2^19  (49.9%) |  0.202 |  0.161 |
+   K=2^16    0.147 |  0.108 @K1=2^19  (67.2%) |  0.095 @K1=2^19  (56.4%) |   - |   - |
+   K=2^17    0.072 |  0.056 @K1=2^19  (65.6%) |  0.056 @K1=2^19  (64.1%) |   - |   - |
+   K=2^18    0.027 |  0.027 @K1=2^19  ( 0.0%) |  0.027 @K1=2^19  ( 0.0%) |   - |   - |
+  frontier (added bits/event vs median work W):
+    full  K=2^18  K1=-     P=2^18  +0.020 b/ev (ck 0.027, pages+table -0.007) | ck bytes     0.0/    1.2 KB  replay   97.8k/ 241.2k ev  stream  1064.2/ 1064.2 KB  orders   0.0k/  0.3k  W  229.0k/ 372.2k
+    full  K=2^18  K1=-     P=2^17  +0.026 b/ev (ck 0.027, pages+table -0.001) | ck bytes     0.0/    1.2 KB  replay   97.8k/ 241.2k ev  stream   554.6/ 1064.3 KB  orders   0.0k/  0.3k  W  163.5k/ 372.2k
+    full  K=2^18  K1=-     P=2^15  +0.050 b/ev (ck 0.027, pages+table 0.023) | ck bytes     0.0/    1.2 KB  replay   97.8k/ 241.2k ev  stream   422.8/ 1064.7 KB  orders   0.0k/  0.3k  W  147.1k/ 372.2k
+    chain K=2^17  K1=2^19  P=2^17  +0.054 b/ev (ck 0.056, pages+table -0.001) | ck bytes     1.2/    2.0 KB  replay   64.5k/ 123.8k ev  stream   521.7/  554.6 KB  orders   0.3k/  0.6k  W  130.4k/ 189.6k
+    chain K=2^17  K1=2^19  P=2^16  +0.063 b/ev (ck 0.056, pages+table 0.007) | ck bytes     1.2/    2.0 KB  replay   64.5k/ 123.8k ev  stream   292.0/  554.7 KB  orders   0.3k/  0.6k  W   97.6k/ 189.6k
+    two   K=2^17  K1=2^18  P=2^16  +0.072 b/ev (ck 0.065, pages+table 0.007) | ck bytes     1.2/    1.2 KB  replay   64.5k/ 123.8k ev  stream   292.0/  554.7 KB  orders   0.3k/  0.3k  W   97.5k/ 189.6k
+    chain K=2^16  K1=2^19  P=2^16  +0.102 b/ev (ck 0.095, pages+table 0.007) | ck bytes     2.8/    4.0 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.9k/  1.4k  W   65.6k/  95.5k
+    two   K=2^16  K1=2^19  P=2^16  +0.115 b/ev (ck 0.108, pages+table 0.007) | ck bytes     2.0/    2.1 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.6k/  0.6k  W   65.5k/  95.4k
+    chain K=2^16  K1=2^18  P=2^16  +0.116 b/ev (ck 0.109, pages+table 0.007) | ck bytes     1.2/    2.8 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.3k/  0.9k  W   65.5k/  95.4k
+    chain K=2^16  K1=2^19  P=2^15  +0.118 b/ev (ck 0.095, pages+table 0.023) | ck bytes     2.8/    4.0 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.9k/  1.4k  W   49.3k/  95.5k
+    two   K=2^16  K1=2^19  P=2^15  +0.131 b/ev (ck 0.108, pages+table 0.023) | ck bytes     2.0/    2.1 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.6k/  0.6k  W   49.1k/  95.4k
+    chain K=2^16  K1=2^18  P=2^15  +0.132 b/ev (ck 0.109, pages+table 0.023) | ck bytes     1.2/    2.8 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.3k/  0.9k  W   49.1k/  95.4k
+    two   K=2^16  K1=2^18  P=2^15  +0.136 b/ev (ck 0.113, pages+table 0.023) | ck bytes     1.2/    2.1 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.3k/  0.6k  W   49.1k/  95.4k
+    two   K=2^16  K1=2^17  P=2^15  +0.150 b/ev (ck 0.127, pages+table 0.023) | ck bytes     1.2/    2.1 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.3k/  0.6k  W   49.1k/  95.3k
+    full  K=2^16  K1=-     P=2^15  +0.170 b/ev (ck 0.147, pages+table 0.023) | ck bytes     1.2/    1.3 KB  replay   32.4k/  62.3k ev  stream   150.8/  292.0 KB  orders   0.3k/  0.3k  W   49.0k/  95.3k
+    chain K=2^15  K1=2^19  P=2^15  +0.184 b/ev (ck 0.161, pages+table 0.023) | ck bytes     4.4/    7.3 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   1.7k/  3.1k  W   33.3k/  48.4k
+    chain K=2^15  K1=2^18  P=2^15  +0.199 b/ev (ck 0.177, pages+table 0.023) | ck bytes     2.4/    4.9 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.8k/  2.0k  W   33.0k/  48.1k
+    chain K=2^15  K1=2^19  P=2^14  +0.212 b/ev (ck 0.161, pages+table 0.050) | ck bytes     4.4/    7.3 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   1.7k/  3.1k  W   25.2k/  48.4k
+    chain K=2^15  K1=2^18  P=2^14  +0.227 b/ev (ck 0.177, pages+table 0.050) | ck bytes     2.4/    4.9 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.8k/  2.0k  W   24.8k/  48.1k
+    chain K=2^15  K1=2^17  P=2^14  +0.250 b/ev (ck 0.200, pages+table 0.050) | ck bytes     1.8/    3.2 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.5k/  1.2k  W   24.7k/  47.9k
+    two   K=2^15  K1=2^19  P=2^14  +0.252 b/ev (ck 0.202, pages+table 0.050) | ck bytes     1.9/    2.0 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.5k/  0.6k  W   24.7k/  47.9k
+    two   K=2^15  K1=2^18  P=2^14  +0.252 b/ev (ck 0.202, pages+table 0.050) | ck bytes     1.9/    2.1 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.5k/  0.6k  W   24.6k/  47.9k
+    two   K=2^15  K1=2^16  P=2^14  +0.285 b/ev (ck 0.235, pages+table 0.050) | ck bytes     1.2/    1.9 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.3k/  0.6k  W   24.6k/  47.9k
+    chain K=2^14  K1=2^19  P=2^14  +0.336 b/ev (ck 0.286, pages+table 0.050) | ck bytes     7.4/   12.7 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   3.3k/  6.1k  W   17.8k/  25.6k
+    chain K=2^14  K1=2^18  P=2^14  +0.352 b/ev (ck 0.302, pages+table 0.050) | ck bytes     3.9/    8.4 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   1.6k/  3.9k  W   17.2k/  24.8k
+    chain K=2^14  K1=2^17  P=2^14  +0.377 b/ev (ck 0.326, pages+table 0.050) | ck bytes     2.8/    5.1 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   1.1k/  2.2k  W   16.9k/  24.6k
+    chain K=2^14  K1=2^19  P=2^13  +0.391 b/ev (ck 0.286, pages+table 0.105) | ck bytes     7.4/   12.7 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   3.3k/  6.1k  W   14.4k/  25.6k
+    chain K=2^14  K1=2^18  P=2^13  +0.407 b/ev (ck 0.302, pages+table 0.105) | ck bytes     3.9/    8.4 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   1.6k/  3.9k  W   13.3k/  24.8k
+    chain K=2^14  K1=2^17  P=2^13  +0.431 b/ev (ck 0.326, pages+table 0.105) | ck bytes     2.8/    5.1 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   1.1k/  2.2k  W   12.9k/  24.6k
+    chain K=2^14  K1=2^16  P=2^13  +0.469 b/ev (ck 0.365, pages+table 0.105) | ck bytes     1.9/    2.9 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   0.6k/  1.1k  W   12.6k/  24.3k
+    two   K=2^14  K1=2^17  P=2^13  +0.487 b/ev (ck 0.382, pages+table 0.105) | ck bytes     1.8/    2.1 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   0.5k/  0.6k  W   12.5k/  24.3k
+    two   K=2^14  K1=2^16  P=2^13  +0.491 b/ev (ck 0.386, pages+table 0.105) | ck bytes     1.8/    1.9 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   0.5k/  0.6k  W   12.5k/  24.2k
+    two   K=2^14  K1=2^15  P=2^13  +0.552 b/ev (ck 0.447, pages+table 0.105) | ck bytes     1.3/    1.9 KB  replay    8.0k/  15.7k ev  stream    39.6/   73.2 KB  orders   0.3k/  0.6k  W   12.5k/  24.2k
+    chain K=2^13  K1=2^19  P=2^13  +0.625 b/ev (ck 0.521, pages+table 0.105) | ck bytes    13.5/   23.5 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   6.6k/ 12.5k  W   11.2k/  16.1k
+    chain K=2^13  K1=2^18  P=2^13  +0.642 b/ev (ck 0.537, pages+table 0.105) | ck bytes     6.6/   15.9 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   3.2k/  8.1k  W    9.9k/  14.1k
+    chain K=2^13  K1=2^17  P=2^13  +0.667 b/ev (ck 0.562, pages+table 0.105) | ck bytes     4.9/    8.6 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   2.1k/  4.4k  W    9.3k/  13.3k
+    chain K=2^13  K1=2^16  P=2^13  +0.707 b/ev (ck 0.602, pages+table 0.105) | ck bytes     2.8/    4.9 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   1.1k/  2.3k  W    8.8k/  12.6k
+    chain K=2^13  K1=2^17  P=2^12  +0.757 b/ev (ck 0.562, pages+table 0.195) | ck bytes     4.9/    8.6 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   2.1k/  4.4k  W    7.8k/  13.3k
+    chain K=2^13  K1=2^16  P=2^12  +0.797 b/ev (ck 0.602, pages+table 0.195) | ck bytes     2.8/    4.9 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   1.1k/  2.3k  W    7.0k/  12.6k
+    chain K=2^13  K1=2^15  P=2^12  +0.885 b/ev (ck 0.691, pages+table 0.195) | ck bytes     1.8/    2.8 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   0.6k/  1.2k  W    6.6k/  12.4k
+    two   K=2^13  K1=2^16  P=2^12  +0.898 b/ev (ck 0.704, pages+table 0.195) | ck bytes     1.9/    2.0 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   0.6k/  0.6k  W    6.5k/  12.4k
+    two   K=2^13  K1=2^15  P=2^12  +0.921 b/ev (ck 0.727, pages+table 0.195) | ck bytes     1.7/    1.9 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   0.5k/  0.6k  W    6.5k/  12.3k
+    two   K=2^13  K1=2^14  P=2^12  +1.059 b/ev (ck 0.865, pages+table 0.195) | ck bytes     1.3/    1.8 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   0.3k/  0.6k  W    6.5k/  12.3k
+    chain K=2^12  K1=2^17  P=2^12  +1.184 b/ev (ck 0.989, pages+table 0.195) | ck bytes     8.0/   15.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   4.3k/  8.5k  W    6.0k/   8.7k
+    chain K=2^12  K1=2^16  P=2^12  +1.227 b/ev (ck 1.033, pages+table 0.195) | ck bytes     4.6/    8.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   2.3k/  4.4k  W    5.2k/   7.3k
+    chain K=2^12  K1=2^15  P=2^12  +1.319 b/ev (ck 1.124, pages+table 0.195) | ck bytes     2.8/    4.6 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   1.2k/  2.3k  W    4.8k/   6.7k
+    two   K=2^12  K1=2^15  P=2^12  +1.469 b/ev (ck 1.274, pages+table 0.195) | ck bytes     1.7/    1.9 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.5k/  0.6k  W    4.5k/   6.4k
+    two   K=2^12  K1=2^14  P=2^12  +1.554 b/ev (ck 1.360, pages+table 0.195) | ck bytes     1.7/    1.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.5k/  0.6k  W    4.5k/   6.4k
+    two   K=2^12  K1=2^13  P=2^12  +1.864 b/ev (ck 1.669, pages+table 0.195) | ck bytes     1.3/    1.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.3k/  0.6k  W    4.5k/   6.3k
+    full  K=2^12  K1=-     P=2^12  +2.583 b/ev (ck 2.388, pages+table 0.195) | ck bytes     1.2/    1.3 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.3k/  0.3k  W    4.4k/   6.3k
+  frontier (added bits/event vs p95 work W):
+    full  K=2^18  K1=-     P=2^18  +0.020 b/ev (ck 0.027, pages+table -0.007) | ck bytes     0.0/    1.2 KB  replay   97.8k/ 241.2k ev  stream  1064.2/ 1064.2 KB  orders   0.0k/  0.3k  W  229.0k/ 372.2k
+    chain K=2^17  K1=2^19  P=2^17  +0.054 b/ev (ck 0.056, pages+table -0.001) | ck bytes     1.2/    2.0 KB  replay   64.5k/ 123.8k ev  stream   521.7/  554.6 KB  orders   0.3k/  0.6k  W  130.4k/ 189.6k
+    chain K=2^16  K1=2^19  P=2^16  +0.102 b/ev (ck 0.095, pages+table 0.007) | ck bytes     2.8/    4.0 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.9k/  1.4k  W   65.6k/  95.5k
+    two   K=2^16  K1=2^19  P=2^16  +0.115 b/ev (ck 0.108, pages+table 0.007) | ck bytes     2.0/    2.1 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.6k/  0.6k  W   65.5k/  95.4k
+    chain K=2^16  K1=2^18  P=2^16  +0.116 b/ev (ck 0.109, pages+table 0.007) | ck bytes     1.2/    2.8 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.3k/  0.9k  W   65.5k/  95.4k
+    two   K=2^16  K1=2^17  P=2^16  +0.134 b/ev (ck 0.127, pages+table 0.007) | ck bytes     1.2/    2.1 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.3k/  0.6k  W   65.5k/  95.3k
+    full  K=2^16  K1=-     P=2^16  +0.154 b/ev (ck 0.147, pages+table 0.007) | ck bytes     1.2/    1.3 KB  replay   32.4k/  62.3k ev  stream   260.3/  292.0 KB  orders   0.3k/  0.3k  W   65.4k/  95.3k
+    chain K=2^15  K1=2^19  P=2^15  +0.184 b/ev (ck 0.161, pages+table 0.023) | ck bytes     4.4/    7.3 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   1.7k/  3.1k  W   33.3k/  48.4k
+    chain K=2^15  K1=2^18  P=2^15  +0.199 b/ev (ck 0.177, pages+table 0.023) | ck bytes     2.4/    4.9 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.8k/  2.0k  W   33.0k/  48.1k
+    chain K=2^15  K1=2^17  P=2^15  +0.222 b/ev (ck 0.200, pages+table 0.023) | ck bytes     1.8/    3.2 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.5k/  1.2k  W   32.9k/  47.9k
+    two   K=2^15  K1=2^19  P=2^15  +0.224 b/ev (ck 0.202, pages+table 0.023) | ck bytes     1.9/    2.0 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.5k/  0.6k  W   32.9k/  47.9k
+    two   K=2^15  K1=2^18  P=2^15  +0.224 b/ev (ck 0.202, pages+table 0.023) | ck bytes     1.9/    2.1 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.5k/  0.6k  W   32.8k/  47.9k
+    two   K=2^15  K1=2^17  P=2^15  +0.234 b/ev (ck 0.212, pages+table 0.023) | ck bytes     1.8/    2.1 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.5k/  0.6k  W   32.8k/  47.9k
+    two   K=2^15  K1=2^16  P=2^15  +0.257 b/ev (ck 0.235, pages+table 0.023) | ck bytes     1.2/    1.9 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.3k/  0.6k  W   32.8k/  47.9k
+    full  K=2^15  K1=-     P=2^15  +0.318 b/ev (ck 0.295, pages+table 0.023) | ck bytes     1.2/    1.3 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.3k/  0.3k  W   32.7k/  47.8k
+    chain K=2^14  K1=2^19  P=2^14  +0.336 b/ev (ck 0.286, pages+table 0.050) | ck bytes     7.4/   12.7 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   3.3k/  6.1k  W   17.8k/  25.6k
+    chain K=2^14  K1=2^18  P=2^14  +0.352 b/ev (ck 0.302, pages+table 0.050) | ck bytes     3.9/    8.4 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   1.6k/  3.9k  W   17.2k/  24.8k
+    chain K=2^14  K1=2^17  P=2^14  +0.377 b/ev (ck 0.326, pages+table 0.050) | ck bytes     2.8/    5.1 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   1.1k/  2.2k  W   16.9k/  24.6k
+    chain K=2^14  K1=2^16  P=2^14  +0.415 b/ev (ck 0.365, pages+table 0.050) | ck bytes     1.9/    2.9 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   0.6k/  1.1k  W   16.6k/  24.3k
+    two   K=2^14  K1=2^17  P=2^14  +0.433 b/ev (ck 0.382, pages+table 0.050) | ck bytes     1.8/    2.1 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   0.5k/  0.6k  W   16.6k/  24.3k
+    two   K=2^14  K1=2^16  P=2^14  +0.437 b/ev (ck 0.386, pages+table 0.050) | ck bytes     1.8/    1.9 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   0.5k/  0.6k  W   16.6k/  24.2k
+    two   K=2^14  K1=2^15  P=2^14  +0.498 b/ev (ck 0.447, pages+table 0.050) | ck bytes     1.3/    1.9 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   0.3k/  0.6k  W   16.6k/  24.2k
+    chain K=2^13  K1=2^19  P=2^13  +0.625 b/ev (ck 0.521, pages+table 0.105) | ck bytes    13.5/   23.5 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   6.6k/ 12.5k  W   11.2k/  16.1k
+    chain K=2^13  K1=2^18  P=2^13  +0.642 b/ev (ck 0.537, pages+table 0.105) | ck bytes     6.6/   15.9 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   3.2k/  8.1k  W    9.9k/  14.1k
+    chain K=2^13  K1=2^17  P=2^13  +0.667 b/ev (ck 0.562, pages+table 0.105) | ck bytes     4.9/    8.6 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   2.1k/  4.4k  W    9.3k/  13.3k
+    chain K=2^13  K1=2^16  P=2^13  +0.707 b/ev (ck 0.602, pages+table 0.105) | ck bytes     2.8/    4.9 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   1.1k/  2.3k  W    8.8k/  12.6k
+    chain K=2^13  K1=2^15  P=2^13  +0.795 b/ev (ck 0.691, pages+table 0.105) | ck bytes     1.8/    2.8 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   0.6k/  1.2k  W    8.6k/  12.4k
+    two   K=2^13  K1=2^16  P=2^13  +0.808 b/ev (ck 0.704, pages+table 0.105) | ck bytes     1.9/    2.0 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   0.6k/  0.6k  W    8.6k/  12.4k
+    two   K=2^13  K1=2^15  P=2^13  +0.831 b/ev (ck 0.727, pages+table 0.105) | ck bytes     1.7/    1.9 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   0.5k/  0.6k  W    8.5k/  12.3k
+    two   K=2^13  K1=2^14  P=2^13  +0.970 b/ev (ck 0.865, pages+table 0.105) | ck bytes     1.3/    1.8 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   0.3k/  0.6k  W    8.5k/  12.3k
+    chain K=2^12  K1=2^18  P=2^12  +1.157 b/ev (ck 0.963, pages+table 0.195) | ck bytes    11.8/   28.7 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   6.3k/ 16.1k  W    7.0k/  11.4k
+    chain K=2^12  K1=2^17  P=2^12  +1.184 b/ev (ck 0.989, pages+table 0.195) | ck bytes     8.0/   15.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   4.3k/  8.5k  W    6.0k/   8.7k
+    chain K=2^12  K1=2^16  P=2^12  +1.227 b/ev (ck 1.033, pages+table 0.195) | ck bytes     4.6/    8.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   2.3k/  4.4k  W    5.2k/   7.3k
+    chain K=2^12  K1=2^15  P=2^12  +1.319 b/ev (ck 1.124, pages+table 0.195) | ck bytes     2.8/    4.6 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   1.2k/  2.3k  W    4.8k/   6.7k
+    two   K=2^12  K1=2^15  P=2^12  +1.469 b/ev (ck 1.274, pages+table 0.195) | ck bytes     1.7/    1.9 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.5k/  0.6k  W    4.5k/   6.4k
+    two   K=2^12  K1=2^14  P=2^12  +1.554 b/ev (ck 1.360, pages+table 0.195) | ck bytes     1.7/    1.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.5k/  0.6k  W    4.5k/   6.4k
+    two   K=2^12  K1=2^13  P=2^12  +1.864 b/ev (ck 1.669, pages+table 0.195) | ck bytes     1.3/    1.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.3k/  0.6k  W    4.5k/   6.3k
+    full  K=2^12  K1=-     P=2^12  +2.583 b/ev (ck 2.388, pages+table 0.195) | ck bytes     1.2/    1.3 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.3k/  0.3k  W    4.4k/   6.3k
+  best by budget (min p95 W within the added-bits budget):
+   <= 0.10: full  K=2^17  K1=-     P=2^15  +0.094 b/ev (ck 0.072, pages+table 0.023) | ck bytes     1.2/    1.2 KB  replay   64.5k/ 123.8k ev  stream   292.0/  554.8 KB  orders   0.3k/  0.3k  W   97.5k/ 189.6k   [full-only best: K=2^17 P=2^15 W p95 189.6k, 1.00x]
+   <= 0.20: chain K=2^15  K1=2^18  P=2^15  +0.199 b/ev (ck 0.177, pages+table 0.023) | ck bytes     2.4/    4.9 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.8k/  2.0k  W   33.0k/  48.1k   [full-only best: K=2^16 P=2^14 W p95 95.3k, 1.98x]
+   <= 0.30: two   K=2^15  K1=2^16  P=2^14  +0.285 b/ev (ck 0.235, pages+table 0.050) | ck bytes     1.2/    1.9 KB  replay   16.1k/  31.2k ev  stream    75.8/  143.5 KB  orders   0.3k/  0.6k  W   24.6k/  47.9k   [full-only best: K=2^16 P=2^13 W p95 95.3k, 1.99x]
+   <= 0.50: two   K=2^14  K1=2^15  P=2^14  +0.498 b/ev (ck 0.447, pages+table 0.050) | ck bytes     1.3/    1.9 KB  replay    8.0k/  15.7k ev  stream    67.0/   75.8 KB  orders   0.3k/  0.6k  W   16.6k/  24.2k   [full-only best: K=2^15 P=2^12 W p95 47.8k, 1.98x]
+   <= 1.00: two   K=2^13  K1=2^14  P=2^13  +0.970 b/ev (ck 0.865, pages+table 0.105) | ck bytes     1.3/    1.8 KB  replay    4.1k/   7.9k ev  stream    34.5/   39.6 KB  orders   0.3k/  0.6k  W    8.5k/  12.3k   [full-only best: K=2^14 P=2^12 W p95 24.1k, 1.96x]
+   <= 2.00: two   K=2^12  K1=2^13  P=2^12  +1.864 b/ev (ck 1.669, pages+table 0.195) | ck bytes     1.3/    1.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   20.9 KB  orders   0.3k/  0.6k  W    4.5k/   6.3k   [full-only best: K=2^13 P=2^12 W p95 12.3k, 1.94x]
+   <= 0.32: full  K=2^15  K1=-     P=2^15  +0.318 b/ev (ck 0.295, pages+table 0.023) | ck bytes     1.2/    1.3 KB  replay   16.1k/  31.2k ev  stream   132.9/  150.8 KB  orders   0.3k/  0.3k  W   32.7k/  47.8k   [full-only best: K=2^15 P=2^15 W p95 47.8k, 1.00x]
+   <= 0.97: two   K=2^13  K1=2^15  P=2^12  +0.921 b/ev (ck 0.727, pages+table 0.195) | ck bytes     1.7/    1.9 KB  replay    4.1k/   7.9k ev  stream    21.2/   39.1 KB  orders   0.5k/  0.6k  W    6.5k/  12.3k   [full-only best: K=2^14 P=2^12 W p95 24.1k, 1.96x]
+
+=== IWM: n=1,968,160, live mean 386 (max 528), file 32.17 bits/event, full checkpoint 29.2 bits/live order
+  checks: deltas verified 3035 | replay of every 2^12 segment from rebuilt checkpoints identical: True | segments from own pages only: 40/40 | time seeks exact: 300/300
+  chained delta / full by spacing: 2^12 40.4%, 2^14 56.0%, 2^16 67.3%, 2^18 73.8%
+  pages + seek table (bits/event): 2^12 +0.106+0.065, 2^13 +0.040+0.039, 2^14 +0.007+0.025, 2^15 -0.009+0.017, 2^16 -0.018+0.011, 2^17 -0.022+0.008, 2^18 -0.024+0.006, 2^19 +0.007+0.004, 2^20 +0.054+0.004
+  checkpoint bits/event by K (P = K):   full | two-level best K1 (delta share) | chained best K1 (delta share) | two-level at K1=16K | chained at K1=16K
+   K=2^12    2.760 |  1.656 @K1=2^15  (54.0%) |  1.126 @K1=2^21  (40.4%) |  1.728 |  1.232 |
+   K=2^13    1.380 |  0.906 @K1=2^16  (60.5%) |  0.669 @K1=2^21  (48.1%) |  0.951 |  0.712 |
+   K=2^14    0.691 |  0.492 @K1=2^16  (61.4%) |  0.390 @K1=2^21  (56.0%) |  0.511 |  0.407 |
+   K=2^15    0.346 |  0.261 @K1=2^18  (71.9%) |  0.218 @K1=2^21  (62.7%) |  0.271 |  0.225 |
+   K=2^16    0.172 |  0.132 @K1=2^19  (72.8%) |  0.118 @K1=2^21  (67.3%) |  0.137 |  0.120 |
+   K=2^17    0.084 |  0.069 @K1=2^19  (73.9%) |  0.062 @K1=2^21  (71.5%) |  0.072 |  0.062 |
+   K=2^18    0.041 |  0.034 @K1=2^21  (78.6%) |  0.032 @K1=2^21  (73.8%) |   - |   - |
+   K=2^19    0.019 |  0.017 @K1=2^21  (79.5%) |  0.016 @K1=2^21  (78.8%) |   - |   - |
+   K=2^20    0.007 |  0.007 @K1=2^21  ( 0.0%) |  0.007 @K1=2^21  ( 0.0%) |   - |   - |
+  frontier (added bits/event vs median work W):
+    full  K=2^20  K1=-     P=2^18  +-0.011 b/ev (ck 0.007, pages+table -0.018) | ck bytes     0.0/    1.6 KB  replay  491.3k/ 945.7k ev  stream  2118.3/ 4213.2 KB  orders   0.0k/  0.5k  W  753.7k/1470.0k
+    chain K=2^19  K1=2^21  P=2^18  +-0.002 b/ev (ck 0.016, pages+table -0.018) | ck bytes     1.5/    3.9 KB  replay  245.9k/ 492.9k ev  stream  1076.9/ 2118.3 KB  orders   0.4k/  1.3k  W  377.3k/ 755.4k
+    two   K=2^19  K1=2^21  P=2^18  +-0.002 b/ev (ck 0.017, pages+table -0.018) | ck bytes     1.5/    2.8 KB  replay  245.9k/ 492.9k ev  stream  1076.9/ 2118.3 KB  orders   0.4k/  0.9k  W  377.3k/ 755.4k
+    two   K=2^19  K1=2^20  P=2^18  +-0.000 b/ev (ck 0.018, pages+table -0.018) | ck bytes     1.5/    2.8 KB  replay  245.9k/ 492.9k ev  stream  1076.9/ 2118.3 KB  orders   0.4k/  0.8k  W  377.3k/ 755.4k
+    chain K=2^18  K1=2^21  P=2^18  +0.014 b/ev (ck 0.032, pages+table -0.018) | ck bytes     3.3/    7.7 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   1.1k/  2.7k  W  253.6k/ 378.7k
+    chain K=2^18  K1=2^20  P=2^18  +0.015 b/ev (ck 0.033, pages+table -0.018) | ck bytes     2.3/    4.7 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  1.6k  W  253.2k/ 378.3k
+    two   K=2^18  K1=2^21  P=2^18  +0.016 b/ev (ck 0.034, pages+table -0.018) | ck bytes     2.3/    2.5 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  0.8k  W  253.1k/ 378.2k
+    two   K=2^18  K1=2^20  P=2^18  +0.016 b/ev (ck 0.034, pages+table -0.018) | ck bytes     2.3/    2.8 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  0.8k  W  253.1k/ 378.1k
+    chain K=2^18  K1=2^21  P=2^17  +0.018 b/ev (ck 0.032, pages+table -0.013) | ck bytes     3.3/    7.7 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   1.1k/  2.7k  W  188.0k/ 378.7k
+    chain K=2^18  K1=2^20  P=2^17  +0.020 b/ev (ck 0.033, pages+table -0.013) | ck bytes     2.3/    4.7 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   0.7k/  1.6k  W  187.7k/ 378.3k
+    two   K=2^18  K1=2^21  P=2^17  +0.020 b/ev (ck 0.034, pages+table -0.013) | ck bytes     2.3/    2.5 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   0.7k/  0.8k  W  187.6k/ 378.2k
+    two   K=2^18  K1=2^20  P=2^17  +0.021 b/ev (ck 0.034, pages+table -0.013) | ck bytes     2.3/    2.8 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   0.7k/  0.8k  W  187.6k/ 378.1k
+    two   K=2^18  K1=2^19  P=2^17  +0.023 b/ev (ck 0.036, pages+table -0.013) | ck bytes     1.5/    2.6 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   0.4k/  0.8k  W  187.6k/ 378.1k
+    full  K=2^18  K1=-     P=2^17  +0.028 b/ev (ck 0.041, pages+table -0.013) | ck bytes     1.4/    1.6 KB  replay  121.6k/ 246.6k ev  stream   552.3/ 1077.0 KB  orders   0.4k/  0.5k  W  187.4k/ 378.0k
+    chain K=2^17  K1=2^21  P=2^17  +0.049 b/ev (ck 0.062, pages+table -0.013) | ck bytes     7.6/   14.8 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   2.7k/  5.5k  W  132.2k/ 191.7k
+    chain K=2^17  K1=2^20  P=2^17  +0.051 b/ev (ck 0.064, pages+table -0.013) | ck bytes     4.5/    7.7 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   1.5k/  2.8k  W  131.6k/ 191.0k
+    chain K=2^17  K1=2^19  P=2^17  +0.054 b/ev (ck 0.067, pages+table -0.013) | ck bytes     2.5/    4.6 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.8k/  1.7k  W  131.3k/ 190.6k
+    two   K=2^17  K1=2^19  P=2^17  +0.055 b/ev (ck 0.069, pages+table -0.013) | ck bytes     2.5/    2.7 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.8k/  0.9k  W  131.2k/ 190.6k
+    chain K=2^17  K1=2^21  P=2^16  +0.056 b/ev (ck 0.062, pages+table -0.006) | ck bytes     7.6/   14.8 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   2.7k/  5.5k  W   99.8k/ 191.7k
+    chain K=2^17  K1=2^20  P=2^16  +0.058 b/ev (ck 0.064, pages+table -0.006) | ck bytes     4.5/    7.7 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   1.5k/  2.8k  W   98.9k/ 191.0k
+    chain K=2^17  K1=2^19  P=2^16  +0.061 b/ev (ck 0.067, pages+table -0.006) | ck bytes     2.5/    4.6 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   0.8k/  1.7k  W   98.6k/ 190.6k
+    two   K=2^17  K1=2^19  P=2^16  +0.063 b/ev (ck 0.069, pages+table -0.006) | ck bytes     2.5/    2.7 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   0.8k/  0.9k  W   98.4k/ 190.6k
+    two   K=2^17  K1=2^18  P=2^16  +0.068 b/ev (ck 0.074, pages+table -0.006) | ck bytes     1.5/    2.7 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   0.4k/  0.9k  W   98.3k/ 190.5k
+    full  K=2^17  K1=-     P=2^16  +0.078 b/ev (ck 0.084, pages+table -0.006) | ck bytes     1.4/    1.6 KB  replay   65.0k/ 124.6k ev  stream   291.6/  545.0 KB  orders   0.4k/  0.5k  W   98.2k/ 190.5k
+    chain K=2^16  K1=2^21  P=2^16  +0.112 b/ev (ck 0.118, pages+table -0.006) | ck bytes    15.1/   27.1 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   5.9k/ 10.9k  W   69.5k/  98.2k
+    chain K=2^16  K1=2^20  P=2^16  +0.114 b/ev (ck 0.120, pages+table -0.006) | ck bytes     7.1/   13.9 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   2.7k/  5.5k  W   67.7k/  96.6k
+    chain K=2^16  K1=2^19  P=2^16  +0.117 b/ev (ck 0.124, pages+table -0.006) | ck bytes     4.3/    7.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   1.6k/  3.1k  W   67.2k/  95.9k
+    chain K=2^16  K1=2^18  P=2^16  +0.125 b/ev (ck 0.131, pages+table -0.006) | ck bytes     2.4/    4.4 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.8k/  1.6k  W   66.8k/  95.6k
+    two   K=2^16  K1=2^19  P=2^16  +0.126 b/ev (ck 0.132, pages+table -0.006) | ck bytes     2.5/    2.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.8k/  0.9k  W   66.7k/  95.5k
+    two   K=2^16  K1=2^18  P=2^16  +0.128 b/ev (ck 0.134, pages+table -0.006) | ck bytes     2.3/    2.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.7k/  0.9k  W   66.6k/  95.4k
+    two   K=2^16  K1=2^17  P=2^16  +0.139 b/ev (ck 0.145, pages+table -0.006) | ck bytes     1.6/    2.6 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.4k/  0.9k  W   66.6k/  95.3k
+    chain K=2^16  K1=2^21  P=2^14  +0.150 b/ev (ck 0.118, pages+table 0.032) | ck bytes    15.1/   27.1 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   5.9k/ 10.9k  W   59.8k/  98.2k
+    chain K=2^16  K1=2^20  P=2^14  +0.152 b/ev (ck 0.120, pages+table 0.032) | ck bytes     7.1/   13.9 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   2.7k/  5.5k  W   59.1k/  96.6k
+    chain K=2^16  K1=2^19  P=2^14  +0.156 b/ev (ck 0.124, pages+table 0.032) | ck bytes     4.3/    7.7 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   1.6k/  3.1k  W   59.0k/  95.9k
+    chain K=2^16  K1=2^18  P=2^14  +0.163 b/ev (ck 0.131, pages+table 0.032) | ck bytes     2.4/    4.4 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   0.8k/  1.6k  W   58.6k/  95.6k
+    two   K=2^16  K1=2^19  P=2^14  +0.164 b/ev (ck 0.132, pages+table 0.032) | ck bytes     2.5/    2.7 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   0.8k/  0.9k  W   58.5k/  95.5k
+    two   K=2^16  K1=2^18  P=2^14  +0.166 b/ev (ck 0.134, pages+table 0.032) | ck bytes     2.3/    2.7 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   0.7k/  0.9k  W   58.4k/  95.4k
+    two   K=2^16  K1=2^17  P=2^14  +0.177 b/ev (ck 0.145, pages+table 0.032) | ck bytes     1.6/    2.6 KB  replay   33.4k/  62.1k ev  stream   191.1/  268.8 KB  orders   0.4k/  0.9k  W   58.4k/  95.3k
+    chain K=2^16  K1=2^21  P=2^13  +0.197 b/ev (ck 0.118, pages+table 0.079) | ck bytes    15.1/   27.1 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   5.9k/ 10.9k  W   55.7k/  98.2k
+    chain K=2^16  K1=2^20  P=2^13  +0.199 b/ev (ck 0.120, pages+table 0.079) | ck bytes     7.1/   13.9 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   2.7k/  5.5k  W   55.0k/  96.6k
+    chain K=2^16  K1=2^19  P=2^13  +0.203 b/ev (ck 0.124, pages+table 0.079) | ck bytes     4.3/    7.7 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   1.6k/  3.1k  W   54.9k/  95.9k
+    chain K=2^16  K1=2^18  P=2^13  +0.210 b/ev (ck 0.131, pages+table 0.079) | ck bytes     2.4/    4.4 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   0.8k/  1.6k  W   54.5k/  95.6k
+    two   K=2^16  K1=2^19  P=2^13  +0.211 b/ev (ck 0.132, pages+table 0.079) | ck bytes     2.5/    2.7 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   0.8k/  0.9k  W   54.4k/  95.5k
+    two   K=2^16  K1=2^18  P=2^13  +0.213 b/ev (ck 0.134, pages+table 0.079) | ck bytes     2.3/    2.7 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   0.7k/  0.9k  W   54.3k/  95.4k
+    two   K=2^16  K1=2^17  P=2^13  +0.224 b/ev (ck 0.145, pages+table 0.079) | ck bytes     1.6/    2.6 KB  replay   33.4k/  62.1k ev  stream   161.6/  265.6 KB  orders   0.4k/  0.9k  W   54.3k/  95.3k
+    chain K=2^15  K1=2^21  P=2^15  +0.226 b/ev (ck 0.218, pages+table 0.008) | ck bytes    26.9/   49.4 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders  11.5k/ 21.7k  W   38.3k/  54.8k
+    chain K=2^15  K1=2^20  P=2^15  +0.229 b/ev (ck 0.221, pages+table 0.008) | ck bytes    13.2/   25.5 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   5.6k/ 11.1k  W   35.6k/  51.0k
+    chain K=2^15  K1=2^19  P=2^15  +0.233 b/ev (ck 0.225, pages+table 0.008) | ck bytes     7.2/   13.4 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   3.0k/  5.8k  W   34.1k/  49.1k
+    chain K=2^15  K1=2^18  P=2^15  +0.241 b/ev (ck 0.233, pages+table 0.008) | ck bytes     4.0/    7.8 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   1.5k/  3.2k  W   33.5k/  48.5k
+    chain K=2^15  K1=2^20  P=2^14  +0.253 b/ev (ck 0.221, pages+table 0.032) | ck bytes    13.2/   25.5 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   5.6k/ 11.1k  W   28.9k/  51.0k
+    chain K=2^15  K1=2^19  P=2^14  +0.257 b/ev (ck 0.225, pages+table 0.032) | ck bytes     7.2/   13.4 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   3.0k/  5.8k  W   26.4k/  49.1k
+    chain K=2^15  K1=2^18  P=2^14  +0.265 b/ev (ck 0.233, pages+table 0.032) | ck bytes     4.0/    7.8 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   1.5k/  3.2k  W   25.4k/  48.5k
+    chain K=2^15  K1=2^17  P=2^14  +0.281 b/ev (ck 0.249, pages+table 0.032) | ck bytes     2.5/    4.4 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.9k/  1.7k  W   25.0k/  48.1k
+    two   K=2^15  K1=2^18  P=2^14  +0.293 b/ev (ck 0.261, pages+table 0.032) | ck bytes     2.4/    2.6 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.8k/  0.9k  W   24.8k/  47.9k
+    two   K=2^15  K1=2^16  P=2^14  +0.314 b/ev (ck 0.282, pages+table 0.032) | ck bytes     1.7/    2.5 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.5k/  0.9k  W   24.7k/  47.9k
+    two   K=2^15  K1=2^20  P=2^14  +0.329 b/ev (ck 0.297, pages+table 0.032) | ck bytes     1.7/    2.8 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.5k/  0.9k  W   24.7k/  47.9k
+    two   K=2^15  K1=2^21  P=2^14  +0.364 b/ev (ck 0.332, pages+table 0.032) | ck bytes     1.7/    1.8 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.4k/  0.5k  W   24.6k/  47.8k
+    full  K=2^15  K1=-     P=2^14  +0.378 b/ev (ck 0.346, pages+table 0.032) | ck bytes     1.4/    1.6 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.4k/  0.4k  W   24.6k/  47.8k
+    chain K=2^14  K1=2^20  P=2^14  +0.424 b/ev (ck 0.392, pages+table 0.032) | ck bytes    23.6/   45.4 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders  11.4k/ 22.0k  W   21.9k/  31.5k
+    chain K=2^14  K1=2^19  P=2^14  +0.430 b/ev (ck 0.398, pages+table 0.032) | ck bytes    12.2/   23.6 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   5.8k/ 11.7k  W   19.1k/  27.4k
+    chain K=2^14  K1=2^18  P=2^14  +0.439 b/ev (ck 0.407, pages+table 0.032) | ck bytes     6.8/   13.0 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   3.0k/  6.1k  W   17.7k/  25.5k
+    chain K=2^14  K1=2^17  P=2^14  +0.458 b/ev (ck 0.426, pages+table 0.032) | ck bytes     4.0/    7.1 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   1.7k/  3.2k  W   17.1k/  24.7k
+    chain K=2^14  K1=2^19  P=2^13  +0.477 b/ev (ck 0.398, pages+table 0.079) | ck bytes    12.2/   23.6 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   5.8k/ 11.7k  W   16.4k/  27.4k
+    chain K=2^14  K1=2^18  P=2^13  +0.486 b/ev (ck 0.407, pages+table 0.079) | ck bytes     6.8/   13.0 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   3.0k/  6.1k  W   14.3k/  25.5k
+    chain K=2^14  K1=2^17  P=2^13  +0.505 b/ev (ck 0.426, pages+table 0.079) | ck bytes     4.0/    7.1 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   1.7k/  3.2k  W   13.2k/  24.7k
+    chain K=2^14  K1=2^16  P=2^13  +0.546 b/ev (ck 0.467, pages+table 0.079) | ck bytes     2.4/    4.0 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   0.9k/  1.7k  W   12.7k/  24.3k
+    two   K=2^14  K1=2^16  P=2^13  +0.572 b/ev (ck 0.492, pages+table 0.079) | ck bytes     2.2/    2.6 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   0.8k/  0.9k  W   12.6k/  24.2k
+    two   K=2^14  K1=2^15  P=2^13  +0.621 b/ev (ck 0.541, pages+table 0.079) | ck bytes     1.6/    2.4 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   0.4k/  0.9k  W   12.5k/  24.2k
+    two   K=2^14  K1=2^21  P=2^13  +0.765 b/ev (ck 0.686, pages+table 0.079) | ck bytes     1.6/    1.8 KB  replay    8.0k/  15.6k ev  stream    39.9/   69.6 KB  orders   0.4k/  0.5k  W   12.4k/  24.1k
+    chain K=2^13  K1=2^18  P=2^13  +0.769 b/ev (ck 0.690, pages+table 0.079) | ck bytes    11.1/   21.7 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   5.8k/ 12.1k  W   10.8k/  15.6k
+    chain K=2^13  K1=2^17  P=2^13  +0.792 b/ev (ck 0.712, pages+table 0.079) | ck bytes     6.3/   11.6 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   3.2k/  6.2k  W    9.7k/  13.7k
+    chain K=2^13  K1=2^16  P=2^13  +0.839 b/ev (ck 0.760, pages+table 0.079) | ck bytes     3.8/    6.3 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   1.7k/  3.2k  W    9.0k/  12.8k
+    chain K=2^13  K1=2^17  P=2^12  +0.883 b/ev (ck 0.712, pages+table 0.170) | ck bytes     6.3/   11.6 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   3.2k/  6.2k  W    8.5k/  13.7k
+    chain K=2^13  K1=2^16  P=2^12  +0.930 b/ev (ck 0.760, pages+table 0.170) | ck bytes     3.8/    6.3 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   1.7k/  3.2k  W    7.4k/  12.8k
+    chain K=2^13  K1=2^15  P=2^12  +1.016 b/ev (ck 0.846, pages+table 0.170) | ck bytes     2.3/    3.6 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   0.9k/  1.7k  W    6.8k/  12.5k
+    two   K=2^13  K1=2^16  P=2^12  +1.076 b/ev (ck 0.906, pages+table 0.170) | ck bytes     2.3/    2.6 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   0.8k/  0.9k  W    6.6k/  12.4k
+    two   K=2^13  K1=2^15  P=2^12  +1.088 b/ev (ck 0.918, pages+table 0.170) | ck bytes     2.2/    2.4 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   0.8k/  0.9k  W    6.6k/  12.3k
+    two   K=2^13  K1=2^14  P=2^12  +1.195 b/ev (ck 1.024, pages+table 0.170) | ck bytes     1.6/    2.3 KB  replay    4.0k/   7.8k ev  stream    21.4/   36.1 KB  orders   0.4k/  0.9k  W    6.6k/  12.3k
+    chain K=2^12  K1=2^17  P=2^12  +1.348 b/ev (ck 1.177, pages+table 0.170) | ck bytes     9.9/   18.7 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   6.2k/ 12.2k  W    6.5k/   9.4k
+    chain K=2^12  K1=2^16  P=2^12  +1.403 b/ev (ck 1.232, pages+table 0.170) | ck bytes     5.7/    9.9 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   3.3k/  6.2k  W    5.4k/   7.6k
+    chain K=2^12  K1=2^15  P=2^12  +1.504 b/ev (ck 1.334, pages+table 0.170) | ck bytes     3.3/    5.5 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   1.6k/  3.2k  W    4.9k/   6.8k
+    chain K=2^12  K1=2^14  P=2^12  +1.707 b/ev (ck 1.537, pages+table 0.170) | ck bytes     2.2/    3.4 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.9k/  1.7k  W    4.6k/   6.5k
+    two   K=2^12  K1=2^15  P=2^12  +1.827 b/ev (ck 1.656, pages+table 0.170) | ck bytes     2.2/    2.5 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.8k/  0.9k  W    4.6k/   6.4k
+    two   K=2^12  K1=2^14  P=2^12  +1.841 b/ev (ck 1.671, pages+table 0.170) | ck bytes     2.0/    2.3 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.8k/  0.9k  W    4.6k/   6.4k
+    two   K=2^12  K1=2^13  P=2^12  +2.115 b/ev (ck 1.945, pages+table 0.170) | ck bytes     1.6/    2.2 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.4k/  0.9k  W    4.5k/   6.3k
+    full  K=2^12  K1=-     P=2^12  +2.931 b/ev (ck 2.760, pages+table 0.170) | ck bytes     1.4/    1.6 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.4k/  0.4k  W    4.4k/   6.3k
+  frontier (added bits/event vs p95 work W):
+    full  K=2^20  K1=-     P=2^18  +-0.011 b/ev (ck 0.007, pages+table -0.018) | ck bytes     0.0/    1.6 KB  replay  491.3k/ 945.7k ev  stream  2118.3/ 4213.2 KB  orders   0.0k/  0.5k  W  753.7k/1470.0k
+    chain K=2^19  K1=2^21  P=2^18  +-0.002 b/ev (ck 0.016, pages+table -0.018) | ck bytes     1.5/    3.9 KB  replay  245.9k/ 492.9k ev  stream  1076.9/ 2118.3 KB  orders   0.4k/  1.3k  W  377.3k/ 755.4k
+    chain K=2^18  K1=2^21  P=2^18  +0.014 b/ev (ck 0.032, pages+table -0.018) | ck bytes     3.3/    7.7 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   1.1k/  2.7k  W  253.6k/ 378.7k
+    chain K=2^18  K1=2^20  P=2^18  +0.015 b/ev (ck 0.033, pages+table -0.018) | ck bytes     2.3/    4.7 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  1.6k  W  253.2k/ 378.3k
+    two   K=2^18  K1=2^21  P=2^18  +0.016 b/ev (ck 0.034, pages+table -0.018) | ck bytes     2.3/    2.5 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  0.8k  W  253.1k/ 378.2k
+    two   K=2^18  K1=2^20  P=2^18  +0.016 b/ev (ck 0.034, pages+table -0.018) | ck bytes     2.3/    2.8 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.7k/  0.8k  W  253.1k/ 378.1k
+    two   K=2^18  K1=2^19  P=2^18  +0.018 b/ev (ck 0.036, pages+table -0.018) | ck bytes     1.5/    2.6 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.4k/  0.8k  W  253.1k/ 378.1k
+    full  K=2^18  K1=-     P=2^18  +0.023 b/ev (ck 0.041, pages+table -0.018) | ck bytes     1.4/    1.6 KB  replay  121.6k/ 246.6k ev  stream  1048.6/ 1076.9 KB  orders   0.4k/  0.5k  W  253.0k/ 378.0k
+    chain K=2^17  K1=2^21  P=2^17  +0.049 b/ev (ck 0.062, pages+table -0.013) | ck bytes     7.6/   14.8 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   2.7k/  5.5k  W  132.2k/ 191.7k
+    chain K=2^17  K1=2^20  P=2^17  +0.051 b/ev (ck 0.064, pages+table -0.013) | ck bytes     4.5/    7.7 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   1.5k/  2.8k  W  131.6k/ 191.0k
+    chain K=2^17  K1=2^19  P=2^17  +0.054 b/ev (ck 0.067, pages+table -0.013) | ck bytes     2.5/    4.6 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.8k/  1.7k  W  131.3k/ 190.6k
+    two   K=2^17  K1=2^19  P=2^17  +0.055 b/ev (ck 0.069, pages+table -0.013) | ck bytes     2.5/    2.7 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.8k/  0.9k  W  131.2k/ 190.6k
+    two   K=2^17  K1=2^18  P=2^17  +0.060 b/ev (ck 0.074, pages+table -0.013) | ck bytes     1.5/    2.7 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.4k/  0.9k  W  131.0k/ 190.5k
+    full  K=2^17  K1=-     P=2^17  +0.071 b/ev (ck 0.084, pages+table -0.013) | ck bytes     1.4/    1.6 KB  replay   65.0k/ 124.6k ev  stream   525.9/  552.3 KB  orders   0.4k/  0.5k  W  130.9k/ 190.5k
+    chain K=2^16  K1=2^21  P=2^16  +0.112 b/ev (ck 0.118, pages+table -0.006) | ck bytes    15.1/   27.1 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   5.9k/ 10.9k  W   69.5k/  98.2k
+    chain K=2^16  K1=2^20  P=2^16  +0.114 b/ev (ck 0.120, pages+table -0.006) | ck bytes     7.1/   13.9 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   2.7k/  5.5k  W   67.7k/  96.6k
+    chain K=2^16  K1=2^19  P=2^16  +0.117 b/ev (ck 0.124, pages+table -0.006) | ck bytes     4.3/    7.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   1.6k/  3.1k  W   67.2k/  95.9k
+    chain K=2^16  K1=2^18  P=2^16  +0.125 b/ev (ck 0.131, pages+table -0.006) | ck bytes     2.4/    4.4 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.8k/  1.6k  W   66.8k/  95.6k
+    two   K=2^16  K1=2^19  P=2^16  +0.126 b/ev (ck 0.132, pages+table -0.006) | ck bytes     2.5/    2.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.8k/  0.9k  W   66.7k/  95.5k
+    two   K=2^16  K1=2^18  P=2^16  +0.128 b/ev (ck 0.134, pages+table -0.006) | ck bytes     2.3/    2.7 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.7k/  0.9k  W   66.6k/  95.4k
+    two   K=2^16  K1=2^17  P=2^16  +0.139 b/ev (ck 0.145, pages+table -0.006) | ck bytes     1.6/    2.6 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.4k/  0.9k  W   66.6k/  95.3k
+    full  K=2^16  K1=-     P=2^16  +0.166 b/ev (ck 0.172, pages+table -0.006) | ck bytes     1.4/    1.6 KB  replay   33.4k/  62.1k ev  stream   263.8/  275.6 KB  orders   0.4k/  0.5k  W   66.5k/  95.2k
+    chain K=2^15  K1=2^21  P=2^15  +0.226 b/ev (ck 0.218, pages+table 0.008) | ck bytes    26.9/   49.4 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders  11.5k/ 21.7k  W   38.3k/  54.8k
+    chain K=2^15  K1=2^20  P=2^15  +0.229 b/ev (ck 0.221, pages+table 0.008) | ck bytes    13.2/   25.5 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   5.6k/ 11.1k  W   35.6k/  51.0k
+    chain K=2^15  K1=2^19  P=2^15  +0.233 b/ev (ck 0.225, pages+table 0.008) | ck bytes     7.2/   13.4 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   3.0k/  5.8k  W   34.1k/  49.1k
+    chain K=2^15  K1=2^18  P=2^15  +0.241 b/ev (ck 0.233, pages+table 0.008) | ck bytes     4.0/    7.8 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   1.5k/  3.2k  W   33.5k/  48.5k
+    chain K=2^15  K1=2^17  P=2^15  +0.257 b/ev (ck 0.249, pages+table 0.008) | ck bytes     2.5/    4.4 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.9k/  1.7k  W   33.2k/  48.1k
+    two   K=2^15  K1=2^18  P=2^15  +0.269 b/ev (ck 0.261, pages+table 0.008) | ck bytes     2.4/    2.6 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.8k/  0.9k  W   33.0k/  47.9k
+    two   K=2^15  K1=2^17  P=2^15  +0.270 b/ev (ck 0.262, pages+table 0.008) | ck bytes     2.3/    2.6 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.8k/  0.9k  W   33.0k/  47.9k
+    two   K=2^15  K1=2^19  P=2^15  +0.279 b/ev (ck 0.271, pages+table 0.008) | ck bytes     2.5/    2.7 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.8k/  0.9k  W   33.0k/  47.9k
+    two   K=2^15  K1=2^16  P=2^15  +0.290 b/ev (ck 0.282, pages+table 0.008) | ck bytes     1.7/    2.5 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.5k/  0.9k  W   32.9k/  47.9k
+    two   K=2^15  K1=2^21  P=2^15  +0.340 b/ev (ck 0.332, pages+table 0.008) | ck bytes     1.7/    1.8 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.4k/  0.5k  W   32.8k/  47.8k
+    full  K=2^15  K1=-     P=2^15  +0.354 b/ev (ck 0.346, pages+table 0.008) | ck bytes     1.4/    1.6 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.4k/  0.4k  W   32.8k/  47.8k
+    chain K=2^14  K1=2^21  P=2^14  +0.422 b/ev (ck 0.390, pages+table 0.032) | ck bytes    47.0/   88.9 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders  23.0k/ 43.9k  W   27.4k/  40.5k
+    chain K=2^14  K1=2^20  P=2^14  +0.424 b/ev (ck 0.392, pages+table 0.032) | ck bytes    23.6/   45.4 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders  11.4k/ 22.0k  W   21.9k/  31.5k
+    chain K=2^14  K1=2^19  P=2^14  +0.430 b/ev (ck 0.398, pages+table 0.032) | ck bytes    12.2/   23.6 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   5.8k/ 11.7k  W   19.1k/  27.4k
+    chain K=2^14  K1=2^18  P=2^14  +0.439 b/ev (ck 0.407, pages+table 0.032) | ck bytes     6.8/   13.0 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   3.0k/  6.1k  W   17.7k/  25.5k
+    chain K=2^14  K1=2^17  P=2^14  +0.458 b/ev (ck 0.426, pages+table 0.032) | ck bytes     4.0/    7.1 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   1.7k/  3.2k  W   17.1k/  24.7k
+    chain K=2^14  K1=2^16  P=2^14  +0.499 b/ev (ck 0.467, pages+table 0.032) | ck bytes     2.4/    4.0 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.9k/  1.7k  W   16.8k/  24.3k
+    two   K=2^14  K1=2^16  P=2^14  +0.524 b/ev (ck 0.492, pages+table 0.032) | ck bytes     2.2/    2.6 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.8k/  0.9k  W   16.7k/  24.2k
+    two   K=2^14  K1=2^15  P=2^14  +0.573 b/ev (ck 0.541, pages+table 0.032) | ck bytes     1.6/    2.4 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.4k/  0.9k  W   16.6k/  24.2k
+    two   K=2^14  K1=2^21  P=2^14  +0.718 b/ev (ck 0.686, pages+table 0.032) | ck bytes     1.6/    1.8 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.4k/  0.5k  W   16.5k/  24.1k
+    full  K=2^14  K1=-     P=2^14  +0.723 b/ev (ck 0.691, pages+table 0.032) | ck bytes     1.4/    1.6 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.4k/  0.4k  W   16.5k/  24.1k
+    chain K=2^13  K1=2^19  P=2^13  +0.758 b/ev (ck 0.679, pages+table 0.079) | ck bytes    20.6/   40.4 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders  11.4k/ 23.2k  W   13.0k/  19.4k
+    chain K=2^13  K1=2^18  P=2^13  +0.769 b/ev (ck 0.690, pages+table 0.079) | ck bytes    11.1/   21.7 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   5.8k/ 12.1k  W   10.8k/  15.6k
+    chain K=2^13  K1=2^17  P=2^13  +0.792 b/ev (ck 0.712, pages+table 0.079) | ck bytes     6.3/   11.6 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   3.2k/  6.2k  W    9.7k/  13.7k
+    chain K=2^13  K1=2^16  P=2^13  +0.839 b/ev (ck 0.760, pages+table 0.079) | ck bytes     3.8/    6.3 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   1.7k/  3.2k  W    9.0k/  12.8k
+    chain K=2^13  K1=2^15  P=2^13  +0.925 b/ev (ck 0.846, pages+table 0.079) | ck bytes     2.3/    3.6 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.9k/  1.7k  W    8.7k/  12.5k
+    two   K=2^13  K1=2^16  P=2^13  +0.985 b/ev (ck 0.906, pages+table 0.079) | ck bytes     2.3/    2.6 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.8k/  0.9k  W    8.7k/  12.4k
+    two   K=2^13  K1=2^15  P=2^13  +0.997 b/ev (ck 0.918, pages+table 0.079) | ck bytes     2.2/    2.4 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.8k/  0.9k  W    8.6k/  12.3k
+    two   K=2^13  K1=2^14  P=2^13  +1.104 b/ev (ck 1.024, pages+table 0.079) | ck bytes     1.6/    2.3 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.4k/  0.9k  W    8.6k/  12.3k
+    chain K=2^12  K1=2^17  P=2^12  +1.348 b/ev (ck 1.177, pages+table 0.170) | ck bytes     9.9/   18.7 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   6.2k/ 12.2k  W    6.5k/   9.4k
+    chain K=2^12  K1=2^16  P=2^12  +1.403 b/ev (ck 1.232, pages+table 0.170) | ck bytes     5.7/    9.9 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   3.3k/  6.2k  W    5.4k/   7.6k
+    chain K=2^12  K1=2^15  P=2^12  +1.504 b/ev (ck 1.334, pages+table 0.170) | ck bytes     3.3/    5.5 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   1.6k/  3.2k  W    4.9k/   6.8k
+    chain K=2^12  K1=2^14  P=2^12  +1.707 b/ev (ck 1.537, pages+table 0.170) | ck bytes     2.2/    3.4 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.9k/  1.7k  W    4.6k/   6.5k
+    two   K=2^12  K1=2^15  P=2^12  +1.827 b/ev (ck 1.656, pages+table 0.170) | ck bytes     2.2/    2.5 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.8k/  0.9k  W    4.6k/   6.4k
+    two   K=2^12  K1=2^14  P=2^12  +1.841 b/ev (ck 1.671, pages+table 0.170) | ck bytes     2.0/    2.3 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.8k/  0.9k  W    4.6k/   6.4k
+    two   K=2^12  K1=2^13  P=2^12  +2.115 b/ev (ck 1.945, pages+table 0.170) | ck bytes     1.6/    2.2 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.4k/  0.9k  W    4.5k/   6.3k
+    full  K=2^12  K1=-     P=2^12  +2.931 b/ev (ck 2.760, pages+table 0.170) | ck bytes     1.4/    1.6 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.4k/  0.4k  W    4.4k/   6.3k
+  best by budget (min p95 W within the added-bits budget):
+   <= 0.10: full  K=2^17  K1=-     P=2^15  +0.092 b/ev (ck 0.084, pages+table 0.008) | ck bytes     1.4/    1.6 KB  replay   65.0k/ 124.6k ev  stream   291.7/  534.5 KB  orders   0.4k/  0.5k  W   98.2k/ 190.5k   [full-only best: K=2^17 P=2^15 W p95 190.5k, 1.00x]
+   <= 0.20: full  K=2^16  K1=-     P=2^15  +0.180 b/ev (ck 0.172, pages+table 0.008) | ck bytes     1.4/    1.6 KB  replay   33.4k/  62.1k ev  stream   255.1/  271.8 KB  orders   0.4k/  0.5k  W   66.5k/  95.2k   [full-only best: K=2^16 P=2^15 W p95 95.2k, 1.00x]
+   <= 0.30: two   K=2^15  K1=2^16  P=2^15  +0.290 b/ev (ck 0.282, pages+table 0.008) | ck bytes     1.7/    2.5 KB  replay   16.0k/  31.0k ev  stream   133.1/  137.9 KB  orders   0.5k/  0.9k  W   32.9k/  47.9k   [full-only best: K=2^16 P=2^13 W p95 95.2k, 1.99x]
+   <= 0.50: chain K=2^14  K1=2^16  P=2^14  +0.499 b/ev (ck 0.467, pages+table 0.032) | ck bytes     2.4/    4.0 KB  replay    8.0k/  15.6k ev  stream    67.5/   71.7 KB  orders   0.9k/  1.7k  W   16.8k/  24.3k   [full-only best: K=2^15 P=2^13 W p95 47.8k, 1.96x]
+   <= 1.00: two   K=2^13  K1=2^15  P=2^13  +0.997 b/ev (ck 0.918, pages+table 0.079) | ck bytes     2.2/    2.4 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.8k/  0.9k  W    8.6k/  12.3k   [full-only best: K=2^14 P=2^12 W p95 24.1k, 1.95x]
+   <= 2.00: two   K=2^12  K1=2^14  P=2^12  +1.841 b/ev (ck 1.671, pages+table 0.170) | ck bytes     2.0/    2.3 KB  replay    2.1k/   3.9k ev  stream    18.5/   19.4 KB  orders   0.8k/  0.9k  W    4.6k/   6.4k   [full-only best: K=2^13 P=2^12 W p95 12.2k, 1.91x]
+   <= 0.32: two   K=2^15  K1=2^16  P=2^14  +0.314 b/ev (ck 0.282, pages+table 0.032) | ck bytes     1.7/    2.5 KB  replay   16.0k/  31.0k ev  stream    72.9/  137.3 KB  orders   0.5k/  0.9k  W   24.7k/  47.9k   [full-only best: K=2^16 P=2^13 W p95 95.2k, 1.99x]
+   <= 0.96: chain K=2^13  K1=2^15  P=2^13  +0.925 b/ev (ck 0.846, pages+table 0.079) | ck bytes     2.3/    3.6 KB  replay    4.0k/   7.8k ev  stream    34.8/   36.3 KB  orders   0.9k/  1.7k  W    8.7k/  12.5k   [full-only best: K=2^14 P=2^12 W p95 24.1k, 1.93x]
+
+=== SPY: n=3,055,956, live mean 2209 (max 2981), file 32.31 bits/event, full checkpoint 31.6 bits/live order
+  checks: deltas verified 4898 | replay of every 2^12 segment from rebuilt checkpoints identical: True | segments from own pages only: 40/40 | time seeks exact: 300/300
+  chained delta / full by spacing: 2^12 8.8%, 2^14 12.8%, 2^16 17.8%, 2^18 26.9%
+  pages + seek table (bits/event): 2^12 +0.134+0.066, 2^13 +0.065+0.039, 2^14 +0.031+0.024, 2^15 +0.013+0.015, 2^16 +0.005+0.010, 2^17 +0.000+0.007, 2^18 -0.002+0.005, 2^19 +0.010+0.003, 2^20 +0.058+0.003
+  checkpoint bits/event by K (P = K):   full | two-level best K1 (delta share) | chained best K1 (delta share) | two-level at K1=16K | chained at K1=16K
+   K=2^12   17.041 |  3.448 @K1=2^16  (14.8%) |  1.514 @K1=2^22  ( 8.8%) |  3.448 |  2.495 |
+   K=2^13    8.524 |  2.082 @K1=2^17  (19.3%) |  0.913 @K1=2^22  (10.6%) |  2.082 |  1.386 |
+   K=2^14    4.266 |  1.264 @K1=2^17  (19.6%) |  0.552 @K1=2^22  (12.8%) |  1.349 |  0.781 |
+   K=2^15    2.132 |  0.771 @K1=2^18  (27.1%) |  0.335 @K1=2^22  (15.5%) |  0.862 |  0.438 |
+   K=2^16    1.072 |  0.369 @K1=2^20  (29.8%) |  0.208 @K1=2^22  (17.8%) |  0.369 |  0.248 |
+   K=2^17    0.527 |  0.204 @K1=2^21  (32.9%) |  0.135 @K1=2^22  (22.5%) |  0.204 |  0.155 |
+   K=2^18    0.262 |  0.111 @K1=2^22  (37.3%) |  0.086 @K1=2^22  (26.9%) |  0.111 |  0.086 |
+   K=2^19    0.122 |  0.059 @K1=2^22  (38.2%) |  0.055 @K1=2^22  (33.4%) |   - |   - |
+   K=2^20    0.048 |  0.032 @K1=2^22  (35.1%) |  0.032 @K1=2^22  (35.1%) |   - |   - |
+  frontier (added bits/event vs median work W):
+    two   K=2^20  K1=2^22  P=2^18  +0.036 b/ev (ck 0.032, pages+table 0.003) | ck bytes     9.0/   12.2 KB  replay  509.1k/ 977.0k ev  stream  2125.9/ 4243.7 KB  orders   2.3k/  4.6k  W  773.7k/1503.2k
+    full  K=2^20  K1=-     P=2^18  +0.051 b/ev (ck 0.048, pages+table 0.003) | ck bytes     9.0/    9.3 KB  replay  509.1k/ 977.0k ev  stream  2125.9/ 4243.7 KB  orders   2.3k/  2.3k  W  773.2k/1503.2k
+    chain K=2^19  K1=2^22  P=2^18  +0.058 b/ev (ck 0.055, pages+table 0.003) | ck bytes    10.6/   20.7 KB  replay  249.6k/ 491.9k ev  stream  1087.4/ 2125.9 KB  orders   4.3k/ 11.7k  W  383.5k/ 756.8k
+    two   K=2^19  K1=2^22  P=2^18  +0.063 b/ev (ck 0.059, pages+table 0.003) | ck bytes    10.6/   13.1 KB  replay  249.6k/ 491.9k ev  stream  1087.4/ 2125.9 KB  orders   4.3k/  4.9k  W  383.0k/ 756.4k
+    chain K=2^18  K1=2^22  P=2^18  +0.090 b/ev (ck 0.086, pages+table 0.003) | ck bytes    17.8/   32.7 KB  replay  124.6k/ 248.8k ev  stream  1052.9/ 1087.4 KB  orders  11.2k/ 25.3k  W  260.2k/ 384.2k
+    chain K=2^18  K1=2^22  P=2^17  +0.094 b/ev (ck 0.086, pages+table 0.008) | ck bytes    17.8/   32.7 KB  replay  124.6k/ 248.8k ev  stream   567.1/ 1082.2 KB  orders  11.2k/ 25.3k  W  194.6k/ 384.2k
+    chain K=2^18  K1=2^21  P=2^17  +0.113 b/ev (ck 0.106, pages+table 0.008) | ck bytes    11.3/   25.3 KB  replay  124.6k/ 248.8k ev  stream   567.1/ 1082.2 KB  orders   6.1k/ 16.5k  W  193.3k/ 383.0k
+    two   K=2^18  K1=2^22  P=2^17  +0.119 b/ev (ck 0.111, pages+table 0.008) | ck bytes    11.3/   13.4 KB  replay  124.6k/ 248.8k ev  stream   567.1/ 1082.2 KB  orders   4.3k/  5.0k  W  192.5k/ 382.3k
+    two   K=2^18  K1=2^21  P=2^17  +0.125 b/ev (ck 0.117, pages+table 0.008) | ck bytes    10.9/   13.4 KB  replay  124.6k/ 248.8k ev  stream   567.1/ 1082.2 KB  orders   4.4k/  5.0k  W  192.4k/ 382.0k
+    chain K=2^17  K1=2^22  P=2^17  +0.142 b/ev (ck 0.135, pages+table 0.008) | ck bytes    27.3/   50.7 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders  24.6k/ 50.7k  W  137.9k/ 196.3k
+    chain K=2^17  K1=2^22  P=2^16  +0.150 b/ev (ck 0.135, pages+table 0.015) | ck bytes    27.3/   50.7 KB  replay   65.6k/ 124.4k ev  stream   510.0/  543.5 KB  orders  24.6k/ 50.7k  W  131.6k/ 196.3k
+    chain K=2^17  K1=2^22  P=2^15  +0.163 b/ev (ck 0.135, pages+table 0.028) | ck bytes    27.3/   50.7 KB  replay   65.6k/ 124.4k ev  stream   380.0/  540.1 KB  orders  24.6k/ 50.7k  W  115.2k/ 196.3k
+    chain K=2^17  K1=2^22  P=2^14  +0.189 b/ev (ck 0.135, pages+table 0.054) | ck bytes    27.3/   50.7 KB  replay   65.6k/ 124.4k ev  stream   315.8/  529.6 KB  orders  24.6k/ 50.7k  W  108.9k/ 196.3k
+    chain K=2^17  K1=2^21  P=2^14  +0.210 b/ev (ck 0.155, pages+table 0.054) | ck bytes    15.8/   37.7 KB  replay   65.6k/ 124.4k ev  stream   315.8/  529.6 KB  orders  12.2k/ 32.9k  W  107.0k/ 194.2k
+    chain K=2^16  K1=2^22  P=2^16  +0.223 b/ev (ck 0.208, pages+table 0.015) | ck bytes    42.9/   77.0 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders  51.5k/101.4k  W   75.4k/ 106.6k
+    chain K=2^16  K1=2^22  P=2^15  +0.237 b/ev (ck 0.208, pages+table 0.028) | ck bytes    42.9/   77.0 KB  replay   33.0k/  62.2k ev  stream   254.0/  274.3 KB  orders  51.5k/101.4k  W   69.3k/ 106.6k
+    chain K=2^16  K1=2^21  P=2^15  +0.257 b/ev (ck 0.229, pages+table 0.028) | ck bytes    21.8/   56.4 KB  replay   33.0k/  62.2k ev  stream   254.0/  274.3 KB  orders  24.3k/ 67.9k  W   69.1k/ 101.3k
+    chain K=2^16  K1=2^22  P=2^14  +0.262 b/ev (ck 0.208, pages+table 0.054) | ck bytes    42.9/   77.0 KB  replay   33.0k/  62.2k ev  stream   191.6/  271.7 KB  orders  51.5k/101.4k  W   63.5k/ 106.6k
+    chain K=2^16  K1=2^21  P=2^14  +0.283 b/ev (ck 0.229, pages+table 0.054) | ck bytes    21.8/   56.4 KB  replay   33.0k/  62.2k ev  stream   191.6/  271.7 KB  orders  24.3k/ 67.9k  W   61.0k/ 101.3k
+    chain K=2^16  K1=2^20  P=2^14  +0.302 b/ev (ck 0.248, pages+table 0.054) | ck bytes    19.0/   37.4 KB  replay   33.0k/  62.2k ev  stream   191.6/  271.7 KB  orders  17.9k/ 36.9k  W   60.6k/  99.6k
+    chain K=2^16  K1=2^21  P=2^13  +0.333 b/ev (ck 0.229, pages+table 0.104) | ck bytes    21.8/   56.4 KB  replay   33.0k/  62.2k ev  stream   162.3/  266.6 KB  orders  24.3k/ 67.9k  W   58.0k/ 100.9k
+    chain K=2^16  K1=2^20  P=2^13  +0.352 b/ev (ck 0.248, pages+table 0.104) | ck bytes    19.0/   37.4 KB  replay   33.0k/  62.2k ev  stream   162.3/  266.6 KB  orders  17.9k/ 36.9k  W   56.8k/  99.6k
+    chain K=2^15  K1=2^22  P=2^15  +0.363 b/ev (ck 0.335, pages+table 0.028) | ck bytes    68.4/  121.9 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders 103.8k/201.0k  W   48.3k/  69.5k
+    chain K=2^15  K1=2^21  P=2^15  +0.384 b/ev (ck 0.356, pages+table 0.028) | ck bytes    33.6/   87.3 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders  48.8k/136.2k  W   41.6k/  60.7k
+    chain K=2^15  K1=2^20  P=2^15  +0.404 b/ev (ck 0.376, pages+table 0.028) | ck bytes    26.5/   53.0 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders  34.6k/ 73.8k  W   38.9k/  55.0k
+    chain K=2^15  K1=2^21  P=2^14  +0.410 b/ev (ck 0.356, pages+table 0.054) | ck bytes    33.6/   87.3 KB  replay   16.0k/  31.1k ev  stream    73.2/  138.9 KB  orders  48.8k/136.2k  W   38.2k/  60.7k
+    chain K=2^15  K1=2^20  P=2^14  +0.430 b/ev (ck 0.376, pages+table 0.054) | ck bytes    26.5/   53.0 KB  replay   16.0k/  31.1k ev  stream    73.2/  138.9 KB  orders  34.6k/ 73.8k  W   33.7k/  55.0k
+    chain K=2^15  K1=2^20  P=2^13  +0.480 b/ev (ck 0.376, pages+table 0.104) | ck bytes    26.5/   53.0 KB  replay   16.0k/  31.1k ev  stream    71.6/  137.9 KB  orders  34.6k/ 73.8k  W   32.4k/  55.0k
+    chain K=2^15  K1=2^19  P=2^14  +0.492 b/ev (ck 0.438, pages+table 0.054) | ck bytes    17.6/   30.5 KB  replay   16.0k/  31.1k ev  stream    73.2/  138.9 KB  orders  17.5k/ 37.4k  W   29.6k/  51.9k
+    chain K=2^15  K1=2^19  P=2^13  +0.542 b/ev (ck 0.438, pages+table 0.104) | ck bytes    17.6/   30.5 KB  replay   16.0k/  31.1k ev  stream    71.6/  137.9 KB  orders  17.5k/ 37.4k  W   29.5k/  51.9k
+    chain K=2^15  K1=2^18  P=2^14  +0.612 b/ev (ck 0.558, pages+table 0.054) | ck bytes    12.9/   20.7 KB  replay   16.0k/  31.1k ev  stream    73.2/  138.9 KB  orders   9.2k/ 19.6k  W   27.7k/  50.5k
+    chain K=2^14  K1=2^20  P=2^14  +0.648 b/ev (ck 0.594, pages+table 0.054) | ck bytes    40.5/   78.6 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  69.1k/147.9k  W   26.2k/  37.7k
+    chain K=2^14  K1=2^20  P=2^13  +0.698 b/ev (ck 0.594, pages+table 0.104) | ck bytes    40.5/   78.6 KB  replay    8.3k/  15.6k ev  stream    65.3/   70.7 KB  orders  69.1k/147.9k  W   24.3k/  37.7k
+    chain K=2^14  K1=2^19  P=2^14  +0.713 b/ev (ck 0.658, pages+table 0.054) | ck bytes    24.7/   43.4 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  34.5k/ 74.6k  W   22.4k/  31.1k
+    chain K=2^14  K1=2^19  P=2^13  +0.762 b/ev (ck 0.658, pages+table 0.104) | ck bytes    24.7/   43.4 KB  replay    8.3k/  15.6k ev  stream    65.3/   70.7 KB  orders  34.5k/ 74.6k  W   20.6k/  31.1k
+    chain K=2^14  K1=2^18  P=2^14  +0.836 b/ev (ck 0.781, pages+table 0.054) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  17.3k/ 37.4k  W   20.5k/  28.2k
+    chain K=2^14  K1=2^19  P=2^12  +0.858 b/ev (ck 0.658, pages+table 0.200) | ck bytes    24.7/   43.4 KB  replay    8.3k/  15.6k ev  stream    49.8/   70.3 KB  orders  34.5k/ 74.6k  W   19.5k/  31.1k
+    chain K=2^14  K1=2^18  P=2^13  +0.886 b/ev (ck 0.781, pages+table 0.104) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    65.3/   70.7 KB  orders  17.3k/ 37.4k  W   19.0k/  28.2k
+    chain K=2^14  K1=2^18  P=2^12  +0.981 b/ev (ck 0.781, pages+table 0.200) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    49.8/   70.3 KB  orders  17.3k/ 37.4k  W   17.5k/  28.2k
+    chain K=2^13  K1=2^19  P=2^13  +1.127 b/ev (ck 1.023, pages+table 0.104) | ck bytes    35.7/   65.4 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  67.9k/146.7k  W   16.5k/  24.7k
+    chain K=2^13  K1=2^19  P=2^12  +1.222 b/ev (ck 1.023, pages+table 0.200) | ck bytes    35.7/   65.4 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders  67.9k/146.7k  W   15.5k/  24.7k
+    chain K=2^13  K1=2^18  P=2^13  +1.252 b/ev (ck 1.148, pages+table 0.104) | ck bytes    22.3/   37.5 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  33.4k/ 73.8k  W   13.5k/  18.9k
+    chain K=2^13  K1=2^18  P=2^12  +1.347 b/ev (ck 1.148, pages+table 0.200) | ck bytes    22.3/   37.5 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders  33.4k/ 73.8k  W   12.5k/  18.9k
+    chain K=2^13  K1=2^17  P=2^13  +1.490 b/ev (ck 1.386, pages+table 0.104) | ck bytes    15.5/   23.5 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  18.5k/ 37.3k  W   11.8k/  16.2k
+    chain K=2^13  K1=2^17  P=2^12  +1.585 b/ev (ck 1.386, pages+table 0.200) | ck bytes    15.5/   23.5 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders  18.5k/ 37.3k  W   10.6k/  16.2k
+    chain K=2^13  K1=2^16  P=2^12  +2.072 b/ev (ck 1.873, pages+table 0.200) | ck bytes    12.2/   16.4 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders  10.0k/ 18.8k  W    9.5k/  14.9k
+    chain K=2^12  K1=2^17  P=2^12  +2.195 b/ev (ck 1.996, pages+table 0.200) | ck bytes    20.4/   32.9 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders  35.7k/ 73.3k  W    9.0k/  12.5k
+    two   K=2^13  K1=2^17  P=2^12  +2.282 b/ev (ck 2.082, pages+table 0.200) | ck bytes    10.3/   13.2 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders   4.4k/  5.8k  W    8.8k/  14.3k
+    two   K=2^13  K1=2^16  P=2^12  +2.392 b/ev (ck 2.193, pages+table 0.200) | ck bytes    10.0/   12.7 KB  replay    4.0k/   7.8k ev  stream    23.0/   36.9 KB  orders   4.3k/  5.7k  W    8.7k/  14.3k
+    chain K=2^12  K1=2^16  P=2^12  +2.694 b/ev (ck 2.495, pages+table 0.200) | ck bytes    14.7/   21.0 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders  18.5k/ 37.0k  W    7.6k/  10.1k
+    two   K=2^12  K1=2^16  P=2^12  +3.648 b/ev (ck 3.448, pages+table 0.200) | ck bytes    10.0/   12.8 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.4k/  5.8k  W    6.5k/   8.4k
+    two   K=2^12  K1=2^15  P=2^12  +4.208 b/ev (ck 4.009, pages+table 0.200) | ck bytes     9.9/   12.3 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.3k/  5.7k  W    6.4k/   8.3k
+    two   K=2^12  K1=2^14  P=2^12  +5.790 b/ev (ck 5.591, pages+table 0.200) | ck bytes     9.7/   12.0 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.2k/  5.6k  W    6.4k/   8.3k
+    two   K=2^12  K1=2^13  P=2^12  +9.475 b/ev (ck 9.276, pages+table 0.200) | ck bytes     9.3/   11.4 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.9k/  5.4k  W    6.3k/   8.2k
+    two   K=2^12  K1=2^22  P=2^12  +17.228 b/ev (ck 17.029, pages+table 0.200) | ck bytes     9.2/   11.5 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.2k/  2.9k  W    6.3k/   8.1k
+    full  K=2^12  K1=-     P=2^12  +17.240 b/ev (ck 17.041, pages+table 0.200) | ck bytes     8.9/   11.2 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.2k/  2.9k  W    6.2k/   8.1k
+  frontier (added bits/event vs p95 work W):
+    two   K=2^20  K1=2^22  P=2^18  +0.036 b/ev (ck 0.032, pages+table 0.003) | ck bytes     9.0/   12.2 KB  replay  509.1k/ 977.0k ev  stream  2125.9/ 4243.7 KB  orders   2.3k/  4.6k  W  773.7k/1503.2k
+    two   K=2^20  K1=2^22  P=2^16  +0.047 b/ev (ck 0.032, pages+table 0.015) | ck bytes     9.0/   12.2 KB  replay  509.1k/ 977.0k ev  stream  2126.3/ 3988.5 KB  orders   2.3k/  4.6k  W  773.7k/1470.5k
+    chain K=2^19  K1=2^22  P=2^18  +0.058 b/ev (ck 0.055, pages+table 0.003) | ck bytes    10.6/   20.7 KB  replay  249.6k/ 491.9k ev  stream  1087.4/ 2125.9 KB  orders   4.3k/ 11.7k  W  383.5k/ 756.8k
+    two   K=2^19  K1=2^22  P=2^18  +0.063 b/ev (ck 0.059, pages+table 0.003) | ck bytes    10.6/   13.1 KB  replay  249.6k/ 491.9k ev  stream  1087.4/ 2125.9 KB  orders   4.3k/  4.9k  W  383.0k/ 756.4k
+    chain K=2^19  K1=2^22  P=2^15  +0.083 b/ev (ck 0.055, pages+table 0.028) | ck bytes    10.6/   20.7 KB  replay  249.6k/ 491.9k ev  stream  1072.2/ 2093.8 KB  orders   4.3k/ 11.7k  W  383.5k/ 755.5k
+    chain K=2^18  K1=2^22  P=2^18  +0.090 b/ev (ck 0.086, pages+table 0.003) | ck bytes    17.8/   32.7 KB  replay  124.6k/ 248.8k ev  stream  1052.9/ 1087.4 KB  orders  11.2k/ 25.3k  W  260.2k/ 384.2k
+    chain K=2^18  K1=2^21  P=2^18  +0.109 b/ev (ck 0.106, pages+table 0.003) | ck bytes    11.3/   25.3 KB  replay  124.6k/ 248.8k ev  stream  1052.9/ 1087.4 KB  orders   6.1k/ 16.5k  W  258.8k/ 383.0k
+    two   K=2^18  K1=2^22  P=2^18  +0.115 b/ev (ck 0.111, pages+table 0.003) | ck bytes    11.3/   13.4 KB  replay  124.6k/ 248.8k ev  stream  1052.9/ 1087.4 KB  orders   4.3k/  5.0k  W  258.0k/ 382.3k
+    two   K=2^18  K1=2^21  P=2^18  +0.120 b/ev (ck 0.117, pages+table 0.003) | ck bytes    10.9/   13.4 KB  replay  124.6k/ 248.8k ev  stream  1052.9/ 1087.4 KB  orders   4.4k/  5.0k  W  258.0k/ 382.0k
+    chain K=2^17  K1=2^22  P=2^17  +0.142 b/ev (ck 0.135, pages+table 0.008) | ck bytes    27.3/   50.7 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders  24.6k/ 50.7k  W  137.9k/ 196.3k
+    chain K=2^17  K1=2^21  P=2^17  +0.163 b/ev (ck 0.155, pages+table 0.008) | ck bytes    15.8/   37.7 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders  12.2k/ 32.9k  W  135.2k/ 194.2k
+    chain K=2^17  K1=2^20  P=2^17  +0.181 b/ev (ck 0.173, pages+table 0.008) | ck bytes    14.2/   27.7 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders   9.0k/ 18.4k  W  134.5k/ 193.3k
+    two   K=2^17  K1=2^21  P=2^17  +0.212 b/ev (ck 0.204, pages+table 0.008) | ck bytes    11.3/   13.2 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders   4.4k/  4.9k  W  133.4k/ 192.4k
+    two   K=2^17  K1=2^22  P=2^17  +0.217 b/ev (ck 0.210, pages+table 0.008) | ck bytes    11.1/   13.2 KB  replay   65.6k/ 124.4k ev  stream   527.5/  546.5 KB  orders   4.2k/  4.9k  W  133.4k/ 192.2k
+    chain K=2^16  K1=2^22  P=2^16  +0.223 b/ev (ck 0.208, pages+table 0.015) | ck bytes    42.9/   77.0 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders  51.5k/101.4k  W   75.4k/ 106.6k
+    chain K=2^16  K1=2^21  P=2^16  +0.244 b/ev (ck 0.229, pages+table 0.015) | ck bytes    21.8/   56.4 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders  24.3k/ 67.9k  W   71.8k/ 101.3k
+    chain K=2^16  K1=2^20  P=2^16  +0.263 b/ev (ck 0.248, pages+table 0.015) | ck bytes    19.0/   37.4 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders  17.9k/ 36.9k  W   70.3k/  99.6k
+    chain K=2^16  K1=2^19  P=2^16  +0.321 b/ev (ck 0.306, pages+table 0.015) | ck bytes    13.6/   23.1 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders   9.1k/ 18.8k  W   69.0k/  98.2k
+    chain K=2^15  K1=2^22  P=2^15  +0.363 b/ev (ck 0.335, pages+table 0.028) | ck bytes    68.4/  121.9 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders 103.8k/201.0k  W   48.3k/  69.5k
+    chain K=2^15  K1=2^21  P=2^15  +0.384 b/ev (ck 0.356, pages+table 0.028) | ck bytes    33.6/   87.3 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders  48.8k/136.2k  W   41.6k/  60.7k
+    chain K=2^15  K1=2^20  P=2^15  +0.404 b/ev (ck 0.376, pages+table 0.028) | ck bytes    26.5/   53.0 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders  34.6k/ 73.8k  W   38.9k/  55.0k
+    chain K=2^15  K1=2^19  P=2^15  +0.466 b/ev (ck 0.438, pages+table 0.028) | ck bytes    17.6/   30.5 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders  17.5k/ 37.4k  W   36.6k/  51.9k
+    chain K=2^15  K1=2^18  P=2^15  +0.586 b/ev (ck 0.558, pages+table 0.028) | ck bytes    12.9/   20.7 KB  replay   16.0k/  31.1k ev  stream   133.7/  141.6 KB  orders   9.2k/ 19.6k  W   35.5k/  50.5k
+    chain K=2^14  K1=2^20  P=2^14  +0.648 b/ev (ck 0.594, pages+table 0.054) | ck bytes    40.5/   78.6 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  69.1k/147.9k  W   26.2k/  37.7k
+    chain K=2^14  K1=2^19  P=2^14  +0.713 b/ev (ck 0.658, pages+table 0.054) | ck bytes    24.7/   43.4 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  34.5k/ 74.6k  W   22.4k/  31.1k
+    chain K=2^14  K1=2^18  P=2^14  +0.836 b/ev (ck 0.781, pages+table 0.054) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  17.3k/ 37.4k  W   20.5k/  28.2k
+    chain K=2^14  K1=2^17  P=2^14  +1.068 b/ev (ck 1.014, pages+table 0.054) | ck bytes    12.7/   17.9 KB  replay    8.3k/  15.6k ev  stream    68.3/   71.5 KB  orders  10.0k/ 19.2k  W   19.5k/  26.8k
+    chain K=2^13  K1=2^19  P=2^13  +1.127 b/ev (ck 1.023, pages+table 0.104) | ck bytes    35.7/   65.4 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  67.9k/146.7k  W   16.5k/  24.7k
+    chain K=2^13  K1=2^18  P=2^13  +1.252 b/ev (ck 1.148, pages+table 0.104) | ck bytes    22.3/   37.5 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  33.4k/ 73.8k  W   13.5k/  18.9k
+    chain K=2^13  K1=2^17  P=2^13  +1.490 b/ev (ck 1.386, pages+table 0.104) | ck bytes    15.5/   23.5 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  18.5k/ 37.3k  W   11.8k/  16.2k
+    chain K=2^13  K1=2^16  P=2^13  +1.977 b/ev (ck 1.873, pages+table 0.104) | ck bytes    12.2/   16.4 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  10.0k/ 18.8k  W   11.0k/  14.9k
+    two   K=2^13  K1=2^17  P=2^13  +2.186 b/ev (ck 2.082, pages+table 0.104) | ck bytes    10.3/   13.2 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders   4.4k/  5.8k  W   10.5k/  14.3k
+    chain K=2^12  K1=2^17  P=2^12  +2.195 b/ev (ck 1.996, pages+table 0.200) | ck bytes    20.4/   32.9 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders  35.7k/ 73.3k  W    9.0k/  12.5k
+    chain K=2^12  K1=2^16  P=2^12  +2.694 b/ev (ck 2.495, pages+table 0.200) | ck bytes    14.7/   21.0 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders  18.5k/ 37.0k  W    7.6k/  10.1k
+    two   K=2^12  K1=2^16  P=2^12  +3.648 b/ev (ck 3.448, pages+table 0.200) | ck bytes    10.0/   12.8 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.4k/  5.8k  W    6.5k/   8.4k
+    two   K=2^12  K1=2^15  P=2^12  +4.208 b/ev (ck 4.009, pages+table 0.200) | ck bytes     9.9/   12.3 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.3k/  5.7k  W    6.4k/   8.3k
+    two   K=2^12  K1=2^14  P=2^12  +5.790 b/ev (ck 5.591, pages+table 0.200) | ck bytes     9.7/   12.0 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   4.2k/  5.6k  W    6.4k/   8.3k
+    two   K=2^12  K1=2^13  P=2^12  +9.475 b/ev (ck 9.276, pages+table 0.200) | ck bytes     9.3/   11.4 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.9k/  5.4k  W    6.3k/   8.2k
+    two   K=2^12  K1=2^22  P=2^12  +17.228 b/ev (ck 17.029, pages+table 0.200) | ck bytes     9.2/   11.5 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.2k/  2.9k  W    6.3k/   8.1k
+    full  K=2^12  K1=-     P=2^12  +17.240 b/ev (ck 17.041, pages+table 0.200) | ck bytes     8.9/   11.2 KB  replay    2.1k/   3.9k ev  stream    19.1/   20.2 KB  orders   2.2k/  2.9k  W    6.2k/   8.1k
+  best by budget (min p95 W within the added-bits budget):
+   <= 0.10: chain K=2^18  K1=2^22  P=2^17  +0.094 b/ev (ck 0.086, pages+table 0.008) | ck bytes    17.8/   32.7 KB  replay  124.6k/ 248.8k ev  stream   567.1/ 1082.2 KB  orders  11.2k/ 25.3k  W  194.6k/ 384.2k   [full-only best: K=2^20 P=2^15 W p95 1470.5k, 3.83x]
+   <= 0.20: chain K=2^17  K1=2^20  P=2^16  +0.188 b/ev (ck 0.173, pages+table 0.015) | ck bytes    14.2/   27.7 KB  replay   65.6k/ 124.4k ev  stream   510.0/  543.5 KB  orders   9.0k/ 18.4k  W  131.6k/ 193.3k   [full-only best: K=2^19 P=2^14 W p95 747.3k, 3.87x]
+   <= 0.30: chain K=2^16  K1=2^20  P=2^15  +0.276 b/ev (ck 0.248, pages+table 0.028) | ck bytes    19.0/   37.4 KB  replay   33.0k/  62.2k ev  stream   254.0/  274.3 KB  orders  17.9k/ 36.9k  W   68.8k/  99.6k   [full-only best: K=2^18 P=2^15 W p95 381.9k, 3.83x]
+   <= 0.50: chain K=2^15  K1=2^19  P=2^14  +0.492 b/ev (ck 0.438, pages+table 0.054) | ck bytes    17.6/   30.5 KB  replay   16.0k/  31.1k ev  stream    73.2/  138.9 KB  orders  17.5k/ 37.4k  W   29.6k/  51.9k   [full-only best: K=2^18 P=2^12 W p95 375.7k, 7.24x]
+   <= 1.00: chain K=2^14  K1=2^18  P=2^12  +0.981 b/ev (ck 0.781, pages+table 0.200) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    49.8/   70.3 KB  orders  17.3k/ 37.4k  W   17.5k/  28.2k   [full-only best: K=2^17 P=2^12 W p95 189.9k, 6.74x]
+   <= 2.00: chain K=2^13  K1=2^16  P=2^13  +1.977 b/ev (ck 1.873, pages+table 0.104) | ck bytes    12.2/   16.4 KB  replay    4.0k/   7.8k ev  stream    35.6/   37.5 KB  orders  10.0k/ 18.8k  W   11.0k/  14.9k   [full-only best: K=2^16 P=2^12 W p95 97.0k, 6.51x]
+   <= 0.32: chain K=2^16  K1=2^19  P=2^16  +0.321 b/ev (ck 0.306, pages+table 0.015) | ck bytes    13.6/   23.1 KB  replay   33.0k/  62.2k ev  stream   264.0/  274.5 KB  orders   9.1k/ 18.8k  W   69.0k/  98.2k   [full-only best: K=2^18 P=2^14 W p95 381.9k, 3.89x]
+   <= 0.97: chain K=2^14  K1=2^18  P=2^13  +0.886 b/ev (ck 0.781, pages+table 0.104) | ck bytes    16.4/   26.4 KB  replay    8.3k/  15.6k ev  stream    65.3/   70.7 KB  orders  17.3k/ 37.4k  W   19.0k/  28.2k   [full-only best: K=2^17 P=2^12 W p95 189.9k, 6.74x]
+
+=== QQQ: n=3,448,973, live mean 6542 (max 7670), file 31.06 bits/event, full checkpoint 34.0 bits/live order
+  checks: deltas verified 5609 | replay of every 2^12 segment from rebuilt checkpoints identical: True | segments from own pages only: 40/40 | time seeks exact: 300/300
+  chained delta / full by spacing: 2^12 2.4%, 2^14 3.8%, 2^16 6.6%, 2^18 7.0%
+  pages + seek table (bits/event): 2^12 +0.092+0.061, 2^13 +0.027+0.036, 2^14 -0.006+0.022, 2^15 -0.023+0.014, 2^16 -0.031+0.010, 2^17 -0.035+0.007, 2^18 -0.037+0.005, 2^19 -0.005+0.003, 2^20 +0.001+0.003
+  checkpoint bits/event by K (P = K):   full | two-level best K1 (delta share) | chained best K1 (delta share) | two-level at K1=16K | chained at K1=16K
+   K=2^12   54.315 |  4.571 @K1=2^17  ( 5.4%) |  1.340 @K1=2^22  ( 2.4%) |  5.797 |  4.647 |
+   K=2^13   27.161 |  3.087 @K1=2^17  ( 5.4%) |  0.838 @K1=2^22  ( 3.0%) |  3.087 |  2.487 |
+   K=2^14   13.561 |  2.144 @K1=2^18  (10.4%) |  0.525 @K1=2^22  ( 3.8%) |  2.144 |  1.314 |
+   K=2^15    6.783 |  1.430 @K1=2^18  (10.3%) |  0.337 @K1=2^22  ( 4.9%) |  1.611 |  0.729 |
+   K=2^16    3.386 |  0.990 @K1=2^19  (19.5%) |  0.228 @K1=2^22  ( 6.6%) |  1.323 |  0.424 |
+   K=2^17    1.694 |  0.282 @K1=2^22  (13.0%) |  0.160 @K1=2^22  ( 5.6%) |  0.303 |  0.225 |
+   K=2^18    0.815 |  0.166 @K1=2^22  (12.9%) |  0.122 @K1=2^22  ( 7.0%) |  0.166 |  0.122 |
+   K=2^19    0.406 |  0.108 @K1=2^22  (12.0%) |  0.097 @K1=2^22  ( 8.6%) |   - |   - |
+   K=2^20    0.205 |  0.086 @K1=2^22  (13.2%) |  0.084 @K1=2^22  (11.8%) |   - |   - |
+  frontier (added bits/event vs median work W):
+    chain K=2^20  K1=2^22  P=2^18  +0.052 b/ev (ck 0.084, pages+table -0.032) | ck bytes    29.2/   36.2 KB  replay  467.7k/ 990.4k ev  stream  2056.1/ 4084.0 KB  orders   6.9k/ 20.8k  W  735.4k/1519.8k
+    chain K=2^19  K1=2^22  P=2^18  +0.064 b/ev (ck 0.097, pages+table -0.032) | ck bytes    33.5/   41.5 KB  replay  246.8k/ 493.3k ev  stream  1062.8/ 2056.1 KB  orders  20.5k/ 41.1k  W  385.0k/ 761.6k
+    two   K=2^19  K1=2^22  P=2^18  +0.075 b/ev (ck 0.108, pages+table -0.032) | ck bytes    31.5/   34.0 KB  replay  246.8k/ 493.3k ev  stream  1062.8/ 2056.1 KB  orders  13.6k/ 13.9k  W  384.6k/ 761.4k
+    chain K=2^18  K1=2^22  P=2^18  +0.090 b/ev (ck 0.122, pages+table -0.032) | ck bytes    40.2/   52.1 KB  replay  127.9k/ 247.9k ev  stream  1016.7/ 1062.8 KB  orders  41.3k/ 82.2k  W  268.4k/ 388.2k
+    chain K=2^18  K1=2^22  P=2^17  +0.094 b/ev (ck 0.122, pages+table -0.029) | ck bytes    40.2/   52.1 KB  replay  127.9k/ 247.9k ev  stream   568.7/ 1033.2 KB  orders  41.3k/ 82.2k  W  203.1k/ 388.2k
+    chain K=2^17  K1=2^22  P=2^17  +0.132 b/ev (ck 0.160, pages+table -0.029) | ck bytes    49.3/   66.7 KB  replay   65.4k/ 124.6k ev  stream   506.8/  530.7 KB  orders  89.3k/164.3k  W  141.9k/ 201.3k
+    chain K=2^17  K1=2^22  P=2^16  +0.139 b/ev (ck 0.160, pages+table -0.021) | ck bytes    49.3/   66.7 KB  replay   65.4k/ 124.6k ev  stream   292.7/  517.6 KB  orders  89.3k/164.3k  W  113.5k/ 201.3k
+    chain K=2^17  K1=2^22  P=2^14  +0.176 b/ev (ck 0.160, pages+table 0.016) | ck bytes    49.3/   66.7 KB  replay   65.4k/ 124.6k ev  stream   292.9/  508.4 KB  orders  89.3k/164.3k  W  112.0k/ 201.3k
+    chain K=2^17  K1=2^21  P=2^16  +0.204 b/ev (ck 0.225, pages+table -0.021) | ck bytes    38.2/   50.9 KB  replay   65.4k/ 124.6k ev  stream   292.7/  517.6 KB  orders  47.2k/ 96.1k  W  109.5k/ 199.1k
+    chain K=2^16  K1=2^22  P=2^16  +0.206 b/ev (ck 0.228, pages+table -0.021) | ck bytes    62.0/   92.1 KB  replay   31.7k/  62.1k ev  stream   254.6/  271.6 KB  orders 171.5k/328.3k  W   78.5k/ 110.0k
+    chain K=2^16  K1=2^22  P=2^15  +0.219 b/ev (ck 0.228, pages+table -0.008) | ck bytes    62.0/   92.1 KB  replay   31.7k/  62.1k ev  stream   143.7/  261.7 KB  orders 171.5k/328.3k  W   65.7k/ 110.0k
+    chain K=2^16  K1=2^22  P=2^14  +0.244 b/ev (ck 0.228, pages+table 0.016) | ck bytes    62.0/   92.1 KB  replay   31.7k/  62.1k ev  stream   137.7/  257.9 KB  orders 171.5k/328.3k  W   64.7k/ 110.0k
+    chain K=2^16  K1=2^21  P=2^15  +0.285 b/ev (ck 0.293, pages+table -0.008) | ck bytes    45.0/   65.9 KB  replay   31.7k/  62.1k ev  stream   143.7/  261.7 KB  orders  87.6k/192.0k  W   59.9k/ 105.6k
+    chain K=2^16  K1=2^21  P=2^14  +0.309 b/ev (ck 0.293, pages+table 0.016) | ck bytes    45.0/   65.9 KB  replay   31.7k/  62.1k ev  stream   137.7/  257.9 KB  orders  87.6k/192.0k  W   59.5k/ 105.6k
+    chain K=2^15  K1=2^22  P=2^15  +0.329 b/ev (ck 0.337, pages+table -0.008) | ck bytes    85.6/  135.9 KB  replay   16.1k/  31.2k ev  stream   128.6/  137.7 KB  orders 343.8k/657.3k  W   52.1k/  72.6k
+    chain K=2^15  K1=2^22  P=2^14  +0.353 b/ev (ck 0.337, pages+table 0.016) | ck bytes    85.6/  135.9 KB  replay   16.1k/  31.2k ev  stream    76.1/  132.5 KB  orders 343.8k/657.3k  W   47.5k/  72.6k
+    chain K=2^15  K1=2^21  P=2^15  +0.395 b/ev (ck 0.403, pages+table -0.008) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream   128.6/  137.7 KB  orders 168.2k/378.0k  W   45.6k/  63.0k
+    chain K=2^15  K1=2^22  P=2^13  +0.401 b/ev (ck 0.337, pages+table 0.063) | ck bytes    85.6/  135.9 KB  replay   16.1k/  31.2k ev  stream    73.7/  130.9 KB  orders 343.8k/657.3k  W   45.5k/  72.5k
+    chain K=2^15  K1=2^21  P=2^14  +0.419 b/ev (ck 0.403, pages+table 0.016) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream    76.1/  132.5 KB  orders 168.2k/378.0k  W   41.5k/  63.0k
+    chain K=2^15  K1=2^21  P=2^13  +0.466 b/ev (ck 0.403, pages+table 0.063) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream    73.7/  130.9 KB  orders 168.2k/378.0k  W   39.6k/  63.0k
+    chain K=2^15  K1=2^20  P=2^14  +0.551 b/ev (ck 0.535, pages+table 0.016) | ck bytes    43.1/   60.9 KB  replay   16.1k/  31.2k ev  stream    76.1/  132.5 KB  orders  94.2k/202.5k  W   36.5k/  58.3k
+    chain K=2^15  K1=2^20  P=2^13  +0.598 b/ev (ck 0.535, pages+table 0.063) | ck bytes    43.1/   60.9 KB  replay   16.1k/  31.2k ev  stream    73.7/  130.9 KB  orders  94.2k/202.5k  W   36.1k/  58.3k
+    chain K=2^14  K1=2^21  P=2^14  +0.608 b/ev (ck 0.592, pages+table 0.016) | ck bytes    75.5/  135.1 KB  replay    8.1k/  15.5k ev  stream    65.5/   71.2 KB  orders 336.4k/762.5k  W   34.2k/  49.9k
+    chain K=2^14  K1=2^21  P=2^13  +0.655 b/ev (ck 0.592, pages+table 0.063) | ck bytes    75.5/  135.1 KB  replay    8.1k/  15.5k ev  stream    39.7/   67.4 KB  orders 336.4k/762.5k  W   32.2k/  49.9k
+    chain K=2^14  K1=2^20  P=2^14  +0.740 b/ev (ck 0.724, pages+table 0.016) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    65.5/   71.2 KB  orders 181.7k/404.5k  W   29.3k/  39.9k
+    chain K=2^14  K1=2^20  P=2^13  +0.787 b/ev (ck 0.724, pages+table 0.063) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    39.7/   67.4 KB  orders 181.7k/404.5k  W   27.4k/  39.9k
+    chain K=2^14  K1=2^20  P=2^12  +0.877 b/ev (ck 0.724, pages+table 0.153) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    38.9/   66.8 KB  orders 181.7k/404.5k  W   26.0k/  39.8k
+    chain K=2^14  K1=2^19  P=2^13  +0.982 b/ev (ck 0.918, pages+table 0.063) | ck bytes    42.4/   56.4 KB  replay    8.1k/  15.5k ev  stream    39.7/   67.4 KB  orders 100.9k/205.2k  W   23.6k/  34.6k
+    chain K=2^14  K1=2^19  P=2^12  +1.072 b/ev (ck 0.918, pages+table 0.153) | ck bytes    42.4/   56.4 KB  replay    8.1k/  15.5k ev  stream    38.9/   66.8 KB  orders 100.9k/205.2k  W   22.9k/  34.6k
+    chain K=2^13  K1=2^19  P=2^13  +1.296 b/ev (ck 1.233, pages+table 0.063) | ck bytes    52.0/   75.8 KB  replay    4.0k/   7.7k ev  stream    33.9/   36.5 KB  orders 197.4k/410.0k  W   20.4k/  27.4k
+    chain K=2^13  K1=2^19  P=2^12  +1.386 b/ev (ck 1.233, pages+table 0.153) | ck bytes    52.0/   75.8 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders 197.4k/410.0k  W   19.4k/  27.4k
+    chain K=2^13  K1=2^18  P=2^13  +1.694 b/ev (ck 1.631, pages+table 0.063) | ck bytes    40.7/   52.9 KB  replay    4.0k/   7.7k ev  stream    33.9/   36.5 KB  orders 102.9k/211.3k  W   17.8k/  22.7k
+    chain K=2^13  K1=2^18  P=2^12  +1.784 b/ev (ck 1.631, pages+table 0.153) | ck bytes    40.7/   52.9 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders 102.9k/211.3k  W   16.6k/  22.7k
+    chain K=2^12  K1=2^18  P=2^12  +2.290 b/ev (ck 2.136, pages+table 0.153) | ck bytes    48.4/   68.7 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders 204.6k/417.8k  W   15.6k/  20.9k
+    chain K=2^13  K1=2^17  P=2^12  +2.641 b/ev (ck 2.487, pages+table 0.153) | ck bytes    34.8/   40.9 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders  55.0k/107.7k  W   14.7k/  20.5k
+    chain K=2^12  K1=2^17  P=2^12  +3.150 b/ev (ck 2.997, pages+table 0.153) | ck bytes    39.0/   48.9 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders 107.8k/210.1k  W   13.2k/  16.5k
+    two   K=2^13  K1=2^17  P=2^12  +3.241 b/ev (ck 3.087, pages+table 0.153) | ck bytes    30.3/   31.4 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders  13.6k/ 14.2k  W   13.0k/  19.0k
+    two   K=2^13  K1=2^16  P=2^12  +4.675 b/ev (ck 4.521, pages+table 0.153) | ck bytes    30.0/   31.2 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders  13.6k/ 14.2k  W   13.0k/  18.9k
+    two   K=2^12  K1=2^17  P=2^12  +4.725 b/ev (ck 4.571, pages+table 0.153) | ck bytes    30.3/   31.4 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.2k/  13.1k
+    two   K=2^12  K1=2^16  P=2^12  +5.950 b/ev (ck 5.797, pages+table 0.153) | ck bytes    30.0/   31.2 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.1k/  13.0k
+    two   K=2^12  K1=2^15  P=2^12  +8.875 b/ev (ck 8.721, pages+table 0.153) | ck bytes    29.8/   31.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.1k/  13.0k
+    two   K=2^12  K1=2^14  P=2^12  +14.987 b/ev (ck 14.834, pages+table 0.153) | ck bytes    29.7/   30.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.5k/ 14.2k  W   11.1k/  12.9k
+    two   K=2^12  K1=2^13  P=2^12  +27.982 b/ev (ck 27.829, pages+table 0.153) | ck bytes    29.4/   30.6 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   7.1k/ 14.1k  W   11.0k/  12.9k
+    two   K=2^12  K1=2^22  P=2^12  +54.390 b/ev (ck 54.237, pages+table 0.153) | ck bytes    29.2/   30.2 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   6.9k/  7.1k  W   10.9k/  12.8k
+    full  K=2^12  K1=-     P=2^12  +54.469 b/ev (ck 54.315, pages+table 0.153) | ck bytes    29.0/   30.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   6.8k/  7.1k  W   10.9k/  12.8k
+  frontier (added bits/event vs p95 work W):
+    chain K=2^20  K1=2^22  P=2^18  +0.052 b/ev (ck 0.084, pages+table -0.032) | ck bytes    29.2/   36.2 KB  replay  467.7k/ 990.4k ev  stream  2056.1/ 4084.0 KB  orders   6.9k/ 20.8k  W  735.4k/1519.8k
+    chain K=2^19  K1=2^22  P=2^18  +0.064 b/ev (ck 0.097, pages+table -0.032) | ck bytes    33.5/   41.5 KB  replay  246.8k/ 493.3k ev  stream  1062.8/ 2056.1 KB  orders  20.5k/ 41.1k  W  385.0k/ 761.6k
+    two   K=2^19  K1=2^22  P=2^18  +0.075 b/ev (ck 0.108, pages+table -0.032) | ck bytes    31.5/   34.0 KB  replay  246.8k/ 493.3k ev  stream  1062.8/ 2056.1 KB  orders  13.6k/ 13.9k  W  384.6k/ 761.4k
+    chain K=2^18  K1=2^22  P=2^18  +0.090 b/ev (ck 0.122, pages+table -0.032) | ck bytes    40.2/   52.1 KB  replay  127.9k/ 247.9k ev  stream  1016.7/ 1062.8 KB  orders  41.3k/ 82.2k  W  268.4k/ 388.2k
+    chain K=2^17  K1=2^22  P=2^17  +0.132 b/ev (ck 0.160, pages+table -0.029) | ck bytes    49.3/   66.7 KB  replay   65.4k/ 124.6k ev  stream   506.8/  530.7 KB  orders  89.3k/164.3k  W  141.9k/ 201.3k
+    chain K=2^17  K1=2^21  P=2^17  +0.197 b/ev (ck 0.225, pages+table -0.029) | ck bytes    38.2/   50.9 KB  replay   65.4k/ 124.6k ev  stream   506.8/  530.7 KB  orders  47.2k/ 96.1k  W  139.6k/ 199.1k
+    chain K=2^16  K1=2^22  P=2^16  +0.206 b/ev (ck 0.228, pages+table -0.021) | ck bytes    62.0/   92.1 KB  replay   31.7k/  62.1k ev  stream   254.6/  271.6 KB  orders 171.5k/328.3k  W   78.5k/ 110.0k
+    chain K=2^16  K1=2^21  P=2^16  +0.272 b/ev (ck 0.293, pages+table -0.021) | ck bytes    45.0/   65.9 KB  replay   31.7k/  62.1k ev  stream   254.6/  271.6 KB  orders  87.6k/192.0k  W   74.7k/ 105.6k
+    chain K=2^15  K1=2^22  P=2^15  +0.329 b/ev (ck 0.337, pages+table -0.008) | ck bytes    85.6/  135.9 KB  replay   16.1k/  31.2k ev  stream   128.6/  137.7 KB  orders 343.8k/657.3k  W   52.1k/  72.6k
+    chain K=2^15  K1=2^21  P=2^15  +0.395 b/ev (ck 0.403, pages+table -0.008) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream   128.6/  137.7 KB  orders 168.2k/378.0k  W   45.6k/  63.0k
+    chain K=2^15  K1=2^21  P=2^13  +0.466 b/ev (ck 0.403, pages+table 0.063) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream    73.7/  130.9 KB  orders 168.2k/378.0k  W   39.6k/  63.0k
+    chain K=2^15  K1=2^20  P=2^15  +0.527 b/ev (ck 0.535, pages+table -0.008) | ck bytes    43.1/   60.9 KB  replay   16.1k/  31.2k ev  stream   128.6/  137.7 KB  orders  94.2k/202.5k  W   42.6k/  58.3k
+    chain K=2^14  K1=2^21  P=2^14  +0.608 b/ev (ck 0.592, pages+table 0.016) | ck bytes    75.5/  135.1 KB  replay    8.1k/  15.5k ev  stream    65.5/   71.2 KB  orders 336.4k/762.5k  W   34.2k/  49.9k
+    chain K=2^14  K1=2^21  P=2^13  +0.655 b/ev (ck 0.592, pages+table 0.063) | ck bytes    75.5/  135.1 KB  replay    8.1k/  15.5k ev  stream    39.7/   67.4 KB  orders 336.4k/762.5k  W   32.2k/  49.9k
+    chain K=2^14  K1=2^20  P=2^14  +0.740 b/ev (ck 0.724, pages+table 0.016) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    65.5/   71.2 KB  orders 181.7k/404.5k  W   29.3k/  39.9k
+    chain K=2^14  K1=2^20  P=2^12  +0.877 b/ev (ck 0.724, pages+table 0.153) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    38.9/   66.8 KB  orders 181.7k/404.5k  W   26.0k/  39.8k
+    chain K=2^14  K1=2^19  P=2^14  +0.934 b/ev (ck 0.918, pages+table 0.016) | ck bytes    42.4/   56.4 KB  replay    8.1k/  15.5k ev  stream    65.5/   71.2 KB  orders 100.9k/205.2k  W   26.2k/  34.6k
+    chain K=2^13  K1=2^19  P=2^13  +1.296 b/ev (ck 1.233, pages+table 0.063) | ck bytes    52.0/   75.8 KB  replay    4.0k/   7.7k ev  stream    33.9/   36.5 KB  orders 197.4k/410.0k  W   20.4k/  27.4k
+    chain K=2^13  K1=2^18  P=2^13  +1.694 b/ev (ck 1.631, pages+table 0.063) | ck bytes    40.7/   52.9 KB  replay    4.0k/   7.7k ev  stream    33.9/   36.5 KB  orders 102.9k/211.3k  W   17.8k/  22.7k
+    chain K=2^12  K1=2^18  P=2^12  +2.290 b/ev (ck 2.136, pages+table 0.153) | ck bytes    48.4/   68.7 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders 204.6k/417.8k  W   15.6k/  20.9k
+    chain K=2^13  K1=2^17  P=2^13  +2.550 b/ev (ck 2.487, pages+table 0.063) | ck bytes    34.8/   40.9 KB  replay    4.0k/   7.7k ev  stream    33.9/   36.5 KB  orders  55.0k/107.7k  W   16.3k/  20.5k
+    chain K=2^12  K1=2^17  P=2^12  +3.150 b/ev (ck 2.997, pages+table 0.153) | ck bytes    39.0/   48.9 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders 107.8k/210.1k  W   13.2k/  16.5k
+    two   K=2^12  K1=2^17  P=2^12  +4.725 b/ev (ck 4.571, pages+table 0.153) | ck bytes    30.3/   31.4 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.2k/  13.1k
+    two   K=2^12  K1=2^16  P=2^12  +5.950 b/ev (ck 5.797, pages+table 0.153) | ck bytes    30.0/   31.2 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.1k/  13.0k
+    two   K=2^12  K1=2^15  P=2^12  +8.875 b/ev (ck 8.721, pages+table 0.153) | ck bytes    29.8/   31.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.6k/ 14.2k  W   11.1k/  13.0k
+    two   K=2^12  K1=2^14  P=2^12  +14.987 b/ev (ck 14.834, pages+table 0.153) | ck bytes    29.7/   30.8 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders  13.5k/ 14.2k  W   11.1k/  12.9k
+    two   K=2^12  K1=2^13  P=2^12  +27.982 b/ev (ck 27.829, pages+table 0.153) | ck bytes    29.4/   30.6 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   7.1k/ 14.1k  W   11.0k/  12.9k
+    two   K=2^12  K1=2^22  P=2^12  +54.390 b/ev (ck 54.237, pages+table 0.153) | ck bytes    29.2/   30.2 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   6.9k/  7.1k  W   10.9k/  12.8k
+    full  K=2^12  K1=-     P=2^12  +54.469 b/ev (ck 54.315, pages+table 0.153) | ck bytes    29.0/   30.0 KB  replay    2.1k/   3.9k ev  stream    18.2/   19.5 KB  orders   6.8k/  7.1k  W   10.9k/  12.8k
+  best by budget (min p95 W within the added-bits budget):
+   <= 0.10: chain K=2^18  K1=2^22  P=2^17  +0.094 b/ev (ck 0.122, pages+table -0.029) | ck bytes    40.2/   52.1 KB  replay  127.9k/ 247.9k ev  stream   568.7/ 1033.2 KB  orders  41.3k/ 82.2k  W  203.1k/ 388.2k   [full-only: none fits]
+   <= 0.20: chain K=2^17  K1=2^21  P=2^17  +0.197 b/ev (ck 0.225, pages+table -0.029) | ck bytes    38.2/   50.9 KB  replay   65.4k/ 124.6k ev  stream   506.8/  530.7 KB  orders  47.2k/ 96.1k  W  139.6k/ 199.1k   [full-only best: K=2^20 P=2^15 W p95 1502.9k, 7.55x]
+   <= 0.30: chain K=2^16  K1=2^21  P=2^15  +0.285 b/ev (ck 0.293, pages+table -0.008) | ck bytes    45.0/   65.9 KB  replay   31.7k/  62.1k ev  stream   143.7/  261.7 KB  orders  87.6k/192.0k  W   59.9k/ 105.6k   [full-only best: K=2^20 P=2^13 W p95 1491.8k, 14.12x]
+   <= 0.50: chain K=2^15  K1=2^21  P=2^13  +0.466 b/ev (ck 0.403, pages+table 0.063) | ck bytes    55.8/   90.8 KB  replay   16.1k/  31.2k ev  stream    73.7/  130.9 KB  orders 168.2k/378.0k  W   39.6k/  63.0k   [full-only best: K=2^19 P=2^13 W p95 748.6k, 11.88x]
+   <= 1.00: chain K=2^14  K1=2^19  P=2^13  +0.982 b/ev (ck 0.918, pages+table 0.063) | ck bytes    42.4/   56.4 KB  replay    8.1k/  15.5k ev  stream    39.7/   67.4 KB  orders 100.9k/205.2k  W   23.6k/  34.6k   [full-only best: K=2^18 P=2^12 W p95 379.3k, 10.95x]
+   <= 2.00: chain K=2^13  K1=2^18  P=2^12  +1.784 b/ev (ck 1.631, pages+table 0.153) | ck bytes    40.7/   52.9 KB  replay    4.0k/   7.7k ev  stream    20.8/   35.0 KB  orders 102.9k/211.3k  W   16.6k/  22.7k   [full-only best: K=2^17 P=2^12 W p95 194.6k, 8.56x]
+   <= 0.31: chain K=2^16  K1=2^21  P=2^14  +0.309 b/ev (ck 0.293, pages+table 0.016) | ck bytes    45.0/   65.9 KB  replay   31.7k/  62.1k ev  stream   137.7/  257.9 KB  orders  87.6k/192.0k  W   59.5k/ 105.6k   [full-only best: K=2^20 P=2^13 W p95 1491.8k, 14.12x]
+   <= 0.93: chain K=2^14  K1=2^20  P=2^12  +0.877 b/ev (ck 0.724, pages+table 0.153) | ck bytes    53.6/   84.1 KB  replay    8.1k/  15.5k ev  stream    38.9/   66.8 KB  orders 181.7k/404.5k  W   26.0k/  39.8k   [full-only best: K=2^18 P=2^13 W p95 381.0k, 9.59x]
+
+=== AAPL: n=1,656,597, live mean 37834 (max 42648), file 35.60 bits/event, full checkpoint 29.7 bits/live order
+  checks: deltas verified 2467 | replay of every 2^12 segment from rebuilt checkpoints identical: True | segments from own pages only: 40/40 | time seeks exact: 300/300
+  chained delta / full by spacing: 2^12 1.0%, 2^14 2.5%, 2^16 3.5%, 2^18 7.6%
+  pages + seek table (bits/event): 2^12 -0.037+0.072, 2^13 -0.101+0.043, 2^14 -0.134+0.028, 2^15 -0.150+0.019, 2^16 -0.158+0.012, 2^17 -0.162+0.009, 2^18 -0.164+0.007, 2^19 -0.126+0.005, 2^20 +0.222+0.004
+  checkpoint bits/event by K (P = K):   full | two-level best K1 (delta share) | chained best K1 (delta share) | two-level at K1=16K | chained at K1=16K
+   K=2^12  273.612 | 26.183 @K1=2^16  ( 3.5%) |  2.888 @K1=2^21  ( 1.0%) | 26.183 | 19.855 |
+   K=2^13  136.814 | 19.008 @K1=2^17  ( 8.2%) |  2.194 @K1=2^21  ( 1.6%) | 19.008 | 10.606 |
+   K=2^14   68.392 | 13.451 @K1=2^17  ( 8.2%) |  1.751 @K1=2^21  ( 2.5%) | 15.459 |  5.965 |
+   K=2^15   34.257 |  9.226 @K1=2^18  (16.2%) |  1.456 @K1=2^21  ( 4.0%) | 12.523 |  3.578 |
+   K=2^16   17.170 |  3.631 @K1=2^20  (14.3%) |  1.238 @K1=2^21  ( 3.5%) |  3.631 |  1.939 |
+   K=2^17    8.497 |  1.787 @K1=2^21  (13.9%) |  1.093 @K1=2^21  ( 5.0%) |  1.787 |  1.093 |
+   K=2^18    4.271 |  1.182 @K1=2^21  (13.6%) |  0.967 @K1=2^21  ( 7.6%) |   - |   - |
+   K=2^19    2.161 |  0.908 @K1=2^21  (13.4%) |  0.877 @K1=2^21  (11.3%) |   - |   - |
+   K=2^20    0.718 |  0.718 @K1=2^21  ( 0.0%) |  0.718 @K1=2^21  ( 0.0%) |   - |   - |
+  frontier (added bits/event vs median work W):
+    full  K=2^20  K1=-     P=2^18  +0.560 b/ev (ck 0.718, pages+table -0.158) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  2351.2/ 4692.2 KB  orders   0.0k/ 39.6k  W  687.4k/1489.5k
+    full  K=2^20  K1=-     P=2^17  +0.565 b/ev (ck 0.718, pages+table -0.153) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  2347.7/ 4692.5 KB  orders   0.0k/ 39.6k  W  684.8k/1489.5k
+    full  K=2^20  K1=-     P=2^16  +0.572 b/ev (ck 0.718, pages+table -0.146) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  2046.9/ 4403.6 KB  orders   0.0k/ 39.6k  W  652.1k/1456.7k
+    full  K=2^20  K1=-     P=2^15  +0.587 b/ev (ck 0.718, pages+table -0.131) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  1902.0/ 4404.6 KB  orders   0.0k/ 39.6k  W  635.7k/1456.7k
+    full  K=2^20  K1=-     P=2^14  +0.612 b/ev (ck 0.718, pages+table -0.106) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  1902.9/ 4336.4 KB  orders   0.0k/ 39.6k  W  634.5k/1448.5k
+    full  K=2^20  K1=-     P=2^13  +0.660 b/ev (ck 0.718, pages+table -0.058) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  1868.7/ 4340.4 KB  orders   0.0k/ 39.6k  W  631.9k/1448.5k
+    chain K=2^19  K1=2^21  P=2^18  +0.720 b/ev (ck 0.877, pages+table -0.158) | ck bytes   147.5/  161.3 KB  replay  244.7k/ 495.6k ev  stream  1178.9/ 2351.2 KB  orders  39.8k/ 79.4k  W  405.1k/ 781.1k
+    chain K=2^19  K1=2^21  P=2^14  +0.771 b/ev (ck 0.877, pages+table -0.106) | ck bytes   147.5/  161.3 KB  replay  244.7k/ 495.6k ev  stream  1107.4/ 2274.2 KB  orders  39.8k/ 79.4k  W  396.9k/ 769.5k
+    chain K=2^18  K1=2^21  P=2^18  +0.809 b/ev (ck 0.967, pages+table -0.158) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream  1172.4/ 1183.2 KB  orders 118.7k/197.0k  W  287.2k/ 413.3k
+    chain K=2^18  K1=2^21  P=2^17  +0.813 b/ev (ck 0.967, pages+table -0.153) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream   594.3/ 1183.3 KB  orders 118.7k/197.0k  W  227.5k/ 413.3k
+    chain K=2^18  K1=2^21  P=2^15  +0.835 b/ev (ck 0.967, pages+table -0.131) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream   592.5/ 1179.3 KB  orders 118.7k/197.0k  W  224.8k/ 413.3k
+    chain K=2^18  K1=2^21  P=2^14  +0.861 b/ev (ck 0.967, pages+table -0.106) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream   592.5/ 1165.3 KB  orders 118.7k/197.0k  W  224.4k/ 406.3k
+    chain K=2^18  K1=2^21  P=2^13  +0.909 b/ev (ck 0.967, pages+table -0.058) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream   588.5/ 1130.5 KB  orders 118.7k/197.0k  W  221.0k/ 406.3k
+    chain K=2^17  K1=2^21  P=2^17  +0.940 b/ev (ck 1.093, pages+table -0.153) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   589.4/  596.8 KB  orders 237.6k/433.2k  W  169.7k/ 231.2k
+    chain K=2^17  K1=2^21  P=2^16  +0.948 b/ev (ck 1.093, pages+table -0.146) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   299.2/  594.4 KB  orders 237.6k/433.2k  W  140.4k/ 231.2k
+    chain K=2^17  K1=2^21  P=2^15  +0.962 b/ev (ck 1.093, pages+table -0.131) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   298.1/  592.5 KB  orders 237.6k/433.2k  W  138.6k/ 231.2k
+    chain K=2^17  K1=2^21  P=2^13  +1.035 b/ev (ck 1.093, pages+table -0.058) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   297.0/  582.0 KB  orders 237.6k/433.2k  W  137.8k/ 228.4k
+    chain K=2^16  K1=2^21  P=2^16  +1.093 b/ev (ck 1.238, pages+table -0.146) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   295.7/  303.9 KB  orders 471.5k/901.0k  W  110.6k/ 144.4k
+    chain K=2^16  K1=2^21  P=2^15  +1.107 b/ev (ck 1.238, pages+table -0.131) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   164.4/  299.3 KB  orders 471.5k/901.0k  W   98.6k/ 144.4k
+    chain K=2^16  K1=2^21  P=2^14  +1.132 b/ev (ck 1.238, pages+table -0.106) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   164.5/  297.6 KB  orders 471.5k/901.0k  W   97.0k/ 144.4k
+    chain K=2^16  K1=2^21  P=2^13  +1.181 b/ev (ck 1.238, pages+table -0.058) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   164.6/  296.4 KB  orders 471.5k/901.0k  W   95.4k/ 143.3k
+    chain K=2^16  K1=2^21  P=2^12  +1.273 b/ev (ck 1.238, pages+table 0.035) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   160.4/  292.1 KB  orders 471.5k/901.0k  W   94.2k/ 142.3k
+    chain K=2^15  K1=2^21  P=2^15  +1.325 b/ev (ck 1.456, pages+table -0.131) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream   148.9/  155.1 KB  orders 952.0k/1812.8k  W   83.8k/ 106.6k
+    chain K=2^15  K1=2^21  P=2^14  +1.350 b/ev (ck 1.456, pages+table -0.106) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream    85.0/  153.1 KB  orders 952.0k/1812.8k  W   79.6k/ 106.6k
+    chain K=2^15  K1=2^21  P=2^13  +1.399 b/ev (ck 1.456, pages+table -0.058) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream    80.0/  151.4 KB  orders 952.0k/1812.8k  W   77.3k/ 106.1k
+    chain K=2^15  K1=2^21  P=2^12  +1.491 b/ev (ck 1.456, pages+table 0.035) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream    78.4/  150.1 KB  orders 952.0k/1812.8k  W   76.3k/ 105.6k
+    chain K=2^14  K1=2^21  P=2^14  +1.645 b/ev (ck 1.751, pages+table -0.106) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 1923.8k/3643.6k  W   75.5k/  98.8k
+    chain K=2^14  K1=2^21  P=2^13  +1.693 b/ev (ck 1.751, pages+table -0.058) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 1923.8k/3643.6k  W   73.4k/  98.2k
+    chain K=2^14  K1=2^21  P=2^12  +1.786 b/ev (ck 1.751, pages+table 0.035) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 1923.8k/3643.6k  W   72.2k/  97.7k
+    chain K=2^15  K1=2^20  P=2^14  +2.057 b/ev (ck 2.163, pages+table -0.106) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream    85.0/  153.1 KB  orders 464.7k/1111.0k  W   71.0k/  95.0k
+    chain K=2^15  K1=2^20  P=2^13  +2.105 b/ev (ck 2.163, pages+table -0.058) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream    80.0/  151.4 KB  orders 464.7k/1111.0k  W   69.1k/  94.9k
+    chain K=2^15  K1=2^20  P=2^12  +2.198 b/ev (ck 2.163, pages+table 0.035) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream    78.4/  150.1 KB  orders 464.7k/1111.0k  W   67.9k/  94.0k
+    chain K=2^14  K1=2^20  P=2^14  +2.355 b/ev (ck 2.461, pages+table -0.106) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 927.4k/2202.2k  W   62.9k/  80.5k
+    chain K=2^14  K1=2^20  P=2^13  +2.403 b/ev (ck 2.461, pages+table -0.058) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 927.4k/2202.2k  W   61.0k/  80.5k
+    chain K=2^14  K1=2^20  P=2^12  +2.496 b/ev (ck 2.461, pages+table 0.035) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 927.4k/2202.2k  W   60.0k/  79.5k
+    chain K=2^13  K1=2^20  P=2^13  +2.848 b/ev (ck 2.906, pages+table -0.058) | ck bytes   220.8/  320.3 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 1845.3k/4423.8k  W   59.8k/  83.3k
+    chain K=2^13  K1=2^20  P=2^12  +2.941 b/ev (ck 2.906, pages+table 0.035) | ck bytes   220.8/  320.3 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders 1845.3k/4423.8k  W   59.0k/  82.5k
+    chain K=2^14  K1=2^19  P=2^14  +3.777 b/ev (ck 3.883, pages+table -0.106) | ck bytes   175.9/  208.0 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 577.4k/1160.1k  W   57.7k/  69.0k
+    chain K=2^14  K1=2^19  P=2^13  +3.825 b/ev (ck 3.883, pages+table -0.058) | ck bytes   175.9/  208.0 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 577.4k/1160.1k  W   55.5k/  69.0k
+    chain K=2^14  K1=2^19  P=2^12  +3.918 b/ev (ck 3.883, pages+table 0.035) | ck bytes   175.9/  208.0 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 577.4k/1160.1k  W   54.2k/  68.7k
+    chain K=2^13  K1=2^19  P=2^13  +4.276 b/ev (ck 4.334, pages+table -0.058) | ck bytes   188.6/  236.0 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 1130.2k/2322.4k  W   52.7k/  64.6k
+    chain K=2^13  K1=2^19  P=2^12  +4.369 b/ev (ck 4.334, pages+table 0.035) | ck bytes   188.6/  236.0 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders 1130.2k/2322.4k  W   51.6k/  64.5k
+    chain K=2^14  K1=2^18  P=2^13  +5.907 b/ev (ck 5.965, pages+table -0.058) | ck bytes   161.3/  177.3 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 302.2k/595.4k  W   51.2k/  62.8k
+    chain K=2^14  K1=2^18  P=2^12  +6.000 b/ev (ck 5.965, pages+table 0.035) | ck bytes   161.3/  177.3 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 302.2k/595.4k  W   50.6k/  62.8k
+    chain K=2^13  K1=2^18  P=2^13  +6.367 b/ev (ck 6.425, pages+table -0.058) | ck bytes   168.2/  191.3 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 569.1k/1188.8k  W   47.7k/  54.8k
+    chain K=2^13  K1=2^18  P=2^12  +6.460 b/ev (ck 6.425, pages+table 0.035) | ck bytes   168.2/  191.3 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders 569.1k/1188.8k  W   46.8k/  54.8k
+    chain K=2^12  K1=2^18  P=2^12  +7.164 b/ev (ck 7.129, pages+table 0.035) | ck bytes   177.4/  213.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 1138.0k/2360.9k  W   46.0k/  54.6k
+    chain K=2^13  K1=2^17  P=2^13  +10.549 b/ev (ck 10.606, pages+table -0.058) | ck bytes   157.1/  168.9 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 310.2k/596.9k  W   45.1k/  50.1k
+    chain K=2^13  K1=2^17  P=2^12  +10.641 b/ev (ck 10.606, pages+table 0.035) | ck bytes   157.1/  168.9 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders 310.2k/596.9k  W   44.0k/  50.1k
+    chain K=2^12  K1=2^17  P=2^12  +11.356 b/ev (ck 11.321, pages+table 0.035) | ck bytes   163.0/  179.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 594.6k/1192.8k  W   42.5k/  47.0k
+    two   K=2^13  K1=2^17  P=2^12  +19.043 b/ev (ck 19.008, pages+table 0.035) | ck bytes   150.5/  154.4 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders  78.8k/ 80.3k  W   41.6k/  47.4k
+    chain K=2^12  K1=2^16  P=2^12  +19.890 b/ev (ck 19.855, pages+table 0.035) | ck bytes   154.1/  163.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 316.0k/608.5k  W   40.4k/  43.6k
+    two   K=2^12  K1=2^16  P=2^12  +26.218 b/ev (ck 26.183, pages+table 0.035) | ck bytes   148.9/  152.8 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.8k/ 80.4k  W   39.1k/  41.3k
+    two   K=2^12  K1=2^15  P=2^12  +40.203 b/ev (ck 40.168, pages+table 0.035) | ck bytes   148.0/  152.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.8k/ 80.2k  W   38.9k/  41.1k
+    chain K=2^12  K1=2^14  P=2^12  +70.587 b/ev (ck 70.552, pages+table 0.035) | ck bytes   147.6/  152.3 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  79.6k/159.0k  W   38.8k/  41.0k
+    two   K=2^12  K1=2^14  P=2^12  +71.687 b/ev (ck 71.652, pages+table 0.035) | ck bytes   147.1/  151.2 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.1k/ 80.2k  W   38.7k/  40.9k
+    two   K=2^12  K1=2^13  P=2^12  +138.291 b/ev (ck 138.256, pages+table 0.035) | ck bytes   146.4/  150.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  40.7k/ 79.9k  W   38.5k/  40.7k
+    full  K=2^12  K1=-     P=2^12  +273.647 b/ev (ck 273.612, pages+table 0.035) | ck bytes   145.9/  150.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  39.5k/ 41.6k  W   38.4k/  40.6k
+  frontier (added bits/event vs p95 work W):
+    full  K=2^20  K1=-     P=2^18  +0.560 b/ev (ck 0.718, pages+table -0.158) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  2351.2/ 4692.2 KB  orders   0.0k/ 39.6k  W  687.4k/1489.5k
+    full  K=2^20  K1=-     P=2^16  +0.572 b/ev (ck 0.718, pages+table -0.146) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  2046.9/ 4403.6 KB  orders   0.0k/ 39.6k  W  652.1k/1456.7k
+    full  K=2^20  K1=-     P=2^14  +0.612 b/ev (ck 0.718, pages+table -0.106) | ck bytes     0.0/  148.6 KB  replay  410.2k/ 965.2k ev  stream  1902.9/ 4336.4 KB  orders   0.0k/ 39.6k  W  634.5k/1448.5k
+    chain K=2^19  K1=2^21  P=2^18  +0.720 b/ev (ck 0.877, pages+table -0.158) | ck bytes   147.5/  161.3 KB  replay  244.7k/ 495.6k ev  stream  1178.9/ 2351.2 KB  orders  39.8k/ 79.4k  W  405.1k/ 781.1k
+    chain K=2^19  K1=2^21  P=2^15  +0.746 b/ev (ck 0.877, pages+table -0.131) | ck bytes   147.5/  161.3 KB  replay  244.7k/ 495.6k ev  stream  1179.3/ 2345.6 KB  orders  39.8k/ 79.4k  W  405.1k/ 769.8k
+    chain K=2^19  K1=2^21  P=2^14  +0.771 b/ev (ck 0.877, pages+table -0.106) | ck bytes   147.5/  161.3 KB  replay  244.7k/ 495.6k ev  stream  1107.4/ 2274.2 KB  orders  39.8k/ 79.4k  W  396.9k/ 769.5k
+    chain K=2^18  K1=2^21  P=2^18  +0.809 b/ev (ck 0.967, pages+table -0.158) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream  1172.4/ 1183.2 KB  orders 118.7k/197.0k  W  287.2k/ 413.3k
+    chain K=2^18  K1=2^21  P=2^14  +0.861 b/ev (ck 0.967, pages+table -0.106) | ck bytes   166.1/  183.8 KB  replay  124.1k/ 246.4k ev  stream   592.5/ 1165.3 KB  orders 118.7k/197.0k  W  224.4k/ 406.3k
+    chain K=2^17  K1=2^21  P=2^17  +0.940 b/ev (ck 1.093, pages+table -0.153) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   589.4/  596.8 KB  orders 237.6k/433.2k  W  169.7k/ 231.2k
+    chain K=2^17  K1=2^21  P=2^13  +1.035 b/ev (ck 1.093, pages+table -0.058) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   297.0/  582.0 KB  orders 237.6k/433.2k  W  137.8k/ 228.4k
+    chain K=2^16  K1=2^21  P=2^16  +1.093 b/ev (ck 1.238, pages+table -0.146) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   295.7/  303.9 KB  orders 471.5k/901.0k  W  110.6k/ 144.4k
+    chain K=2^16  K1=2^21  P=2^13  +1.181 b/ev (ck 1.238, pages+table -0.058) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   164.6/  296.4 KB  orders 471.5k/901.0k  W   95.4k/ 143.3k
+    chain K=2^16  K1=2^21  P=2^12  +1.273 b/ev (ck 1.238, pages+table 0.035) | ck bytes   199.8/  244.6 KB  replay   32.4k/  62.2k ev  stream   160.4/  292.1 KB  orders 471.5k/901.0k  W   94.2k/ 142.3k
+    chain K=2^15  K1=2^21  P=2^15  +1.325 b/ev (ck 1.456, pages+table -0.131) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream   148.9/  155.1 KB  orders 952.0k/1812.8k  W   83.8k/ 106.6k
+    chain K=2^15  K1=2^21  P=2^13  +1.399 b/ev (ck 1.456, pages+table -0.058) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream    80.0/  151.4 KB  orders 952.0k/1812.8k  W   77.3k/ 106.1k
+    chain K=2^15  K1=2^21  P=2^12  +1.491 b/ev (ck 1.456, pages+table 0.035) | ck bytes   221.3/  287.7 KB  replay   16.1k/  31.1k ev  stream    78.4/  150.1 KB  orders 952.0k/1812.8k  W   76.3k/ 105.6k
+    chain K=2^14  K1=2^21  P=2^14  +1.645 b/ev (ck 1.751, pages+table -0.106) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 1923.8k/3643.6k  W   75.5k/  98.8k
+    chain K=2^14  K1=2^21  P=2^13  +1.693 b/ev (ck 1.751, pages+table -0.058) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 1923.8k/3643.6k  W   73.4k/  98.2k
+    chain K=2^14  K1=2^21  P=2^12  +1.786 b/ev (ck 1.751, pages+table 0.035) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 1923.8k/3643.6k  W   72.2k/  97.7k
+    chain K=2^15  K1=2^20  P=2^15  +2.032 b/ev (ck 2.163, pages+table -0.131) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream   148.9/  155.1 KB  orders 464.7k/1111.0k  W   75.6k/  95.0k
+    chain K=2^15  K1=2^20  P=2^13  +2.105 b/ev (ck 2.163, pages+table -0.058) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream    80.0/  151.4 KB  orders 464.7k/1111.0k  W   69.1k/  94.9k
+    chain K=2^15  K1=2^20  P=2^12  +2.198 b/ev (ck 2.163, pages+table 0.035) | ck bytes   182.1/  231.6 KB  replay   16.1k/  31.1k ev  stream    78.4/  150.1 KB  orders 464.7k/1111.0k  W   67.9k/  94.0k
+    chain K=2^14  K1=2^20  P=2^14  +2.355 b/ev (ck 2.461, pages+table -0.106) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 927.4k/2202.2k  W   62.9k/  80.5k
+    chain K=2^14  K1=2^20  P=2^13  +2.403 b/ev (ck 2.461, pages+table -0.058) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    41.6/   78.3 KB  orders 927.4k/2202.2k  W   61.0k/  80.5k
+    chain K=2^14  K1=2^20  P=2^12  +2.496 b/ev (ck 2.461, pages+table 0.035) | ck bytes   198.7/  266.4 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 927.4k/2202.2k  W   60.0k/  79.5k
+    chain K=2^14  K1=2^19  P=2^14  +3.777 b/ev (ck 3.883, pages+table -0.106) | ck bytes   175.9/  208.0 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 577.4k/1160.1k  W   57.7k/  69.0k
+    chain K=2^14  K1=2^19  P=2^12  +3.918 b/ev (ck 3.883, pages+table 0.035) | ck bytes   175.9/  208.0 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 577.4k/1160.1k  W   54.2k/  68.7k
+    chain K=2^13  K1=2^19  P=2^13  +4.276 b/ev (ck 4.334, pages+table -0.058) | ck bytes   188.6/  236.0 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 1130.2k/2322.4k  W   52.7k/  64.6k
+    chain K=2^13  K1=2^19  P=2^12  +4.369 b/ev (ck 4.334, pages+table 0.035) | ck bytes   188.6/  236.0 KB  replay    4.1k/   7.8k ev  stream    22.4/   40.6 KB  orders 1130.2k/2322.4k  W   51.6k/  64.5k
+    chain K=2^14  K1=2^18  P=2^14  +5.859 b/ev (ck 5.965, pages+table -0.106) | ck bytes   161.3/  177.3 KB  replay    7.9k/  15.6k ev  stream    76.1/   79.9 KB  orders 302.2k/595.4k  W   54.1k/  62.8k
+    chain K=2^14  K1=2^18  P=2^12  +6.000 b/ev (ck 5.965, pages+table 0.035) | ck bytes   161.3/  177.3 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 302.2k/595.4k  W   50.6k/  62.8k
+    chain K=2^13  K1=2^18  P=2^13  +6.367 b/ev (ck 6.425, pages+table -0.058) | ck bytes   168.2/  191.3 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 569.1k/1188.8k  W   47.7k/  54.8k
+    chain K=2^12  K1=2^18  P=2^12  +7.164 b/ev (ck 7.129, pages+table 0.035) | ck bytes   177.4/  213.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 1138.0k/2360.9k  W   46.0k/  54.6k
+    chain K=2^13  K1=2^17  P=2^13  +10.549 b/ev (ck 10.606, pages+table -0.058) | ck bytes   157.1/  168.9 KB  replay    4.1k/   7.8k ev  stream    39.4/   41.1 KB  orders 310.2k/596.9k  W   45.1k/  50.1k
+    chain K=2^12  K1=2^17  P=2^12  +11.356 b/ev (ck 11.321, pages+table 0.035) | ck bytes   163.0/  179.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 594.6k/1192.8k  W   42.5k/  47.0k
+    chain K=2^12  K1=2^16  P=2^12  +19.890 b/ev (ck 19.855, pages+table 0.035) | ck bytes   154.1/  163.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders 316.0k/608.5k  W   40.4k/  43.6k
+    two   K=2^12  K1=2^16  P=2^12  +26.218 b/ev (ck 26.183, pages+table 0.035) | ck bytes   148.9/  152.8 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.8k/ 80.4k  W   39.1k/  41.3k
+    two   K=2^12  K1=2^15  P=2^12  +40.203 b/ev (ck 40.168, pages+table 0.035) | ck bytes   148.0/  152.5 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.8k/ 80.2k  W   38.9k/  41.1k
+    chain K=2^12  K1=2^14  P=2^12  +70.587 b/ev (ck 70.552, pages+table 0.035) | ck bytes   147.6/  152.3 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  79.6k/159.0k  W   38.8k/  41.0k
+    two   K=2^12  K1=2^14  P=2^12  +71.687 b/ev (ck 71.652, pages+table 0.035) | ck bytes   147.1/  151.2 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  78.1k/ 80.2k  W   38.7k/  40.9k
+    two   K=2^12  K1=2^13  P=2^12  +138.291 b/ev (ck 138.256, pages+table 0.035) | ck bytes   146.4/  150.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  40.7k/ 79.9k  W   38.5k/  40.7k
+    full  K=2^12  K1=-     P=2^12  +273.647 b/ev (ck 273.612, pages+table 0.035) | ck bytes   145.9/  150.7 KB  replay    2.1k/   3.9k ev  stream    21.1/   22.0 KB  orders  39.5k/ 41.6k  W   38.4k/  40.6k
+  best by budget (min p95 W within the added-bits budget):
+   <= 1.00: chain K=2^17  K1=2^21  P=2^14  +0.987 b/ev (ck 1.093, pages+table -0.106) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   297.6/  589.9 KB  orders 237.6k/433.2k  W  138.6k/ 231.2k   [full-only best: K=2^20 P=2^12 W p95 1448.5k, 6.27x]
+   <= 2.00: chain K=2^14  K1=2^21  P=2^12  +1.786 b/ev (ck 1.751, pages+table 0.035) | ck bytes   252.9/  344.7 KB  replay    7.9k/  15.6k ev  stream    40.9/   77.3 KB  orders 1923.8k/3643.6k  W   72.2k/  97.7k   [full-only best: K=2^20 P=2^12 W p95 1448.5k, 14.83x]
+   <= 1.07: chain K=2^17  K1=2^21  P=2^13  +1.035 b/ev (ck 1.093, pages+table -0.058) | ck bytes   183.9/  215.4 KB  replay   63.7k/ 123.5k ev  stream   297.0/  582.0 KB  orders 237.6k/433.2k  W  137.8k/ 228.4k   [full-only best: K=2^20 P=2^12 W p95 1448.5k, 6.34x]
+
+=== fixed candidate rules on every stock (added bits/event, W median/p95 in k event-equivalents)
+AA    L=   276: | full K=2^16 P=2^14: +0.198 W 49/95k | full K=2^18 P=2^14: +0.078 W 147/364k | two  K=2^16 K1=2^19 P=2^14: +0.158 W 49/95k | chain K=2^16 K1=2^20 P=2^14: - | chain K=2^15 K1=2^19 P=2^14: +0.212 W 25/48k | chain K=2^17 K1=2^21 P=2^14: -
+IWM   L=   386: | full K=2^16 P=2^14: +0.204 W 58/95k | full K=2^18 P=2^14: +0.073 W 187/378k | two  K=2^16 K1=2^19 P=2^14: +0.164 W 59/95k | chain K=2^16 K1=2^20 P=2^14: +0.152 W 59/97k | chain K=2^15 K1=2^19 P=2^14: +0.257 W 26/49k | chain K=2^17 K1=2^21 P=2^14: +0.094 W 100/192k
+SPY   L=  2209: | full K=2^16 P=2^14: +1.127 W 60/97k | full K=2^18 P=2^14: +0.317 W 192/382k | two  K=2^16 K1=2^19 P=2^14: +0.438 W 60/97k | chain K=2^16 K1=2^20 P=2^14: +0.302 W 61/100k | chain K=2^15 K1=2^19 P=2^14: +0.492 W 30/52k | chain K=2^17 K1=2^21 P=2^14: +0.210 W 107/194k
+QQQ   L=  6542: | full K=2^16 P=2^14: +3.402 W 55/102k | full K=2^18 P=2^14: +0.831 W 200/385k | two  K=2^16 K1=2^19 P=2^14: +1.006 W 55/102k | chain K=2^16 K1=2^20 P=2^14: +0.440 W 57/104k | chain K=2^15 K1=2^19 P=2^14: +0.745 W 34/56k | chain K=2^17 K1=2^21 P=2^14: +0.241 W 109/199k
+AAPL  L= 37834: | full K=2^16 P=2^14: +17.064 W 82/129k | full K=2^18 P=2^14: +4.165 W 220/401k | two  K=2^16 K1=2^19 P=2^14: +3.970 W 84/131k | chain K=2^16 K1=2^20 P=2^14: +1.833 W 91/136k | chain K=2^15 K1=2^19 P=2^14: +3.472 W 65/88k | chain K=2^17 K1=2^21 P=2^14: +0.987 W 139/231k

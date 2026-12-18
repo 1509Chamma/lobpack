@@ -1,0 +1,99 @@
+Round 87 (research): a random-access index for the per-order (ITCH) layout. Nasdaq TotalView-ITCH 5.0, 30 Jan 2019.
+Hypotheses written before measuring: bench/proto/r87/HYPOTHESES.md. Program: bench/proto/r87/ra.py (one stock per run), agg.py, rule.py.
+Raw: proto/r87/out/<stock>.json, run.log, agg.txt (full frontiers), rule.txt. Extra stocks extracted with bench/itch/itch into proto/r87/ev/
+(AAPL 14, IWM 4260, SPY 7291; event counts match r84b's stocks.tsv). No timings were taken: sizes, work counts and exactness only.
+
+Stocks (book depth = mean live orders at 2^12-spaced states): AA 276 (394,502 events), IWM 386 (1,968,160), SPY 2,209 (3,055,956),
+QQQ 6,542 (3,448,973), AAPL 37,834 (1,656,597). Whole-file stream sizes 31.1-35.6 bits/event.
+
+Literature (brief). Sampled indexes over compressed sequences (absolute sample every s values, access O(s)); video key frames with P-frames
+coded against the GOP's I-frame or the previous frame; Recoil (Lin et al., ICPP 2023) stores decoder states + symbol indices at split points
+and lets a reader drop splits; time-series stores (Prometheus chunk index, Parquet page/column index) keep per-block time ranges and byte
+offsets so a time seek is a binary search plus one block decode. None has a decoder state that is a large, slowly changing set.
+
+DESIGN (what was built and verified)
+ Grid: states at every multiple of 2^12 events from ordc_ck_make (live orders in arrival order + stream positions + running sums).
+ Full body: as obf.experimental.ordc.checkpoint (zigzag ref diffs, shares, zigzag price diffs; obf.columns.enc). 29-35 bits/live order.
+ Delta body (new): the target's live orders are exactly [base survivors in base order] + [orders added since] (asserted on every delta:
+   survivors form a prefix, their prices never change). Body = flag byte + removed base orders (bitmap or gap list, the smaller) + survivors
+   whose size fell (gaps + decreases) + new orders as a full body. Reconstruction is exact.
+ (a) full every K; (b) two-level: full at K and every K1, each other checkpoint a delta against its group's full (access = full + one delta);
+ (c) chained: full at K and every K1, each other checkpoint a delta against the previous checkpoint (access = full + up to K1/K-1 deltas).
+ (d) streams: each of the 16 streams as Pcodec "wrapped" data: chunks on a 2^18-event grid, pages at every P-event boundary (empty cells
+   merged: Pcodec 1.1 refuses 0-value pages). Seek table at every P boundary: timestamp, 16 stream positions, 16 page byte lengths (+ chunk
+   meta lengths), each column delta-coded. Checkpoint table at every K: prev_ref, prev_match, last price per side, live count, body length, kind bit.
+ Time index = the seek table's timestamp column; the exact event for a time comes from decoding one page of the gap stream (one value per event).
+
+CORRECTNESS (all five stocks)
+ Every full and every delta body decoded back to the exact live set: 400 (AA), 2,576 (IWM), 4,177 (SPY), 4,791 (QQQ), 2,084 (AAPL) deltas.
+ Every 2^12-event segment replayed with ordc_seg from a state rebuilt from the index (chained deltas, full every 2^16, fixed fields from the
+   table) gave every event identical to the source: 96 / 480 / 746 / 842 / 404 segments, whole files covered.
+ A reader holding ONLY the pages of one 2^14 segment (plus chunk meta and the seek table) replayed it exactly: 23/23 AA, 40/40 on the others.
+ Time seeks: 300/300 random times per stock landed on the same first event at or after the time (searchsorted on the true timestamps),
+   decoding one gap page (median 45-52 KB at P = 2^14).
+
+SIZE (added bits/event; files are 31-36 bits/event)
+ Delta / full, chained, by spacing 2^12, 2^14, 2^16, 2^18:
+   AA 38%, 45%, 56%, -   IWM 40%, 56%, 67%, 74%   SPY 8.8%, 12.8%, 17.8%, 26.9%   QQQ 2.4%, 3.8%, 6.6%, 7.0%   AAPL 1.0%, 2.5%, 3.5%, 7.6%
+   (QQQ with round 80's survivor bitmap: 6% at 2^14, 9% at 2^16; the gap list is cheaper on deep books.)
+ Checkpoint bits/event at K = 2^16:   full | two-level (best K1) | chained (best K1)
+   AA 0.147 | 0.108 | 0.095    IWM 0.172 | 0.132 | 0.118    SPY 1.072 | 0.369 | 0.208    QQQ 3.386 | 0.990 | 0.228    AAPL 17.17 | 3.631 | 1.238
+   Two-level QQQ at K = 2^16, K1 = 2^20: 1.323 bits/event (deltas 35% of a full; they reach back up to 2^20 events), not round 80's 0.62.
+ Stream cuts (pages inside 2^18-event chunks) vs today's standalone streams, + seek table, at P = 2^12 / 2^14 / 2^16:
+   AA +0.103+0.092 / +0.006+0.044 / -0.018+0.024    IWM +0.106+0.065 / +0.007+0.025 / -0.018+0.011    SPY +0.134+0.066 / +0.031+0.024 / +0.005+0.010
+   QQQ +0.092+0.061 / -0.006+0.022 / -0.031+0.010   AAPL -0.037+0.072 / -0.134+0.028 / -0.158+0.012
+   One chunk per stream with pages every 2^14 instead costs +0.029 (AA) to +0.497 (AAPL): the 2^18-event chunk grid is what makes cuts free
+   (Pcodec re-fits its bins per chunk). Round 80's separate chunk per 2^14 segment cost +0.57/+0.65. Timestamp column alone: 0.0025-0.0034 at P = 2^14.
+
+ACCESS WORK at 4,000 uniform random target events (median / p95). Counted: checkpoint bytes decoded (full + deltas), events replayed from the
+ checkpoint, stream page bytes decoded, events' worth of pages decoded. To rank designs one scalar W (event-equivalents) = events replayed
+ + 0.5 x events of pages decoded + checkpoint bits / 34; the weights are round 80's measured rates (stream decode 8.7 vs replay 17 ns/event,
+ ~34 bits per order), a model, not a timing. Full frontiers in proto/r87/agg.txt.
+ Best p95 W within a size budget of 1% of the file (any design) vs the best full-checkpoint-only design in the same budget:
+   AA   (0.32 b/ev): full  K=2^15 P=2^15, W 33k/48k; replay 16k/31k ev, ck 1.2/1.3 KB, pages 133/151 KB         full-only same: 1.0x
+   IWM  (0.32):      two   K=2^15 K1=2^16 P=2^14, W 25k/48k; replay 16k/31k, ck 1.7/2.5 KB, pages 73/137 KB    full-only 95k: 2.0x
+   SPY  (0.32):      chain K=2^16 K1=2^19 P=2^16, W 69k/98k; replay 33k/62k, ck 14/23 KB, pages 264/275 KB     full-only 382k: 3.9x
+   QQQ  (0.31):      chain K=2^16 K1=2^21 P=2^14, W 60k/106k; replay 32k/62k, ck 45/66 KB, pages 138/258 KB    full-only 1,492k: 14.1x
+   AAPL (nothing fits 0.36; at 3% = 1.07): chain K=2^17 K1=2^21 P=2^13, W 138k/228k; ck 184/215 KB               full-only 1,449k: 6.3x
+ Same access work, size: QQQ full checkpoints every 2^16 (P = 2^14) give W 55k/102k at +3.40 bits/event; chained K=2^16 K1=2^21 P=2^14 gives
+   W 59k/106k at +0.309 (11x smaller). At round 80's QQQ rate (17 ns per event-equivalent) W 59k/106k would be ~1.0/1.8 ms (model, untimed).
+
+DEFAULT RULE (one design, chained deltas; within 0-6% of the best p95 W at the same size on all five stocks, rule.txt):
+   P = 2^14 pages inside 2^18-event chunks; K = 2^15 if mean live < 1k, 2^16 if < 16k, else 2^17; full checkpoint every K1 = 32K (chain <= 31).
+   AA +0.212 b/ev (0.66% of file) W 25k/48k | IWM +0.253 (0.79%) 29k/51k | SPY +0.283 (0.88%) 61k/101k | QQQ +0.309 (1.00%) 59k/106k |
+   AAPL +0.987 (2.77%) 139k/231k. vs full-only at the same size: p95 W 2.0x / 1.9x / 3.8x / 14x / 6.3x lower.
+ The writer knows the live count as it replays, so it can pick K per stock section; K1 = 16K costs +0.0-0.13 more on deep books for the same W.
+
+WHICH HYPOTHESES HELD
+ H1 failed as stated: two-level on QQQ at K = 2^16 costs 0.99 bits/event at its best K1 (2^19) and 1.32 at K1 = 2^20, above 0.7, because
+   deltas against a full up to K1 back lose more orders than neighbours do. Its part on gap coding held: chained deltas cost 3.8% / 6.6% of a
+   full at 2^14 / 2^16 on QQQ against round 80's 6% / 9% with a bitmap.
+ H2 held on size (chained is the smallest at every K on every stock, e.g. QQQ 2^16: 0.228 vs 0.990) and on thin books (deltas 38-74% of a full
+   on AA and IWM). The access half failed: at equal size the chain wins on W on every book >= 2k live orders, because the size it saves buys a
+   smaller K, and replay plus pages outweigh decoding up to 31 deltas (QQQ: 45/66 KB of checkpoint data per access vs one 28 KB full).
+ H3 held with a correction: pages cost nothing only inside a 2^18-event chunk grid (-0.134 to +0.031 bits/event at P = 2^14); one chunk per stream
+   costs up to +0.50. Finer pages cut page bytes decoded: QQQ chained K=2^16 K1=2^21, median 138 KB at P = 2^14 vs 255 KB at P = K (p95 258 vs 272 KB).
+ H4 held: the timestamp column costs 0.0025-0.0034 bits/event and the whole seek table 0.022-0.044 at P = 2^14; time seeks were exact 300/300.
+ H5 held for K (by depth) but not for the structure: chained deltas are the right default at every depth (on thin books they cost about the same
+   as full checkpoints and are never worse on W), so no separate thin-book rule is needed.
+
+WHAT A PRODUCTION VERSION NEEDS
+ Format: (1) a paged stream coding (layout version 3): per stream a Pcodec wrapped header, chunks on a 2^18-event grid, pages at P = 2^14 events;
+   version 2 readers cannot read it, so the version bump must make them fail cleanly. Side effect: the 2^18-event chunk grid alone makes AAPL
+   0.16 and QQQ 0.04 bits/event smaller than today's standalone streams. (2) a new optional "seek" section per stock section: header (P, K, K1,
+   chunk grid, design id), the seek table, the checkpoint table and the bodies; a section flag bit marks it (bit 17 is earmarked for r84a's
+   changes blocks; pick another free bit). (3) The n/2 checkpoint ('_ck' meta, files >= 500k events) is replaced: the two-thread whole-file read
+   takes the rebuilt checkpoint nearest n/2 (or splits at any K for p threads); files that carry only the n/2 checkpoint stay readable, and
+   random access on them falls back to replay from the start or from n/2. (4) The writer needs a single-pass C snapshotter: ordc_ck_make replays
+   from event 0 per call (O(n^2/K)), fine for research, not for a writer.
+ API: lobpack.read(path, start=None, end=None) where start/end are event numbers (int) or times (np.datetime64 / datetime / ns int), returning
+   events in [start, end) per stock; lobpack.seek_index(path) for the table. A lobpack.book_at(path, t) snapshot is a natural next step, but the
+   live state stores ref, shares and price, not side (the codec never needs it): a snapshot API needs 1 bit per order more in checkpoints.
+
+WORTH AN ENGINEERING PULL REQUEST? Yes, as two pieces. (1) Paged streams + seek table: <= 0.05 bits/event at P = 2^14 (net negative on QQQ and
+ AAPL), exact time and event seeks. (2) Chained-delta checkpoints with the depth rule: ~1% of the file for books up to 16k live orders (2.8% on
+ AAPL) for 2-14x less p95 work than full checkpoints of the same size. The engineering agent must time it: Pcodec page decode vs whole-stream
+ decode, delta application, and real access latency; the W weights here are round 80's rates, not measurements of this design.
+
+Limits: one day; uniform random targets (by event; times uniform in clock time); W is a model; checkpoint work counted by coded bits, not by the
+cost of applying a delta; five stocks (AA, IWM, SPY, QQQ, AAPL); per-stock sections only (no whole-market time-aligned index).
