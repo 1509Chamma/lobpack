@@ -1,0 +1,64 @@
+by_BTC_09 levels 1919729
+  ours-frames/tables                 13.753 bits/row  exact=True 
+  pcodec-l12/tables                   15.47 bits/row  exact=True 
+  pcodec-l12/flat                    17.017 bits/row  exact=True 
+  vortex/tables                      32.543 bits/row  exact=True 
+  vortex/flat                        36.331 bits/row  exact=True 
+  duckdb/tables                      43.748 bits/row  exact=True 
+  duckdb/flat                        52.487 bits/row  exact=True 
+by_BTC_21 levels 1597046
+  ours-frames/tables                 14.251 bits/row  exact=True 
+  pcodec-l12/tables                  15.718 bits/row  exact=True 
+  pcodec-l12/flat                    17.144 bits/row  exact=True 
+  vortex/tables                      33.532 bits/row  exact=True 
+  vortex/flat                        37.691 bits/row  exact=True 
+  duckdb/tables                      44.708 bits/row  exact=True 
+  duckdb/flat                        56.527 bits/row  exact=True 
+by_ETH_10 levels 1435862
+  ours-frames/tables                 16.285 bits/row  exact=True 
+  pcodec-l12/tables                  19.344 bits/row  exact=True 
+  pcodec-l12/flat                    20.344 bits/row  exact=True 
+  vortex/tables                      33.755 bits/row  exact=True 
+  duckdb/tables                      36.582 bits/row  exact=True 
+  vortex/flat                        37.134 bits/row  exact=True 
+  duckdb/flat                        52.648 bits/row  exact=True 
+by_ETH_21 levels 1846431
+  ours-frames/tables                 15.131 bits/row  exact=True 
+  pcodec-l12/tables                  18.367 bits/row  exact=True 
+  pcodec-l12/flat                     19.23 bits/row  exact=True 
+  vortex/tables                      31.883 bits/row  exact=True 
+  vortex/flat                        35.793 bits/row  exact=True 
+  duckdb/tables                      36.398 bits/row  exact=True 
+  duckdb/flat                        44.349 bits/row  exact=True 
+cb_BTC_09 levels 1470555
+  ours-frames/tables                 21.618 bits/row  exact=True 
+  pcodec-l12/tables                  25.052 bits/row  exact=True 
+  pcodec-l12/flat                    25.596 bits/row  exact=True 
+  vortex/tables                      54.354 bits/row  exact=True 
+  vortex/flat                        56.765 bits/row  exact=True 
+  duckdb/tables                      64.241 bits/row  exact=True 
+  duckdb/flat                        67.093 bits/row  exact=True 
+cb_BTC_21 levels 1423583
+  ours-frames/tables                 21.021 bits/row  exact=True 
+  pcodec-l12/tables                  24.363 bits/row  exact=True 
+  pcodec-l12/flat                    24.915 bits/row  exact=True 
+  vortex/tables                      49.566 bits/row  exact=True 
+  vortex/flat                        52.035 bits/row  exact=True 
+  duckdb/tables                      61.941 bits/row  exact=True 
+  duckdb/flat                        66.361 bits/row  exact=True 
+cb_ETH_09 levels 1393128
+  ours-frames/tables                 19.597 bits/row  exact=True 
+  pcodec-l12/tables                  24.803 bits/row  exact=True 
+  pcodec-l12/flat                    25.356 bits/row  exact=True 
+  vortex/tables                      41.248 bits/row  exact=True 
+  vortex/flat                        43.803 bits/row  exact=True 
+  duckdb/tables                      63.295 bits/row  exact=True 
+  duckdb/flat                        67.812 bits/row  exact=True 
+cb_ETH_21 levels 1442706
+  ours-frames/tables                 20.837 bits/row  exact=True 
+  pcodec-l12/tables                  25.837 bits/row  exact=True 
+  pcodec-l12/flat                    26.383 bits/row  exact=True 
+  vortex/tables                      40.818 bits/row  exact=True 
+  vortex/flat                         43.34 bits/row  exact=True 
+  duckdb/tables                      59.667 bits/row  exact=True 
+  duckdb/flat                        64.028 bits/row  exact=True 

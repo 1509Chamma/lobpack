@@ -1,0 +1,9 @@
+Round 78 (18 Dec 2026, dev data). obf 0.27.7.
+cachegrind, python driver encoding block 0 of by_BTC_09 both ways (/tmp/r77_enc.py): 1.36 G instructions; enc6 itself 423 M, memset
+290 M (21% of everything, more than two thirds of enc6's own count). Cause: slot mode makes three passes per block and each pass
+cleared all three hash tables, 56 bytes x 2^hb slots (hb = 20 for a 395,000-row block): about 56 MB per pass.
+Change: clear once per call; pass p stores row numbers offset by p*(n+2) and treats smaller ones as empty.
+Checks: bytes identical on all 8 hours and 1,200 random block encodes (slot off/undo x refs off/on) against 0.27.6; encoder clean under
+ASan/UBSan on by_BTC_09 and cb_ETH_09 (with and without refs); fuzz6 clean on two files.
+Paired writes (7 reps, s, new - old 95% CI): by_BTC_09 0.483 -> 0.456 [-0.042,-0.026]; by_BTC_21 0.394 -> 0.376 [-0.031,-0.004];
+by_ETH_10 0.411 -> 0.396 [-0.016,+0.003]; by_ETH_21 0.650 -> 0.599 [-0.054,-0.044]; Coinbase four hours level (CIs include 0).

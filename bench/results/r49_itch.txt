@@ -1,0 +1,55 @@
+itch:6449 orders 3448973
+  ours-itch-frames/tables            31.063 bits/row  exact=True 
+  pcodec-l12/tables                  42.884 bits/row  exact=True 
+  vortex/tables                      96.591 bits/row  exact=True 
+  duckdb/tables                      111.91 bits/row  exact=True 
+itch:2 orders 394502
+  ours-itch-frames/tables            32.317 bits/row  exact=True 
+  pcodec-l12/tables                  46.101 bits/row  exact=True 
+  vortex/tables                      96.971 bits/row  exact=True 
+  duckdb/tables                     127.832 bits/row  exact=True 
+itch:1 orders 86743
+  ours-itch-frames/tables             36.36 bits/row  exact=True 
+  pcodec-l12/tables                  49.348 bits/row  exact=True 
+  vortex/tables                     111.099 bits/row  exact=True 
+  duckdb/tables                      170.37 bits/row  exact=True 
+itch:10 orders 40708
+  ours-itch-frames/tables            37.798 bits/row  exact=True 
+  pcodec-l12/tables                  50.272 bits/row  exact=True 
+  vortex/tables                     106.664 bits/row  exact=True 
+  duckdb/tables                     208.483 bits/row  exact=True 
+itch:34 orders 17216
+  ours-itch-frames/tables            33.901 bits/row  exact=True 
+  pcodec-l12/tables                  44.874 bits/row  exact=True 
+  vortex/tables                     104.617 bits/row  exact=True 
+  duckdb/tables                     371.152 bits/row  exact=True 
+itch:12 orders 9583
+  ours-itch-frames/tables            46.021 bits/row  exact=True 
+  pcodec-l12/tables                  66.142 bits/row  exact=True 
+  vortex/tables                     131.867 bits/row  exact=True 
+  duckdb/tables                      447.94 bits/row  exact=True 
+itch:3 orders 5814
+  ours-itch-frames/tables            41.983 bits/row  exact=True 
+  pcodec-l12/tables                  48.248 bits/row  exact=True 
+  vortex/tables                      102.61 bits/row  exact=True 
+  duckdb/tables                     738.323 bits/row  exact=True 
+itch:25 orders 1259
+  ours-itch-frames/tables            54.056 bits/row  exact=True 
+  pcodec-l12/tables                  68.003 bits/row  exact=True 
+  vortex/tables                     210.275 bits/row  exact=True 
+  duckdb/tables                    3409.538 bits/row  exact=True 
+itch:9 orders 751
+  ours-itch-frames/tables            52.687 bits/row  exact=True 
+  pcodec-l12/tables                  62.349 bits/row  exact=True 
+  vortex/tables                     227.409 bits/row  exact=True 
+  duckdb/tables                    5715.856 bits/row  exact=True 
+itch:8 orders 324
+  ours-itch-frames/tables            63.556 bits/row  exact=True 
+  pcodec-l12/tables                  71.951 bits/row  exact=True 
+  vortex/tables                     365.728 bits/row  exact=True 
+  duckdb/tables                    13248.79 bits/row  exact=True 
+itch:35 orders 106
+  ours-itch-frames/tables           104.528 bits/row  exact=True 
+  pcodec-l12/tables                 107.547 bits/row  exact=True 
+  vortex/tables                     712.151 bits/row  exact=True 
+  duckdb/tables                    40496.302 bits/row  exact=True 

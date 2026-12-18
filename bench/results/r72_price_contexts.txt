@@ -1,0 +1,15 @@
+Round 72 (18 Dec 2026, dev data): what context could the price symbols use? (no code change)
+Streams from bench/proto/r72/streams.py (one block's raw symbols from the C encoder). 'pos' = price symbols of every row but the
+first of each side (by_BTC_09 block 0: 344,312 of 394,762 rows); it costs 3.91 bits/row of a 13.43-bit/row Bybit file.
+(a) Adaptive KT code lengths, blocks 0 and 3 (ctx.py), saving vs one static table, bits per file row:
+   by_BTC_09: prev symbol class 0.118, run length 0.150, prev class x position 0.193, side -0.006
+   by_ETH_10: prev symbol class 0.032, run length 0.063, prev class x position 0.042
+   by_BTC_21: 0.111 / 0.138 / 0.176;  by_ETH_21: 0.077 / 0.101 / 0.112
+(b) Contexts known from the message counts alone, so the reader can keep bulk Huffman decoding of each part (ctx2.py, all 6
+   blocks, entropy per part + 40 bytes a table a block), saving bits per row:
+                       run(4)   run(4) x position(3)   last-row-of-side x run(4)
+   by_BTC_09           0.159    0.186                  0.173   (1.3% of the file)
+   by_ETH_10           0.097    0.107                  0.121   (0.8%)
+   cb_ETH_09           0.026    0.042                  0.081   (0.4%)
+Verdict: splitting the price symbols by message run length (4 parts) or by last-row x run (8 parts) would save 0.7-1.3% on
+Bybit and 0.2-0.4% on Coinbase. It needs a new block layout (more streams) and a per-row merge in the reader; prototype next.

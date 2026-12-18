@@ -1,0 +1,75 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T10:00:47Z"
+ },
+ "results": [
+  {
+   "data": "cb_ETH_09",
+   "format": "ours-obf6",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 19.595,
+   "median_ns_per_row": 16.44,
+   "ci95": [
+    15.02,
+    17.03
+   ],
+   "read_ns_per_row": 5.39,
+   "runs": 5
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "pcodec-l12",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 24.803,
+   "median_ns_per_row": 18.18,
+   "ci95": [
+    17.69,
+    19.46
+   ],
+   "read_ns_per_row": 6.83,
+   "runs": 5
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "arrow-lz4",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 52.883,
+   "median_ns_per_row": 27.32,
+   "ci95": [
+    23.5,
+    30.24
+   ],
+   "read_ns_per_row": 14.51,
+   "runs": 5
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "vortex-mem",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 41.248,
+   "median_ns_per_row": 25.51,
+   "ci95": [
+    22.52,
+    26.74
+   ],
+   "read_ns_per_row": 11.28,
+   "runs": 5
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+itch:6449 orders 3448973
+  ours-itch-frames/tables            31.063 bits/row  exact=True 
+itch:2 orders 394502
+  ours-itch-frames/tables            32.314 bits/row  exact=True 
+itch:1 orders 86743
+  ours-itch-frames/tables            36.346 bits/row  exact=True 
+itch:10 orders 40708
+  ours-itch-frames/tables            37.767 bits/row  exact=True 
+itch:34 orders 17216
+  ours-itch-frames/tables            33.829 bits/row  exact=True 
+itch:12 orders 9583
+  ours-itch-frames/tables            45.895 bits/row  exact=True 
+itch:3 orders 5814
+  ours-itch-frames/tables             41.77 bits/row  exact=True 
+itch:25 orders 1259
+  ours-itch-frames/tables             53.09 bits/row  exact=True 
+itch:9 orders 751
+  ours-itch-frames/tables            51.068 bits/row  exact=True 
+itch:8 orders 324
+  ours-itch-frames/tables            59.778 bits/row  exact=True 
+itch:35 orders 106
+  ours-itch-frames/tables            92.981 bits/row  exact=True 

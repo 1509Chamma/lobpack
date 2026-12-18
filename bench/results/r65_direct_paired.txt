@@ -1,0 +1,4 @@
+6449 n=3448973: old 34.39  new 32.06 ns/event  new-old CI [-2.73,-2.29]
+2 n=394502: old 29.26  new 26.58 ns/event  new-old CI [-2.64,-2.20]
+1 n=86743: old 39.65  new 37.63 ns/event  new-old CI [-2.63,-1.90]
+10 n=40708: old 34.28  new 33.13 ns/event  new-old CI [-2.57,-0.81]

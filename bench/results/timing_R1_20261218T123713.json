@@ -1,0 +1,237 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T12:35:58Z"
+ },
+ "results": {
+  "itch:6449": {
+   "rows": 3448973,
+   "formats": {
+    "ours-itch-frames": {
+     "bits_per_row": 31.063,
+     "median_ns_per_row": 42.61,
+     "ci95": [
+      41.77,
+      43.95
+     ],
+     "min": 40.6,
+     "max": 64.45,
+     "runs": 20,
+     "page_faults_median": 1,
+     "p5": 41.31,
+     "p95": 58.63,
+     "p99": 63.28,
+     "iqr": 2.37,
+     "cv": 0.1347
+    },
+    "ours-ordc-c": {
+     "bits_per_row": 32.706,
+     "median_ns_per_row": 43.92,
+     "ci95": [
+      41.72,
+      48.67
+     ],
+     "min": 40.75,
+     "max": 63.6,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 41.39,
+     "p95": 58.93,
+     "p99": 62.67,
+     "iqr": 7.99,
+     "cv": 0.1389
+    },
+    "pcodec-l12": {
+     "bits_per_row": 42.884,
+     "median_ns_per_row": 30.22,
+     "ci95": [
+      29.69,
+      30.92
+     ],
+     "min": 29.46,
+     "max": 35.8,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 29.52,
+     "p95": 33.01,
+     "p99": 35.24,
+     "iqr": 1.53,
+     "cv": 0.0513
+    },
+    "arrow-lz4": {
+     "bits_per_row": 107.913,
+     "median_ns_per_row": 17.39,
+     "ci95": [
+      16.68,
+      17.83
+     ],
+     "min": 15.74,
+     "max": 19.84,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 16.09,
+     "p95": 19.2,
+     "p99": 19.71,
+     "iqr": 1.48,
+     "cv": 0.0637
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 61.957,
+     "median_ns_per_row": 77.43,
+     "ci95": [
+      76.96,
+      81.48
+     ],
+     "min": 70.98,
+     "max": 95.59,
+     "runs": 20,
+     "page_faults_median": 213,
+     "p5": 75.05,
+     "p95": 94.35,
+     "p99": 95.34,
+     "iqr": 5.19,
+     "cv": 0.0756
+    },
+    "vortex-mem": {
+     "bits_per_row": 96.591,
+     "median_ns_per_row": 27.88,
+     "ci95": [
+      26.93,
+      28.81
+     ],
+     "min": 26.0,
+     "max": 32.57,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 26.3,
+     "p95": 31.62,
+     "p99": 32.38,
+     "iqr": 2.41,
+     "cv": 0.066
+    }
+   }
+  },
+  "itch:2": {
+   "rows": 394502,
+   "formats": {
+    "ours-itch-frames": {
+     "bits_per_row": 32.314,
+     "median_ns_per_row": 41.62,
+     "ci95": [
+      40.99,
+      41.8
+     ],
+     "min": 39.7,
+     "max": 45.29,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 40.09,
+     "p95": 44.4,
+     "p99": 45.11,
+     "iqr": 1.02,
+     "cv": 0.0338
+    },
+    "ours-ordc-c": {
+     "bits_per_row": 34.175,
+     "median_ns_per_row": 41.38,
+     "ci95": [
+      40.75,
+      41.67
+     ],
+     "min": 39.65,
+     "max": 42.69,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 40.0,
+     "p95": 42.53,
+     "p99": 42.66,
+     "iqr": 1.08,
+     "cv": 0.0207
+    },
+    "pcodec-l12": {
+     "bits_per_row": 46.101,
+     "median_ns_per_row": 24.49,
+     "ci95": [
+      24.26,
+      25.39
+     ],
+     "min": 23.52,
+     "max": 29.01,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 23.53,
+     "p95": 26.1,
+     "p99": 28.43,
+     "iqr": 1.3,
+     "cv": 0.05
+    },
+    "arrow-lz4": {
+     "bits_per_row": 110.159,
+     "median_ns_per_row": 14.59,
+     "ci95": [
+      14.18,
+      15.05
+     ],
+     "min": 13.58,
+     "max": 18.95,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 14.01,
+     "p95": 17.46,
+     "p99": 18.65,
+     "iqr": 1.07,
+     "cv": 0.0876
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 69.815,
+     "median_ns_per_row": 84.27,
+     "ci95": [
+      82.57,
+      87.43
+     ],
+     "min": 77.62,
+     "max": 101.4,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 80.44,
+     "p95": 96.94,
+     "p99": 100.51,
+     "iqr": 5.47,
+     "cv": 0.065
+    },
+    "vortex-mem": {
+     "bits_per_row": 96.971,
+     "median_ns_per_row": 26.72,
+     "ci95": [
+      26.09,
+      27.87
+     ],
+     "min": 23.0,
+     "max": 39.43,
+     "runs": 20,
+     "page_faults_median": 0,
+     "p5": 23.29,
+     "p95": 34.55,
+     "p99": 38.45,
+     "iqr": 2.21,
+     "cv": 0.1387
+    }
+   }
+  }
+ }
+}

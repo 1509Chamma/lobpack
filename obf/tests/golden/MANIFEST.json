@@ -1,0 +1,45 @@
+{
+ "written_by": "0.23.0",
+ "files": {
+  "coinbase_320_0.23.obf6": {
+   "kind": "recording",
+   "sha256_of_unpacked": "485dd2e9c0e0e636db4fe6ecfa750cdc80e3fa0b2809bc19b66715fad5f101e1",
+   "written_by": "0.23.0"
+  },
+  "bybit_400_0.23.obf6": {
+   "kind": "recording",
+   "sha256_of_unpacked": "a5e4ced6606136ebde128f436e2bd949eb66374753a7e5e9afafa33658dcdc68",
+   "written_by": "0.23.0"
+  },
+  "kraken_a_0.23.obf6": {
+   "kind": "recording",
+   "sha256_of_unpacked": "c9d0ce965d6722c8401b48280dcb2230413712e2ac8fc5f1f19888381b7d55c3",
+   "written_by": "0.23.0"
+  },
+  "levels_0.23.obf": {
+   "kind": "table",
+   "layout": "levels",
+   "sha256_of_values": "8f5656d1ee09cd27847d5d9b0f66a9089fae2aee4b9297635af13e3a229e4fa9",
+   "written_by": "0.23.0"
+  },
+  "columns_0.23.obf": {
+   "kind": "table",
+   "layout": "columns",
+   "sha256_of_values": "af3d0a912a49d8e0a96babba59f40f04a284083735e4b6fe2844f3e47aac5dd2",
+   "written_by": "0.23.0"
+  },
+  "levels_0.25.obf": {
+   "kind": "table",
+   "layout": "levels",
+   "sha256_of_values": "8f5656d1ee09cd27847d5d9b0f66a9089fae2aee4b9297635af13e3a229e4fa9",
+   "written_by": "0.25.0"
+  },
+  "columns_0.25.obf": {
+   "kind": "table",
+   "layout": "columns",
+   "sha256_of_values": "af3d0a912a49d8e0a96babba59f40f04a284083735e4b6fe2844f3e47aac5dd2",
+   "written_by": "0.25.0"
+  }
+ },
+ "note": "each file lists the version that wrote it; every later version must read it to the same values"
+}

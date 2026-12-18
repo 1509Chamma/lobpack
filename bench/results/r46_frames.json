@@ -1,0 +1,274 @@
+{
+ "by_BTC_09": {
+  "model": "levels",
+  "rows": 1919729,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 3712199,
+    "bits_per_row": 15.47,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4083563,
+    "bits_per_row": 17.017,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3758522,
+    "bits_per_row": 15.663,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3300144,
+    "bits_per_row": 13.753,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_BTC_21": {
+  "model": "levels",
+  "rows": 1597046,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 3137857,
+    "bits_per_row": 15.718,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 3422513,
+    "bits_per_row": 17.144,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3228639,
+    "bits_per_row": 16.173,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 2845001,
+    "bits_per_row": 14.251,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_ETH_10": {
+  "model": "levels",
+  "rows": 1435862,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 3471826,
+    "bits_per_row": 19.344,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 3651360,
+    "bits_per_row": 20.344,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 2922406,
+    "bits_per_row": 16.282,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 2922807,
+    "bits_per_row": 16.285,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_ETH_21": {
+  "model": "levels",
+  "rows": 1846431,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 4239189,
+    "bits_per_row": 18.367,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4438382,
+    "bits_per_row": 19.23,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3491779,
+    "bits_per_row": 15.129,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3492180,
+    "bits_per_row": 15.131,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_BTC_09": {
+  "model": "levels",
+  "rows": 1470555,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 4605103,
+    "bits_per_row": 25.052,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4705104,
+    "bits_per_row": 25.596,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3973397,
+    "bits_per_row": 21.616,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3973798,
+    "bits_per_row": 21.618,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_BTC_21": {
+  "model": "levels",
+  "rows": 1423583,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 4335298,
+    "bits_per_row": 24.363,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4433576,
+    "bits_per_row": 24.915,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3740228,
+    "bits_per_row": 21.019,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3740629,
+    "bits_per_row": 21.021,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_ETH_09": {
+  "model": "levels",
+  "rows": 1393128,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 4319170,
+    "bits_per_row": 24.803,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4415466,
+    "bits_per_row": 25.356,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3412274,
+    "bits_per_row": 19.595,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3412675,
+    "bits_per_row": 19.597,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_ETH_21": {
+  "model": "levels",
+  "rows": 1442706,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 4659479,
+    "bits_per_row": 25.837,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4757819,
+    "bits_per_row": 26.383,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3757375,
+    "bits_per_row": 20.835,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3757776,
+    "bits_per_row": 20.837,
+    "exact": true,
+    "bad": []
+   }
+  }
+ }
+}

@@ -1,0 +1,407 @@
+"""DataFrame layer: write a pandas or Polars table of order book data to one file, read it back as numpy, pandas or Polars.
+
+Two standard layouts are recognised and stored with the order-book codecs; any other table is stored column by column.
+
+levels   one row per price-level update:
+         ts_recv (int ns), ts_exch (int ns), msg (int: rows of one feed message share it, consecutive), side (1 bid, -1 ask),
+         price, size (integers, or decimals such as 60397.91 that are exact in some number of decimal places)
+         Rows of a message must share ts_recv and ts_exch. Stored with the OBF6 price-level codec (stable).
+itch     one row per Nasdaq ITCH order event, columns as bench/itch/itch.c writes them:
+         ts, ref, new_ref, shares, price, type (ASCII A F E C X D U), side. Stored with the book-aware per-order codec
+         (EXPERIMENTAL: format may change).
+other    any table of integer, boolean or float columns, each column stored by itself (stable, lossless, not order-book aware).
+
+Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
+Text columns are not supported yet.
+"""
+import json, struct, sys, os
+import numpy as np
+from . import obf6
+from .columns import enc, dec
+
+LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
+ITCH = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
+SCHEMA = 'frame1'
+
+class NoSuchColumn(KeyError):
+    """read(columns=...) named a column the file does not have"""
+
+# ------------------------------------------------------------------------------------------------ helpers
+def _columns(df):
+    """pandas or Polars DataFrame, or a dict of arrays -> {name: numpy array}"""
+    if isinstance(df, dict): return {k: np.asarray(v) for k, v in df.items()}
+    if hasattr(df, 'get_column'): return {c: df.get_column(c).to_numpy() for c in df.columns}          # Polars
+    if hasattr(df, 'columns') and hasattr(df, '__getitem__'): return {c: df[c].to_numpy() for c in df.columns}  # pandas
+    raise TypeError('expected a pandas or Polars DataFrame or a dict of arrays')
+
+_threads = obf6._threads
+from concurrent.futures import ThreadPoolExecutor
+
+# The file description (column names, dtypes, scales). From 0.25 it is written as compact JSON compressed with zstd in a
+# section tagged MTZ1; files from 0.23 and 0.24 hold plain JSON in a section tagged META, and both are read.
+def _meta_section(meta):
+    import zstandard as _zs
+    raw = json.dumps(meta, separators=(',', ':')).encode()
+    return b'MTZ1', _zs.ZstdCompressor(level=19, write_checksum=False).compress(raw)      # the section has its own XXH64
+
+_META_CACHE = {}
+def _meta_of(secs):
+    """the description dict, or None if the file has none (a fresh copy each call: callers may change it)"""
+    if b'MTZ1' in secs:
+        z = bytes(secs[b'MTZ1']); hit = _META_CACHE.get(z)        # round 75: the same description bytes give the same dict
+        if hit is not None: return json.loads(hit)
+        import zstandard as _zs
+        try:
+            n = _zs.frame_content_size(z)
+        except _zs.ZstdError:
+            raise ValueError('damaged file description')
+        if not 0 <= n <= 1 << 20: raise ValueError('damaged file description')
+        try:
+            raw = _zs.ZstdDecompressor().decompress(z, max_output_size=1 << 20); m = json.loads(raw)
+        except (_zs.ZstdError, ValueError, UnicodeDecodeError):
+            raise ValueError('damaged file description')
+        if len(_META_CACHE) > 256: _META_CACHE.clear()
+        _META_CACHE[z] = raw; return m
+    if b'META' in secs: return json.loads(secs[b'META'])
+    return None
+
+def meta(src):
+    """the description of a file written by write(), as a dict"""
+    buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
+    m = _meta_of(obf6.sections(buf))
+    if m is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
+    return m
+
+def _as_ints(v):
+    """(integers, decimals, kind) for a numeric column, exactly: floats are scaled by 10**d for the smallest d (<= 12) that
+    makes every value a whole number and gives the same float back; otherwise their 64-bit patterns are stored."""
+    v = np.asarray(v)
+    if v.dtype == bool: return v.astype(np.int64), 0, 'bool'
+    if v.dtype.kind in 'iu':
+        if v.dtype == np.uint64 and len(v) and v.max() >= 2**63: return v.view(np.int64), 0, 'u64bits'
+        return v.astype(np.int64, copy=False), 0, 'int'
+    if v.dtype.kind == 'f':
+        x = v.astype(np.float64)
+        if np.isfinite(x).all() and (np.abs(x) < 1e15).all():
+            for d in range(13):
+                q = np.round(x * 10.0 ** d)
+                if np.abs(q).max(initial=0) < 2**53 and np.array_equal(q / 10.0 ** d, x) and np.array_equal(np.signbit(q), np.signbit(x)): return q.astype(np.int64), d, 'dec'
+        return x.view(np.int64), 0, 'f64bits'
+    raise TypeError('column of dtype %s is not supported (only integers, booleans and floats)' % v.dtype)
+
+def _from_ints(q, d, kind, dtype):
+    if kind == 'bool': return q.astype(bool)
+    if kind == 'u64bits': return q.view(np.uint64)
+    if kind == 'f64bits': return q.view(np.float64).astype(dtype)
+    if kind == 'dec': return (q / 10.0 ** d).astype(dtype)
+    return q.astype(dtype, copy=False)
+
+def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np.uint64)
+def _uz(u): u = np.asarray(u, np.uint64); return (u >> np.uint64(1)).astype(np.int64) ^ -(u & np.uint64(1)).astype(np.int64)
+
+def _int_col(v):
+    """one whole-number column: the smaller of its values and its differences, zigzag coded, then the OBF whole-number coder"""
+    v = np.asarray(v, np.int64)
+    a = enc(_zz(v)); b = enc(_zz(np.diff(v, prepend=np.int64(0)))) if len(v) else a
+    return (b'\0' + a) if len(a) <= len(b) else (b'\1' + b)
+
+def _int_col_back(b, o):
+    mode = b[o]; v, o = dec(b, o + 1); x = _uz(v)
+    return (np.cumsum(x) if mode == 1 else x), o
+
+def _pack_generic(cols):
+    """{name: int64 array} -> bytes: a header with each column's name and byte length (so a reader can skip columns), then the columns"""
+    names = list(cols); bodies = [_int_col(cols[k]) for k in names]
+    head = struct.pack('<H', len(names)) + b''.join(struct.pack('<H', len(k.encode())) + k.encode() + struct.pack('<Q', len(x)) for k, x in zip(names, bodies))
+    return head + b''.join(bodies)
+
+def _unpack_generic(b, want=None):
+    k = struct.unpack_from('<H', b, 0)[0]; o = 2; names = []
+    for _ in range(k):
+        ln = struct.unpack_from('<H', b, o)[0]; names.append((b[o + 2:o + 2 + ln].decode(), struct.unpack_from('<Q', b, o + 2 + ln)[0])); o += 10 + ln
+    out = {}
+    for nm, size in names:
+        if o + size > len(b): raise ValueError('damaged section')
+        if want is None or nm in want:
+            v, o2 = _int_col_back(b, o)
+            if o2 != o + size: raise ValueError('damaged section')
+            out[nm] = v
+        o += size
+    return out
+
+def _container(sections):
+    head = b'OBF6' + struct.pack('<I', 0); out = head + struct.pack('<Q', obf6._xxh(head))
+    return out + b''.join(obf6._section(t, p) for t, p in sections)
+
+# ------------------------------------------------------------------------------------------------ levels
+def _levels_ok(c):
+    n = len(c['price'])
+    if n == 0: return 'empty table'
+    msg = c['msg'].astype(np.int64)
+    if (np.diff(msg) < 0).any(): return 'msg must not decrease'
+    new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); grp = np.cumsum(new) - 1
+    for k in ('ts_recv', 'ts_exch'):
+        if (c[k][st][grp] != c[k]).any(): return 'rows of one message must share %s' % k
+    R = c['ts_recv'][st]
+    if (np.diff(R) < 0).any() or R.min() < 0 or R.max() >= 2**62: return 'ts_recv must not decrease and must be in [0, 2**62)'
+    if not np.isin(c['side'], (1, -1)).all(): return 'side must be 1 (bid) or -1 (ask)'
+    return None
+
+def _write_levels(c, extra):
+    # temporaries are dropped as soon as they are used: this runs on whole tables, so each one is a full column
+    msg = c['msg'].astype(np.int64, copy=False); new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); del new
+    cnt = np.diff(np.r_[st, len(msg)]).astype(np.int64)
+    P, pd_, pk = _as_ints(c['price']); Q, qd, qk = _as_ints(c['size'])
+    if pk not in ('int', 'dec') or qk not in ('int', 'dec'): return None, 'price and size must be integers or exact decimals'
+    if P.min() <= 0 or Q.min() < 0: return None, 'prices must be positive and sizes not negative'
+    gp = int(np.gcd.reduce(P)); gq = int(np.gcd.reduce(Q[Q > 0])) if (Q > 0).any() else 1
+    Pu = P // gp if gp != 1 else P; Qu = Q // gq if gq != 1 else Q
+    if Pu.max() >= 2**30 or Qu.max() >= 2**56: return None, 'prices or sizes too large for the level codec'
+    isb = c['side'] == 1
+    R = c['ts_recv'][st].astype(np.int64); EX = c['ts_exch'][st].astype(np.int64)
+    # rows already in book order (each message: bids best first, then asks best first) need neither sort below; strictly ordered
+    # sides cannot hold the same price twice, so the duplicate check is implied too. One linear pass decides (round 64: the two
+    # sorts were about a fifth of the write time).
+    if len(Pu) > 1:
+        same = msg[1:] == msg[:-1]; b0, b1 = isb[:-1], isb[1:]; d = Pu[1:] - Pu[:-1]
+        inorder = bool((~same | (b0 & b1 & (d < 0)) | (b0 & ~b1) | (~b0 & ~b1 & (d > 0))).all()); del same, b0, b1, d
+    else: inorder = True
+    if inorder:
+        nb = np.bincount(np.repeat(np.arange(len(cnt)), cnt), isb, len(cnt)).astype(np.int64); na = cnt - nb
+        Ps, qs, ident, order = Pu, Qu, True, None; del isb
+    else:
+        key = np.repeat(np.arange(len(cnt), dtype=np.int64) * 2, cnt); key += isb; key <<= 31; key |= Pu      # one number per (message, side, price); Pu < 2**30
+        key.sort()
+        dup = len(key) > 1 and bool((key[1:] == key[:-1]).any()); del key
+        if dup: return None, 'a message lists the same side and price twice'
+        nb, na, Ps, qs, order = obf6.sort_feed(cnt, isb, Pu, Qu); del isb, Pu, Qu
+        pos = np.arange(len(P)); pos -= np.repeat(st, cnt); ident = bool(np.array_equal(order, pos)); del pos
+    body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order)
+    xc = {}
+    if (EX % 1000).any(): xc['exch_rem'] = np.cumsum(EX % 1000)
+    first = int(msg[st][0]); ids = msg[st]
+    if not np.array_equal(ids, first + np.arange(len(ids))): xc['msg_id'] = ids
+    if xc: body += obf6.extra_section(xc)
+    meta = dict(layout='levels', price_decimals=pd_, size_decimals=qd, price_unit=gp, size_unit=gq, first_msg=first,
+                exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
+    return body, meta
+
+def _read_levels(buf, meta, want=None, secs=None):
+    """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible"""
+    need = set(LEVELS) if want is None else set(want) & set(LEVELS)
+    if secs is None: secs = obf6.sections(buf)
+    dt = meta['dtypes']; out = {}
+    if b'ORD1' in secs and need & {'side', 'price', 'size'}:
+        g = obf6.read(buf, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
+        rep = lambda v: np.repeat(v, cnt)
+        f = obf6.read(buf, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
+        sidev = np.where(side, 1, -1); rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
+    else:      # round 75: the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
+        g = obf6.read(buf, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
+        rep = lambda v: np.repeat(v, cnt)
+        P = g['price']; Q = g['size']; rrow = g['recv_ns']; exu = g['msg_exch_us']; exrow = g['exch_us']
+        if 'side' in need: sidev = g['side'].view(np.int8); sidev *= 2; sidev -= 1      # 1 bid, 0 ask -> +1, -1, in place
+    x = (obf6.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
+    if 'ts_recv' in need: out['ts_recv'] = rrow.astype(dt['ts_recv'], copy=False)
+    if 'ts_exch' in need:
+        if meta['exch_rem'] or exrow is None:
+            EX = exu.astype(np.int64) * 1000
+            if meta['exch_rem']: EX += np.diff(x['exch_rem'], prepend=0)
+            EX = rep(EX)
+        else: EX = exrow; EX *= 1000
+        out['ts_exch'] = EX.astype(dt['ts_exch'], copy=False)
+    if 'msg' in need:
+        ids = x['msg_id'] if meta['msg_ids'] else meta['first_msg'] + np.arange(len(cnt))
+        out['msg'] = rep(ids).astype(dt['msg'], copy=False)
+    if 'side' in need: out['side'] = sidev.astype(dt['side'], copy=False)
+    kd = lambda d: 'dec' if d else 'int'
+    if 'price' in need:
+        p = P.astype(np.int64, copy=False); p = p * meta['price_unit'] if meta['price_unit'] != 1 else p
+        out['price'] = _from_ints(p, meta['price_decimals'], kd(meta['price_decimals']), dt['price'])
+    if 'size' in need:
+        q = Q.astype(np.int64, copy=False); q = q * meta['size_unit'] if meta['size_unit'] != 1 else q
+        out['size'] = _from_ints(q, meta['size_decimals'], kd(meta['size_decimals']), dt['size'])
+    return out
+
+# ------------------------------------------------------------------------------------------------ itch (experimental)
+def _ordc():
+    from .experimental import ordc
+    return ordc, ordc
+
+def _write_itch(c, coder=None):
+    body, meta, ck = _write_itch_body(c, coder)
+    if ck: meta['_ck'] = ck
+    return body, meta
+
+def _write_itch_body(c, coder):
+    """coder 'pcodec' (version 2, default when the pcodec package is installed: 5 to 6% smaller and slightly faster to read)
+    or 'obf' (version 1: the whole-number coder of this package, no extra dependency)"""
+    ordc, ordc_c = _ordc(); e = np.zeros(len(c['ts']), ordc.EV)
+    for k in ITCH: e[k] = c[k]
+    hd, s = ordc_c.transform(e); del e
+    pool = ThreadPoolExecutor(2) if _threads() > 1 and hd['n'] > 100_000 else None      # round 68: the checkpoint and the streams are
+    try:                                                                                # coded on two threads (Pcodec and our C code release the GIL)
+        fck = pool.submit(ordc_c.checkpoint, hd, s) if pool else None
+        if coder is None:                                       # pcodec when installed; on small tables (its per-stream overhead) the smaller of the two
+            try: import pcodec; coder = 'pcodec' if hd['n'] > 15_000 else None      # round 76: was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
+            except ImportError: coder = 'obf'
+        if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes (round 76)
+            cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'obf')]
+            out = cand[1] if len(cand[1][0]) < 0.99 * len(cand[0][0]) else cand[0]
+        else: out = _write_itch_streams(ordc, hd, s, c, coder, pool)
+        ck = fck.result() if fck else ordc_c.checkpoint(hd, s)       # b'' for short tables
+    finally:
+        if pool: pool.shutdown()
+    return out + (ck,)
+
+def _write_itch_streams(ordc, hd, s, c, coder, pool=None):
+    head = struct.pack('<QQQ', hd['n'], hd['g'], hd['first'])
+    if coder == 'pcodec':
+        from pcodec import standalone, ChunkConfig
+        one = lambda k: standalone.simple_compress(np.ascontiguousarray(s[k]).astype(np.int64), ChunkConfig(compression_level=8)) if len(s[k]) else b''
+        parts = list(pool.map(one, ordc.STREAMS)) if pool else [one(k) for k in ordc.STREAMS]
+        payload = head + b''.join(struct.pack('<QQ', len(s[k]), len(p)) + p for k, p in zip(ordc.STREAMS, parts))
+    else:
+        payload = head + b''.join(enc(s[k]) for k in ordc.STREAMS)
+    return payload, dict(layout='itch', version=2 if coder == 'pcodec' else 1, coder=coder, experimental=True, dtypes={k: str(c[k].dtype) for k in ITCH})
+
+def _read_itch(payload, meta, ck=None):
+    ordc, ordc_c = _ordc(); n, g, first = struct.unpack_from('<QQQ', payload, 0); o = 24; s = {}
+    if meta.get('coder', 'obf') == 'pcodec':
+        try:
+            from pcodec import standalone
+        except ImportError:
+            raise ImportError('this file was written with the pcodec stream coder: pip install pcodec') from None
+        parts = []
+        for k in ordc.STREAMS:
+            cnt, ln = struct.unpack_from('<QQ', payload, o); o += 16
+            if o + ln > len(payload) or cnt > n or (ln == 0) != (cnt == 0): raise ValueError('damaged section')
+            parts.append((k, cnt, o, ln)); o += ln
+        if o != len(payload): raise ValueError('damaged section')
+        def one(part):
+            k, cnt, at, ln = part
+            v = np.asarray(standalone.simple_decompress(bytes(payload[at:at + ln]))) if ln else np.zeros(0, np.int64)
+            if len(v) != cnt: raise ValueError('damaged section')
+            return k, (v.view(np.uint64) if v.dtype == np.int64 else v.astype(np.uint64))      # no copy
+        w = min(len(parts), _threads(), 4)
+        if w > 1 and len(payload) > 1 << 22:          # big files only (thread start-up costs more than it saves below ~4 MB): Pcodec releases the GIL, so the streams decode in parallel, largest first
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(w) as ex: s = dict(ex.map(one, sorted(parts, key=lambda q: -q[3])))
+        else: s = dict(map(one, parts))
+    else:
+        e = None if (ck and _threads() > 1) else ordc_c.read_v1(payload, n)            # one C call for the whole section (round 64); None where a piece needs the Python path
+        if e is not None: return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
+        for k in ordc.STREAMS: s[k], o = ordc_c.dec(payload, o)
+    if ck and _threads() > 1: e = ordc_c.inverse_cols_parallel(dict(n=n, g=g, first=first), s, ck)      # two threads from the checkpoint
+    else: e = ordc_c.inverse_cols(dict(n=n, g=g, first=first), s)      # one array per column, written by the C replay
+    del s
+    return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
+
+# ------------------------------------------------------------------------------------------------ public API
+def write(df, path=None, layout='auto', coder=None):
+    """Store a pandas or Polars DataFrame (or a dict of arrays). layout: 'auto', 'levels', 'itch' or 'columns'.
+    Returns the file's bytes, and writes them to path if given. The file is read back and compared before this returns."""
+    c = _columns(df); names = list(c); n = len(next(iter(c.values()))) if c else 0
+    if any(len(v) != n for v in c.values()): raise ValueError('columns differ in length')
+    if layout == 'auto': layout = 'levels' if set(LEVELS) <= set(c) else 'itch' if set(ITCH) <= set(c) else 'columns'
+    why = None; body = None
+    if layout == 'levels':
+        why = _levels_ok(c)
+        if not why: body, meta = _write_levels(c, None)
+        if body is None and why is None: why = meta
+    elif layout == 'itch': body, meta = _write_itch(c, coder)
+    if body is None:
+        if layout != 'columns' and why: meta_note = 'stored column by column: ' + why
+        else: meta_note = None
+        meta = dict(layout='columns', note=meta_note); core = ()
+    else: core = LEVELS if layout == 'levels' else ITCH
+    rest = [k for k in names if k not in core]
+    ints, kinds = {}, {}
+    for k in rest:
+        q, d, kd = _as_ints(c[k]); ints[k] = q; kinds[k] = [d, kd, str(c[k].dtype)]
+    meta.update(schema=SCHEMA, rows=n, order=names, extra=kinds)
+    secs = [(b'COLS', _pack_generic(ints))] if ints else []
+    ck = meta.pop('_ck', b''); ms = _meta_section(meta)      # ORCK: the replay checkpoint (round 65), read only by readers with two threads
+    if meta['layout'] == 'levels': out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
+    elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + ([(b'ORCK', ck)] if ck else []) + secs + [ms])
+    else: out = _container(secs + [ms])
+    back = read(out)
+    for k in names:
+        a, b = np.asarray(c[k]), back[k]
+        if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
+            raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
+    if path is not None:
+        tmp = str(path) + '.part'
+        with open(tmp, 'wb') as f: f.write(out)
+        os.replace(tmp, path)
+    return out
+
+def read(src, columns=None):
+    """A file written by write() (path or bytes) -> {column: numpy array}, in the order written. columns: only these.
+    A damaged file raises ValueError; asking for a column the file does not have raises KeyError."""
+    buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
+    try:
+        return _read(buf, columns)
+    except (ValueError, NoSuchColumn, ImportError):
+        raise
+    except Exception as e:                                      # anything else from the decoders means the bytes are wrong
+        raise ValueError('damaged file (%s: %s)' % (type(e).__name__, e)) from e
+
+def _read(buf, columns):
+    secs = obf6.sections(buf)
+    meta = _meta_of(secs)
+    if meta is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
+    if not isinstance(meta, dict) or meta.get('schema') != SCHEMA: raise ValueError('not a DataFrame file (written by obf.write)')
+    want = None if columns is None else set(columns)
+    if want is not None and want - set(meta['order']): raise NoSuchColumn('no such column: %s' % ', '.join(sorted(want - set(meta['order']))))
+    out = {}
+    core = LEVELS if meta['layout'] == 'levels' else ITCH if meta['layout'] == 'itch' else ()
+    if core and (want is None or want & set(core)):          # the codec decodes its columns together
+        out.update(_read_levels(buf, meta, want, secs) if meta['layout'] == 'levels' else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK')))
+    if b'COLS' in secs:
+        ext = set(meta['extra']) if want is None else want & set(meta['extra'])
+        if ext:
+            g = _unpack_generic(secs[b'COLS'], ext)
+            for k in ext: d, kd, dt = meta['extra'][k]; out[k] = _from_ints(g[k], d, kd, dt)
+    names = meta['order'] if want is None else [k for k in meta['order'] if k in want]
+    return {k: out[k] for k in names}
+
+def read_pandas(src, columns=None):
+    import pandas as pd
+    return pd.DataFrame(read(src, columns))
+
+def read_polars(src, columns=None):
+    import polars as pl
+    return pl.DataFrame(read(src, columns))
+
+
+def schema(src):
+    """{column: numpy dtype string} of a file written by write(), without decoding any data"""
+    buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
+    meta = _meta_of(obf6.sections(buf))
+    if meta is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
+    dt = dict(meta.get('dtypes', {}))
+    for k, (d, kd, t) in meta['extra'].items(): dt[k] = t
+    return {k: dt[k] for k in meta['order']}
+
+def scan_polars(path):
+    """A Polars LazyFrame over a file written by write(): only the columns a query uses are decoded (columns stored by
+    themselves are skipped entirely; the codec's own columns are decoded together), and rows are handed to Polars in batches.
+    Uses Polars' IO plugin interface, which Polars marks as unstable."""
+    import polars as pl
+    from polars.io.plugins import register_io_source
+    buf = open(path, 'rb').read(); sch = schema(buf)
+    pl_schema = {k: pl.Series(k, np.zeros(0, v)).dtype for k, v in sch.items()}
+    def source(with_columns, predicate, n_rows, batch_size):
+        cols = list(sch) if with_columns is None else list(with_columns)
+        if predicate is not None:                               # the predicate may use columns that are not selected
+            need = set(predicate.meta.root_names()); cols_read = cols + [c for c in sch if c in need and c not in cols]
+        else: cols_read = cols
+        data = read(buf, cols_read); n = len(next(iter(data.values()))) if data else 0
+        if n_rows is not None: n = min(n, n_rows)
+        step = batch_size or 1_000_000
+        for i in range(0, n, step):
+            df = pl.DataFrame({k: v[i:i + step] for k, v in data.items()})
+            if predicate is not None: df = df.filter(predicate)
+            yield df.select(cols)
+    return register_io_source(source, schema=pl_schema, explain_name='obf', explain_detail=str(path))

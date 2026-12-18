@@ -1,0 +1,17 @@
+# build output
+build/
+dist/
+*.egg-info/
+*.so
+*.pyd
+*.dylib
+__pycache__/
+*.pyc
+# local environments and data
+.venv/
+venv/
+bench/data/
+*.obf
+*.obf6
+!obf/tests/*.obf6
+!obf/tests/golden/*

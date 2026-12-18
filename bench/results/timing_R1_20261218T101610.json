@@ -1,0 +1,113 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T10:15:35Z"
+ },
+ "results": {
+  "itch:6449": {
+   "rows": 3448973,
+   "formats": {
+    "ours-itch-frames": {
+     "bits_per_row": 31.063,
+     "median_ns_per_row": 44.93,
+     "ci95": [
+      43.99,
+      46.76
+     ],
+     "min": 42.11,
+     "max": 59.17,
+     "runs": 30,
+     "page_faults_median": 1,
+     "p5": 42.55,
+     "p95": 58.21,
+     "p99": 59.0,
+     "iqr": 5.13,
+     "cv": 0.1137
+    },
+    "pcodec-l12": {
+     "bits_per_row": 42.884,
+     "median_ns_per_row": 31.26,
+     "ci95": [
+      30.77,
+      31.98
+     ],
+     "min": 29.21,
+     "max": 34.67,
+     "runs": 30,
+     "page_faults_median": 0,
+     "p5": 29.26,
+     "p95": 34.21,
+     "p99": 34.58,
+     "iqr": 1.92,
+     "cv": 0.0489
+    },
+    "arrow-lz4": {
+     "bits_per_row": 107.913,
+     "median_ns_per_row": 17.46,
+     "ci95": [
+      17.02,
+      18.02
+     ],
+     "min": 15.56,
+     "max": 19.56,
+     "runs": 30,
+     "page_faults_median": 0,
+     "p5": 16.11,
+     "p95": 19.46,
+     "p99": 19.55,
+     "iqr": 1.21,
+     "cv": 0.0562
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 61.957,
+     "median_ns_per_row": 87.17,
+     "ci95": [
+      82.82,
+      89.95
+     ],
+     "min": 76.81,
+     "max": 133.63,
+     "runs": 30,
+     "page_faults_median": 317,
+     "p5": 77.65,
+     "p95": 105.15,
+     "p99": 126.79,
+     "iqr": 9.9,
+     "cv": 0.1275
+    },
+    "vortex-mem": {
+     "bits_per_row": 96.591,
+     "median_ns_per_row": 29.89,
+     "ci95": [
+      29.3,
+      30.89
+     ],
+     "min": 26.27,
+     "max": 54.56,
+     "runs": 30,
+     "page_faults_median": 0,
+     "p5": 27.5,
+     "p95": 39.47,
+     "p99": 51.7,
+     "iqr": 2.12,
+     "cv": 0.1734
+    }
+   }
+  }
+ }
+}

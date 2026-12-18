@@ -1,0 +1,25 @@
+Round 73 (18 Dec 2026, dev data): price symbols split into 8 Huffman parts by context (prototype, not shipped).
+Context = side length bucket (2, 3-4, 5-8, 9+) x whether the row is the side's last; rows keep their order inside a part.
+Writer: Python only (encode_block -> _split_pos, stream 9 flag 4: u8 8, 8 x (u32 raw, u32 stored, u8 flag), payloads).
+Reader: C, parts decoded into a side region, then put back in row order once the message counts are decoded.
+Code kept in bench/proto/r73/obf6_split.c and obf6_split.py; the main tree is unchanged (0.27.3).
+Real Huffman estimate (est.py) saving bits/row: by_BTC_09 0.180, by_BTC_21 0.170, by_ETH_10 0.113, by_ETH_21 0.125,
+  cb_BTC_09 0.148, cb_BTC_21 0.116, cb_ETH_09 0.059, cb_ETH_21 0.067.
+Built, all 8 hours, decoded output identical to 0.27.3 (paired.py):
+  file size  by_BTC_09 -1.34%  by_BTC_21 -1.23%  by_ETH_10 -0.77%  by_ETH_21 -0.89%
+             cb_BTC_09 -0.68%  cb_BTC_21 -0.95%  cb_ETH_09 -0.32%  cb_ETH_21 -0.34%
+  read, new-old ns/row 95% CI, first version (memcpy per side): +0.86..+2.00 (by_BTC_09) up to +1.44..+2.66 (by_ETH_10); Coinbase +0.53..+1.17
+  with 16-byte over-copies per side: by_BTC_09 +0.26..+1.47, cb_ETH_09 +0.23..+0.50.
+Side lengths (block 0): by_BTC_09 50,450 sides for 394,762 rows (mean 7.8; 16% single-row), cb_ETH_09 19,364 for 319,395 (mean 16.5).
+Verdict: smaller on all 8 hours but reads 0.3-1 ns/row slower, so it fails the read rule. Next: fold the reordering into the
+price loop's chunks (line ~374, cog = x[9]+c0) or use the 4-part run-length-only split, where a side's symbols stay contiguous.
+
+Round 74 follow-up (same day): where the read cost goes, and a 4-group split.
+Cycle counters in the prototype (rdtsc, 10 reads, cycles per row): by_BTC_09 part decoding 1.31, reordering 1.74, whole block
+scan 19.05; cb_ETH_09 1.46 / 0.93 / 18.67. Reordering costs about 14 cycles a side (mean side length 7.8 rows on Bybit BTC).
+4-group split by side length only (each side's symbols contiguous, one copy per side; bench/proto/r73/obf6_split4.c, paired4.py):
+  size  by_BTC_09 -1.25%  by_ETH_10 -0.63%  cb_ETH_09 -0.09%  cb_BTC_09 -0.23%   (output identical)
+  read, new-old ns/row 95% CI: by_BTC_09 [+0.13,+1.32]  by_ETH_10 [+0.46,+1.58]  cb_ETH_09 [-0.01,+1.04]  cb_BTC_09 [+0.18,+0.87]
+Verdict: still slower to read on every hour tried; per the round's rule the idea is dropped. A format that wants this size
+(0.6-1.3% on Bybit) has to pay about 0.5-1 ns a row on read, or decode the groups with per-side table switching inside the
+price loop, which this format's bulk Huffman decoder does not do.

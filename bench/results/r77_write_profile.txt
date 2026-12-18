@@ -1,0 +1,11 @@
+Round 77 (18 Dec 2026, dev data). obf 0.27.6.
+Write profile, one thread (cProfile + timers around the C calls): cb_ETH_09 0.526 s = C encoder enc6 0.456 + Huffman 0.017 + rest
+0.053; by_BTC_09 0.528 s = 0.418 + 0.022 + 0.088. The DataFrame layer adds about 0.1-0.15 s (checks, read-back).
+cachegrind on block 0 of cb_ETH_09 (both kinds): the same-dollar search loop was 37% of all instructions.
+Change: its double prefilter runs four rows at a time (AVX2, _CMP_NGT_UQ to match the scalar test), candidates taken nearest row first.
+Bytes identical on all 8 hours and on 300 random tables (old vs new library); encoder clean under ASan/UBSan on two hours after
+fixing three signed left shifts in zigzag codes (pre-existing UB, same bits). fuzz6 on three files clean.
+Paired writes (7 reps, s, two runs on a noisy machine; results/r77_write_paired.txt is the second):
+  run 1: cb_ETH_09 0.478 -> 0.421 [-0.064,-0.048]; cb_ETH_21 0.543 -> 0.468 [-0.099,-0.075]; cb_BTC_21 0.621 -> 0.569 [-0.068,-0.037];
+         cb_BTC_09 0.911 -> 0.796 [-0.187,-0.001]; Bybit four hours level (CIs include 0).
+  run 2: cb_ETH_09 0.468 -> 0.396 [-0.077,-0.058]; cb_ETH_21 0.625 -> 0.573 [-0.122,-0.004]; cb_BTC two hours CIs include 0; Bybit level.

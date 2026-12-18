@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "obf-orderbook"
+version = "0.27.8"
+description = "Compact, fast, lossless storage for limit order book data: raw feed recordings and pandas/Polars tables"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.22", "zstandard>=0.21"]
+license = {text = "MIT"}
+classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3", "Programming Language :: C",
+               "Topic :: Office/Business :: Financial :: Investment", "Topic :: System :: Archiving :: Compression"]
+
+[project.optional-dependencies]
+pandas = ["pandas>=2.0", "polars>=1.0"]
+polars = ["polars>=1.0"]
+reference = ["sortedcontainers>=2.4"]
+itch = ["pcodec>=1.0"]
+test = ["pytest>=7", "pandas>=2.0", "polars>=1.0", "pcodec>=1.0"]
+
+[project.scripts]
+obf = "obf.__main__:cli"
+
+[tool.setuptools]
+packages = ["obf", "obf.venues", "obf.legacy", "obf.experimental", "obf.tests"]
+
+[tool.setuptools.package-data]
+"obf" = ["obf6.c"]
+"obf.experimental" = ["ordc.c"]
+"obf.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]

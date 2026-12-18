@@ -1,0 +1,106 @@
+# Open questions in fast lossless compression that this format can attack
+
+Literature round of 18 December 2026 (round 59). Each question gives where it comes from, why it is still open, how it
+fits this format, how our benchmark can test it, and a rough effort. Ranked by fit times testability. These are
+hypotheses until a round tests them.
+
+## The closest prior work: book replay is not new
+
+The single most important finding is a project, not a paper. itchpress ([GitHub, MIT licence](https://github.com/ArkaKhorchidian/itchpress))
+compresses a whole Nasdaq TotalView-ITCH 5.0 day losslessly by having encoder and decoder replay an identical order book
+and store only what the book fails to predict. It names the order an execution, cancel, delete or replace acts on by the
+stock's recency rank and then the order's rank among that stock's live orders, newest first, which is the same idea as
+this format's per-order codec. It codes its column streams with an adaptive binary range coder and an order-2 context coder,
+keeping whichever is smallest per stream. On the 30 December 2019 sample it reports about 4.8 bytes a message for the
+whole day (6.42 times smaller than raw, 53% smaller than zstd -19 --long), with timestamps the largest share of the output
+at about 44%. It also reports decompression at about 51 MB/s of raw ITCH, roughly ten times slower than zstd, and puts that
+down to the order-book replay being sequential and bound by memory latency when millions of orders are live. Its README
+does not give a first-commit date, so which work came first cannot be told from it.
+
+Consequences for the paper: the per-order codec cannot be presented as the first to name orders by recency rank. What this
+format can still claim is narrower and must be checked against itchpress directly: a per-stock DataFrame layout readable
+from pandas and Polars, decoding at tens of nanoseconds an event rather than hundreds, price-level books as well as
+per-order ones, a published benchmark with steadiness and memory, and machine-checked bounds.
+
+## Ranked open questions
+
+### 1. Decoding state-dependent streams in parallel (high fit, testable, medium-high effort)
+
+Encodings whose decoding depends on earlier values are the known weak spot of fast formats. The columnar-format study of
+[Zeng 2023](https://doi.org/10.14778/3626292.3626298) lists encodings with sequential dependencies as hard to parallelize
+(its GPU lesson), FastLanes removes the dependency of delta decoding by transposing values into an interleaved layout
+([Afroozeh 2023](https://doi.org/10.14778/3598581.3598587); [Afroozeh 2025](https://doi.org/10.14778/3749646.3749718)),
+and Pcodec decodes the batches inside a page one after another while letting pages decode in any order
+([Loncaric 2025](https://doi.org/10.48550/arXiv.2502.06112)). A book replay is not a prefix sum, so the transposition
+trick does not apply, and itchpress names the replay as its speed limit. Recoil shows a related move for entropy coding:
+one rANS bitstream can be decoded from many points at once if the encoder stores a little intermediate state as metadata
+([Lin 2023](https://doi.org/10.1145/3605573.3605588) (not read in full)).
+
+Attack: store a compact checkpoint of the live book (the live-order set and per-side last prices) every K events, so K-event
+segments can be replayed on separate cores and a reader can start mid-file. Measure bits added per event against decode
+speed-up on 2 cores and random-access latency, for K from 2^14 to 2^20, on QQQ and a multi-stock day.
+
+### 2. Replay at full-market scale (high fit, testable, medium effort)
+
+itchpress's slow decode comes from millions of live orders across all stocks. This format has only been timed per stock.
+Attack: encode and decode every book event of a whole ITCH day (all 8,695 stocks), measure ns per event, page faults and
+cache misses as the live set grows, and try cache-aware layouts (per-stock slot pools, prefetching the referenced order).
+This folds into the planned size-scaling round.
+
+### 3. Static fast coders against adaptive context coders on book residuals (high fit, testable, medium effort)
+
+Pcodec, FastLanes and this format use static per-chunk codes so that decoding is fast; itchpress uses adaptive context
+mixing and is smaller but about ten times slower than zstd. Where the size-speed frontier lies for order-book residuals is
+unmeasured. Attack: run itchpress on the dev ITCH day restricted to the 11 dev stocks (its input must be ITCH BinaryFILE),
+compare bytes per event on the fields both store and decode time; then try one cheap context (previous message type, or the
+side) on our two largest streams to see how much of the gap a static coder can close.
+
+### 4. The entropy floor of timestamps (high fit, testable, low-medium effort)
+
+Timestamps are the largest part of both formats' output (about 44% in itchpress; 21.4 of 32.7 bits an event on QQQ here,
+with the low 12 bits of longer gaps measured as incompressible noise). Whether cross-stock bursts or message-type context can
+predict them is open. Attack: estimate conditional entropies of the timestamp gap under several explicit models
+(previous gap, message type, same-stock vs other-stock activity in a whole-day file) and connect the best one to the Lean
+entropy bound, so the paper can say how close the timestamp stream is to the floor under each model.
+
+Status (round 66, dev data): measured. Under adaptive models that include their learning cost (iid bins, previous gap,
+event type and previous type, two previous gaps, and an online mix of five), the best model codes QQQ gaps in 20.04 bits an
+event and AA in 20.84, against 20.43 and 21.29 in obf 0.27.0 and 20.23 (QQQ) in itchpress. The raw low bits are uniform.
+So obf sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
+own learning cost. Cross-stock context in a whole-day file is still untested. See results/r66_timestamp_floor.txt.
+
+### 5. Choosing encodings for serially correlated blocks by exact cost (medium fit, testable, low effort)
+
+BtrBlocks picks schemes from a sample of ten 64-value runs, excludes date and timestamp columns from its evaluation, and has
+no delta scheme ([Kuschewski 2023](https://doi.org/10.1145/3589263)); Pcodec chooses its delta mode from samples of about
+100 consecutive values ([Loncaric 2025](https://doi.org/10.48550/arXiv.2502.06112)); LeCo shows serial correlation is
+under-used, treats optimal partitioning as NP-hard and falls back to heuristics ([Liu 2024](https://doi.org/10.1145/3639320)).
+Attack: for each block, compute the exact coded size of every candidate (the bin code makes this cheap) instead of
+sampling, and measure the gain over sampling and over the current fixed rules on the price-level hours.
+
+### 6. Benchmarks that measure whole pipelines, memory and steadiness (fit as a contribution, low effort)
+
+The largest time-series compression study to date asks for benchmarks of complete pipelines rather than components and
+leaves memory use and random access to future work ([Matt 2025](https://doi.org/10.48550/arXiv.2510.07015)); Pcodec's own
+evaluation caps large datasets at 2 million rows ([Loncaric 2025](https://doi.org/10.48550/arXiv.2502.06112)). This
+benchmark already measures whole files, write time, memory, cold reads and p95; adding random access and the out-of-sample
+sets would make it a contribution in its own right.
+
+### 7. Faster entropy decoding of our own streams (low-medium fit, testable, medium effort)
+
+Interleaving several ANS or Huffman decoders hides the dependency between consecutive symbols and lets SIMD work
+([Giesen 2014](https://doi.org/10.48550/arXiv.1402.3392) (not read in full)). Our Huffman streams decode one symbol at a
+time. This is known engineering rather than a research gap, and only matters for layout version 1 now that version 2 hands
+streams to Pcodec, which already interleaves its tANS decoders ([Loncaric 2025](https://doi.org/10.48550/arXiv.2502.06112)).
+
+## Also noted
+
+The columnar-format study also argues for simple encodings, because choosing among many schemes at decode time costs branch
+mispredictions, and for lightweight encodings over block compression on fast storage
+([Zeng 2023](https://doi.org/10.14778/3626292.3626298)). Both bear on this format's several size kinds per row and should be
+checked with a branch-miss count on the price-level decoder.
+
+Coverage: the papers were read as automatic summaries of their full text rather than the text itself, so check an exact
+number against the paper before reusing it; itchpress was read from its README only, and its numbers are as reported there.
+Recoil's evaluation and conclusion pages and Giesen's paper were not read in full. Preprints from the last few weeks may be
+missing; arXiv was not searched directly.

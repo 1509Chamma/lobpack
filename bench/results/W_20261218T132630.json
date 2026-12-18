@@ -1,0 +1,99 @@
+{
+ "manifest": {
+  "cpu": "\t: Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "pyarrow": "26.0.1",
+  "pcodec": "1.1.0",
+  "obf_cflags": "-O3 -march=native",
+  "time": "2026-12-18T13:26:06Z",
+  "note": "peak_extra_mb = ru_maxrss after the first call minus ru_maxrss after loading the input; fresh process per cell"
+ },
+ "results": {
+  "cb_ETH_09/ours/write": {
+   "bytes": 3248014,
+   "first_s": 0.9073956800000076,
+   "median_s": 0.8223011910000082,
+   "runs": [
+    0.8223011910000082,
+    0.80300672300001,
+    0.8232101060000048,
+    0.8165101549999747,
+    0.8410673059999851
+   ],
+   "peak_extra_mb": 102.265625,
+   "rows": 1393128
+  },
+  "cb_ETH_09/ours/read": {
+   "bytes": 3248014,
+   "first_s": 0.03020884499997578,
+   "peak_extra_mb": 70.8984375,
+   "output_mb": 54.472206115722656,
+   "rows": null
+  },
+  "by_BTC_09/ours/write": {
+   "bytes": 3223475,
+   "first_s": 0.995959465999988,
+   "median_s": 0.9838243860000091,
+   "runs": [
+    0.9838243860000091,
+    0.9939242179999894,
+    0.9939785299999926,
+    0.9757321059999811,
+    0.9716203119999989
+   ],
+   "peak_extra_mb": 139.421875,
+   "rows": 1919729
+  },
+  "by_BTC_09/ours/read": {
+   "bytes": 3223475,
+   "first_s": 0.05184615400000325,
+   "peak_extra_mb": 118.0625,
+   "output_mb": 75.06264591217041,
+   "rows": null
+  },
+  "itch:6449/ours/write": {
+   "bytes": 13391935,
+   "first_s": 1.0512497930000109,
+   "median_s": 0.9327646779999839,
+   "runs": [
+    0.8954241030000105,
+    0.843514660000011,
+    0.9760703779999744,
+    0.9347522059999847,
+    0.9327646779999839
+   ],
+   "peak_extra_mb": 362.125,
+   "rows": 3448973
+  },
+  "itch:6449/ours/read": {
+   "bytes": 13391935,
+   "first_s": 0.1976808359999893,
+   "peak_extra_mb": 254.50390625,
+   "output_mb": 111.83269691467285,
+   "rows": null
+  },
+  "itch:2/ours/write": {
+   "bytes": 1593477,
+   "first_s": 0.10909504700001094,
+   "median_s": 0.0951542929999789,
+   "runs": [
+    0.10572562800001606,
+    0.09917958700000895,
+    0.0951542929999789,
+    0.0908925619999934,
+    0.08933812000000785
+   ],
+   "peak_extra_mb": 49.23046875,
+   "rows": 394502
+  },
+  "itch:2/ours/read": {
+   "bytes": 1593477,
+   "first_s": 0.026090654999990193,
+   "peak_extra_mb": 30.1953125,
+   "output_mb": 12.791698455810547,
+   "rows": null
+  }
+ }
+}

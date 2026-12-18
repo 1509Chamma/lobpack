@@ -1,0 +1,77 @@
+{
+ "aura_commit": "b5756a4386fa239347f26b97b0f05eef6974e9e1",
+ "aura_version": "1.0.0",
+ "runs": 5,
+ "results": {
+  "itch:2": {
+   "rows": 394502,
+   "ours": {
+    "bytes": 1593477,
+    "bits_per_row": 32.314,
+    "exact": true,
+    "why": "",
+    "write_s": 0.12,
+    "read_ns_per_row": 41.76
+   },
+   "aura": {
+    "bytes": 2155210,
+    "bits_per_row": 43.705,
+    "exact": true,
+    "why": "",
+    "write_s": 0.102,
+    "read_ns_per_row": 39.58,
+    "read_minus_ours_ci": [
+     -4.37,
+     30.97
+    ]
+   },
+   "aura-small": {
+    "bytes": 2083554,
+    "bits_per_row": 42.252,
+    "exact": true,
+    "why": "",
+    "write_s": 0.149,
+    "read_ns_per_row": 45.41,
+    "read_minus_ours_ci": [
+     2.74,
+     12.98
+    ]
+   }
+  },
+  "itch:25": {
+   "rows": 1259,
+   "ours": {
+    "bytes": 8355,
+    "bits_per_row": 53.09,
+    "exact": true,
+    "why": "",
+    "write_s": 0.012,
+    "read_ns_per_row": 732.19
+   },
+   "aura": {
+    "bytes": 12919,
+    "bits_per_row": 82.091,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 124.05,
+    "read_minus_ours_ci": [
+     -653.93,
+     -432.51
+    ]
+   },
+   "aura-small": {
+    "bytes": 12445,
+    "bits_per_row": 79.079,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 120.26,
+    "read_minus_ours_ci": [
+     -645.76,
+     -482.78
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,9 @@
+Round 71 (18 Dec 2026, dev data): streaming (non-temporal) stores for the decoded output. Negative result; nothing shipped.
+Microbenchmark (bench/proto/r71/nt.c), 13 bytes a row into an already-mapped 25 MB buffer after evicting caches:
+normal stores 1.85-2.05 ns/row, streaming 1.33-1.42 ns/row (first, page-faulting passes 6.8 / 9.6).
+In the decoder: the size column (8 bytes a row, the largest output) written through a 256-entry ring in L1 and copied out with
+_mm256_stream_si256 (aligned middle, ordinary head and tail; sfence before return). Output identical (flat and two-table).
+Paired read, 31 rounds, 64 MB touched between reads to evict caches (bench/proto/r71/paired.py), new-old ns/row 95% CI:
+cb_ETH_09 [+0.77,+1.42], by_BTC_09 [+0.40,+1.56], cb_BTC_09 [+0.73,+1.51], by_ETH_10 [+0.47,+1.55]: about 1 ns a row slower.
+Likely cause: the machine's last-level cache (504 MiB reported) holds the whole output, so ordinary stores never wait on memory,
+while streaming stores force every line out to DRAM. Reverted; the per-order column writes were not tried for the same reason.

@@ -1,0 +1,95 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T12:37:31Z"
+ },
+ "results": [
+  {
+   "data": "cb_ETH_09",
+   "format": "ours-obf6",
+   "simulated_mb_s": null,
+   "bits_per_row": 18.65,
+   "median_ns_per_row": 14.54,
+   "ci95": [
+    12.97,
+    15.78
+   ],
+   "read_ns_per_row": 2.43,
+   "runs": 10,
+   "p5": 12.59,
+   "p95": 17.46,
+   "p99": 18.12,
+   "iqr": 2.4,
+   "cv": 0.1244
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "pcodec-l12",
+   "simulated_mb_s": null,
+   "bits_per_row": 24.803,
+   "median_ns_per_row": 14.91,
+   "ci95": [
+    14.14,
+    15.33
+   ],
+   "read_ns_per_row": 2.89,
+   "runs": 10,
+   "p5": 14.06,
+   "p95": 15.69,
+   "p99": 15.76,
+   "iqr": 0.93,
+   "cv": 0.0423
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "arrow-lz4",
+   "simulated_mb_s": null,
+   "bits_per_row": 52.883,
+   "median_ns_per_row": 13.76,
+   "ci95": [
+    12.98,
+    16.58
+   ],
+   "read_ns_per_row": 4.46,
+   "runs": 10,
+   "p5": 12.41,
+   "p95": 18.27,
+   "p99": 18.93,
+   "iqr": 2.95,
+   "cv": 0.155
+  },
+  {
+   "data": "cb_ETH_09",
+   "format": "vortex-mem",
+   "simulated_mb_s": null,
+   "bits_per_row": 41.248,
+   "median_ns_per_row": 17.95,
+   "ci95": [
+    16.5,
+    19.61
+   ],
+   "read_ns_per_row": 3.79,
+   "runs": 10,
+   "p5": 15.59,
+   "p95": 19.75,
+   "p99": 19.79,
+   "iqr": 2.58,
+   "cv": 0.0895
+  }
+ ]
+}

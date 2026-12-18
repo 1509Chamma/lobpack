@@ -1,0 +1,75 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T09:59:00Z"
+ },
+ "results": [
+  {
+   "data": "itch:6449",
+   "format": "ours-itch-frames",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 31.063,
+   "median_ns_per_row": 60.47,
+   "ci95": [
+    56.63,
+    73.82
+   ],
+   "read_ns_per_row": 8.54,
+   "runs": 5
+  },
+  {
+   "data": "itch:6449",
+   "format": "pcodec-l12",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 42.884,
+   "median_ns_per_row": 46.88,
+   "ci95": [
+    43.11,
+    48.45
+   ],
+   "read_ns_per_row": 11.68,
+   "runs": 5
+  },
+  {
+   "data": "itch:6449",
+   "format": "arrow-lz4",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 107.913,
+   "median_ns_per_row": 47.0,
+   "ci95": [
+    45.72,
+    49.27
+   ],
+   "read_ns_per_row": 29.61,
+   "runs": 5
+  },
+  {
+   "data": "itch:6449",
+   "format": "vortex-mem",
+   "simulated_mb_s": 500.0,
+   "bits_per_row": 96.591,
+   "median_ns_per_row": 56.48,
+   "ci95": [
+    54.19,
+    66.82
+   ],
+   "read_ns_per_row": 26.37,
+   "runs": 5
+  }
+ ]
+}

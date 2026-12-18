@@ -1,0 +1,10 @@
+itch:6449 3448973 rows
+  ours-ordc-c          {'bits_per_row': 32.706, 'median_ns_per_row': 44.99, 'ci95': [44.84, 45.25], 'min': 39.1, 'max': 46.08, 'runs': 20}
+  pcodec-l12           {'bits_per_row': 42.884, 'median_ns_per_row': 27.23, 'ci95': [27.17, 27.57], 'min': 26.91, 'max': 27.85, 'runs': 20}
+  parquet-zstd3        {'bits_per_row': 61.957, 'median_ns_per_row': 67.1, 'ci95': [66.36, 68.55], 'min': 62.02, 'max': 81.58, 'runs': 20}
+  arrow-lz4            {'bits_per_row': 107.913, 'median_ns_per_row': 14.8, 'ci95': [14.25, 15.69], 'min': 13.72, 'max': 17.96, 'runs': 20}
+itch:2 394502 rows
+  ours-ordc-c          {'bits_per_row': 34.175, 'median_ns_per_row': 42.71, 'ci95': [42.42, 42.92], 'min': 41.9, 'max': 43.81, 'runs': 20}
+  pcodec-l12           {'bits_per_row': 46.101, 'median_ns_per_row': 21.35, 'ci95': [21.28, 21.52], 'min': 21.15, 'max': 21.75, 'runs': 20}
+  parquet-zstd3        {'bits_per_row': 69.815, 'median_ns_per_row': 68.06, 'ci95': [67.83, 69.58], 'min': 63.82, 'max': 71.23, 'runs': 20}
+  arrow-lz4            {'bits_per_row': 110.159, 'median_ns_per_row': 16.4, 'ci95': [13.66, 21.38], 'min': 11.9, 'max': 22.76, 'runs': 20}

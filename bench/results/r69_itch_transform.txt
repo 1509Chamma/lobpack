@@ -1,0 +1,15 @@
+Round 69 (18 Dec 2026, dev data). obf 0.27.3.
+QQQ write profile, 1 thread (0.27.2): pack 0.09 s, gcd 0.05, C ordc_transform 0.26 s with fresh buffers (0.20 warm: 0.06 s is page
+faults on the 16 output buffers). cachegrind on AA: the order-ref hash table was sized 2n for the whole file (8M slots on QQQ,
+96 MB) and missed cache on most lookups; strchr per event was 7% of instructions.
+Changes: hash table grows with live orders (starts at 1024 slots, doubles at half full; backward-shift deletion keeps count);
+type lookup table instead of strchr; no division when the tick gcd is 1.
+Transform alone, paired (9-21 reps): QQQ 84.4 -> 49.8 ns/event [-38.6,-30.4]; AA 38.5 -> 33.7; A 38.0 -> 33.2; small stocks level.
+Streams identical on all 11 dev stocks. Reads unchanged (r65_paired: QQQ CI [-0.20,0.37], AA [-0.06,0.12]).
+Whole write, paired (bench/proto/r69/itchw.py): 1 thread QQQ 0.780 -> 0.704 s [-0.172,-0.048], AA -0.008; 2 threads QQQ 0.601 -> 0.491
+[-0.115,-0.060], AA -0.009. Same bytes.
+write_mem: 2 threads (W_20261218T150120.json) QQQ 0.53 s / 304 MB, AA 0.058 s / 62 MB; 1 thread (W_20261218T150135.json) QQQ 0.67 s /
+350 MB, AA 0.059 s / 40 MB. Parquet zstd-3: QQQ 0.67 s, AA 0.09 s (1 thread, earlier run).
+Fuzz: /tmp/fuzz_transform.py, 400 random event tables under ASan/UBSan (300 coded, 100 rejected for bad types), clean;
+read_v1 3000 and checkpoint 360 damaged sections clean.
+Peak table size (instrumented build, bench/proto/r69/ordc_cap.c): QQQ 16384 slots (192 KB; at most 8192 live orders), AA 1024.

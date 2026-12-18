@@ -1,0 +1,24 @@
+cb_BTC_09 levels 1470555
+  pcodec-l12/tables                  25.052 bits/row  exact=True 
+  pcodec/tables                      26.414 bits/row  exact=True 
+cb_BTC_21 levels 1423583
+  pcodec-l12/tables                  24.363 bits/row  exact=True 
+  pcodec/tables                       25.76 bits/row  exact=True 
+cb_ETH_09 levels 1393128
+  pcodec-l12/tables                  24.803 bits/row  exact=True 
+  pcodec/tables                      26.413 bits/row  exact=True 
+cb_ETH_21 levels 1442706
+  pcodec-l12/tables                  25.837 bits/row  exact=True 
+  pcodec/tables                        27.4 bits/row  exact=True 
+by_BTC_09 levels 1919729
+  pcodec-l12/tables                   15.47 bits/row  exact=True 
+  pcodec/tables                      15.544 bits/row  exact=True 
+by_BTC_21 levels 1597046
+  pcodec-l12/tables                  15.718 bits/row  exact=True 
+  pcodec/tables                      15.796 bits/row  exact=True 
+by_ETH_10 levels 1435862
+  pcodec-l12/tables                  19.344 bits/row  exact=True 
+  pcodec/tables                      19.436 bits/row  exact=True 
+by_ETH_21 levels 1846431
+  pcodec-l12/tables                  18.367 bits/row  exact=True 
+  pcodec/tables                      18.458 bits/row  exact=True 

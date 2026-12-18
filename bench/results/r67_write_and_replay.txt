@@ -1,0 +1,12 @@
+Round 67 (18 Dec 2026, dev data). obf 0.27.1.
+(1) Price-level write: a 10% prefix of each group's first block, encoded both ways, decides the kind (ratio < 0.955 -> slot+undo only;
+> 1.03 -> plain only; else both). The prefix ratio is always above the full-block ratio (slot tables start empty), so 'undo only' is safe.
+Bytes identical to 0.27.0 on all 8 hours. Paired write time, 2 threads, 5 interleaved reps (s, median new-old [min,max]):
+by_BTC_09 -0.150 [-0.167,-0.128]; by_BTC_21 -0.125; by_ETH_10 -0.097; by_ETH_21 -0.138; cb_ETH_09 -0.095; cb_ETH_21 -0.121;
+cb_BTC_09 +0.008 [-0.002,+0.014]; cb_BTC_21 -0.002 [-0.030,+0.027] (close choice: both encodes still run).
+1 thread: by_BTC_09 0.823 -> 0.621; cb_ETH_09 0.680 -> 0.523; cb_BTC_09 0.796 -> 0.815 (+2%, the prefix cost).
+Read-back check inside obf.write: 4-7% of write time (cb_ETH_09 0.019 of 0.453 s; by_BTC_09 0.035 of 0.518; QQQ 0.068 of 0.905). Kept.
+(2) Per-order replay: cachegrind on AA, 0.97 mispredicts/event: 48% type dispatch (A/F or not), 37% the bitmap k-th-newest loop.
+Lookups: 60-63% in the newest word, 18-24% one word back. Four-word branchless pick: mispredicts -27% but reads 0.2-1.1 ns slower
+(extra loads). Two-word branchless pick, shipped: QQQ 32.93 -> 32.68 ns/event (CI [-0.83,-0.11]), AA 26.61 -> 26.03 ([-0.81,-0.54]),
+A level; the other 8 stocks level (all CIs include 0).

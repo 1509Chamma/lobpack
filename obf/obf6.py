@@ -1,0 +1,242 @@
+"""Order book format, COPY profile, second layout (prototype). Exact. Prices are integer ticks, sizes integers; inside a message bids best-first, then asks best-first."""
+import ctypes as ct, numpy as np, zstandard as zs, struct, os
+from concurrent.futures import ThreadPoolExecutor
+def _lib():
+    import glob
+    here=os.path.dirname(os.path.abspath(__file__))
+    for name in [os.path.join(here,'libobf6.so')]+sorted(glob.glob(os.path.join(here,'_libobf6*.so')))+sorted(glob.glob(os.path.join(here,'_libobf6*.pyd'))):
+        if os.path.exists(name): return ct.CDLL(name)
+    raise ImportError('the C part of obf is not built: run "pip install ." in the project folder, or gcc -O3 -march=native -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
+L=_lib();L.cenc3.restype=ct.c_long;L.enc6.restype=ct.c_long;L.packw.restype=ct.c_long;L.huf_enc.restype=ct.c_long;L.cenc1.restype=ct.c_long;L.obf6_block.restype=ct.c_long;L.obf6_block.argtypes=[ct.c_void_p,ct.c_long]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_long;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_long]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_long;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_long;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_long];L.huf_dec_pub.restype=ct.c_long;L.huf_dec_n.restype=ct.c_long;L.perm_enc.restype=ct.c_long;L.perm_dec.restype=ct.c_long
+p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_long
+NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
+def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
+def _c3(v): v=np.ascontiguousarray(v,np.uint64);a,c,s=(np.zeros(len(v),np.uint8) for _ in range(3));b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc3(p_(v),l_(len(v)),p_(a),p_(c),p_(s),p_(b));return [a.tobytes(),c.tobytes(),s.tobytes(),b[:n].tobytes()]
+def _shift(v):
+    best=None
+    for sh in range(0,21):
+        hi=v>>sh;c=np.bincount(np.minimum(hi,255),minlength=256);pr=c[c>0]/len(v);bits=len(v)*(sh-float((pr*np.log2(pr)).sum()))+40*int((hi>=255).sum())
+        if best is None or bits<best[0]-1e-9: best=(bits,sh)
+    return best
+def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=None):
+    TM=12 if digits else 4
+    M,n=len(T),len(P);nb=np.ascontiguousarray(nb,np.uint32);na=np.ascontiguousarray(na,np.uint32);S=[np.zeros(2*n+600,np.uint8) for _ in range(9)];ls=(l_*9)();Bt=[np.zeros(n*9+64,np.uint8) for _ in range(4)];lb=(l_*4)();P=np.ascontiguousarray(P,np.int64);q=np.ascontiguousarray(q,np.int64)
+    used=L.enc6(TM,int(bool(refs))|(2 if slot else 0)|(4 if slot=='undo' else 0),l_(M),p_(nb),p_(na),p_(P),p_(q),(ct.c_void_p*9)(*[x.ctypes.data for x in S]),ls,(ct.c_void_p*4)(*[x.ctypes.data for x in Bt]),lb)
+    if used<0: raise MemoryError('obf: out of memory while encoding a block')
+    us=T//1000;ns=T-us*1000;scale=1000 if not (us%1000).any() and not (ex%1000).any() else 1
+    drv=np.diff(us,prepend=us[0])//scale;bd=int(drv[1:].min()) if M>1 else 0;drv[0]=bd;lat=(us-ex)//scale;bl=int(lat.min());g=drv-bd;l=lat-bl
+    if (g>>20).max()>=2**32 or (l>>20).max()>=2**32: raise ValueError('time gaps too large')
+    (_,sg),(cl,sl)=_shift(g),_shift(l);tflag=0
+    if step is not False and M>1:      # the exchange time by its own step from the previous message (first message: its distance from the receive time), if that is cheaper
+        eu=1000 if not (ex%1000).any() else 1;stp=np.diff(ex)//eu;bs=int(stp.min());l2=np.r_[0,stp-bs];d0=int(us[0]-ex[0]);l2[0]=(d0<<1)^(d0>>63);c2,s2=_shift(l2)
+        if (l2>>20).max()<2**32 and abs(d0)<2**50 and (step or c2<cl): l,bl,sl,tflag=l2,bs,s2,(1<<18)|((1<<19) if eu==1000 else 0)
+    gh,lh=g>>sg,l>>sl;eg,el=np.flatnonzero(gh>=255),np.flatnonzero(lh>=255);o=np.argsort(np.r_[eg*2,el*2+1],kind='stable')
+    rec=np.ascontiguousarray(ns|((g&((1<<sg)-1))<<10)|((l&((1<<sl)-1))<<(10+sg)),np.uint64);rb=np.zeros(M*8+64,np.uint8);rn=L.packw(p_(rec),l_(M),10+sg+sl,p_(rb))
+    parts=_c1(nb)+_c1(na)+[np.minimum(gh,255).astype(np.uint8).tobytes(),np.minimum(lh,255).astype(np.uint8).tobytes(),np.r_[gh[eg],lh[el]][o].astype('<u4').tobytes(),rb[:rn].tobytes()]+[x[:k].tobytes() for x,k in zip(S,ls)]+[x[:k].tobytes() for x,k in zip(Bt,lb)]
+    out=[]
+    for x in parts:
+        src=np.frombuffer(x,np.uint8);dst=np.zeros(len(x)*2+700,np.uint8);k=L.huf_enc(p_(src),l_(len(x)),p_(dst)) if len(x) else 0
+        out.append((3,bytes(dst[:1]),len(x)) if k==-1 else (2,dst[:k].tobytes(),len(x)) if 0<k<len(x) else (0,x,len(x)))
+    h=struct.pack('<4sqqqqqqII',b'OBB6',M,n,int(us[0]),bd,bl,scale,len(out),sg|(sl<<8)|((1<<16) if used else 0)|tflag)+b''.join(struct.pack('<BII',f,len(y),r) for f,y,r in out)
+    return h+b''.join(y for _,y,_ in out),{k:len(out[i][1]) for i,k in enumerate(NAMES)}
+def round_sizes(q,d):
+    q=np.asarray(q,np.int64);e=np.maximum(np.floor(np.log10(np.maximum(q,1))).astype(int)-d+1,0);u=10**e;return np.where(q>0,(q+u//2)//u*u,0)
+def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,heartbeats=None,order=None,order_max=None,slot=None,step=None):
+    """T receive time ns and ex exchange time us (one per message), nb/na updates per message, P ticks, q sizes. Blocks are independent.
+    order: for each update, its position in the feed's listing of its message (see sort_feed); stored so that read(feed_order=True) gives the feed's own order back.
+    order_max=8 keeps that order only for sides of at most 8 rows (where Coinbase's listing still follows the order of events) and costs a tenth as much.
+    refs=True also lets a price be given by naming an earlier row (a cancel names the row that placed the order; an order placed again names its first placing).
+    Smaller files, read row by row instead of eight at a time.
+    slot: sizes may be given as the change from the last size at the same price, or as that price's size before the last (feeds where a level's size keeps changing, such as a top-of-book window).
+    None = per block, only where it saves more than 3%; True = always; False = never.
+    step: the exchange time as its step from the previous message instead of its distance from the receive time. None = per block, whichever is smaller."""
+    T=np.asarray(T,np.int64);ex=np.asarray(ex,np.int64);nb=np.asarray(nb,np.int64);na=np.asarray(na,np.int64);P=np.asarray(P,np.int64);q=np.asarray(q,np.int64)
+    if len(P)>1:
+        J0=np.r_[0,np.cumsum(nb+na)][:-1];st=np.zeros(len(P)+1,bool);st[J0]=True;st[J0+nb]=True;bid=np.zeros(len(P)+1,np.int8);np.add.at(bid,J0,1);np.add.at(bid,J0+nb,-1);bid=np.cumsum(bid)[:len(P)]>0
+        d=np.diff(P);ok=st[1:len(P)]|np.where(bid[1:],d<0,d>0)
+        if not ok.all(): raise ValueError('inside each message, bids must be strictly best-first, then asks strictly best-first')
+    if (q<0).any() or (q>=2**56).any() or (P<=0).any() or (P>=2**30).any(): raise ValueError('prices must be positive ticks below 2^30 and sizes between 0 and 2^56')
+    if digits: q=round_sizes(q,digits)
+    c=(T-T[0])//(chunk_s*10**9);cut=np.r_[0,np.flatnonzero(np.diff(c))+1,len(T)];J=np.r_[0,np.cumsum(nb+na)];out=[]
+    def one(i,sl):
+        m=slice(cut[i],cut[i+1]);j=slice(J[cut[i]],J[cut[i+1]]);return encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],level,digits,refs,sl,step)
+    nbk=len(cut)-1;kind=[(False,) if slot is False else ('undo',) if slot is True else (False,'undo')]*nbk;done={}
+    pool=ThreadPoolExecutor(_threads()) if _threads()>1 else None
+    sub=(lambda f,*x:pool.submit(f,*x)) if pool else (lambda f,*x:_Done(f(*x)))
+    if slot is None and nbk>=2:      # round 67: a 10% prefix of each group's first block, encoded both ways, settles the kind for that group of 6 blocks
+        def pre(i,sl):                # where it is clear-cut; the full encode in the slower kind is then skipped. On a prefix the slot kinds look
+            e=cut[i]+(cut[i+1]-cut[i])//10;m=slice(cut[i],e);j=slice(J[cut[i]],J[e])      # worse than on the whole block (their tables start empty),
+            return len(encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],level,digits,refs,sl,step)[0])      # so 'undo only' is safe, 'plain only' needs a wide margin
+        heads=[i for i in range(0,nbk,6) if cut[i+1]-cut[i]>=2000];r=[(sub(pre,i,False),sub(pre,i,'undo')) for i in heads]
+        for i in heads: done[(i,'undo')]=sub(one,i,'undo')      # needed unless the group turns out 'plain only', which is rare; starts while the prefixes run
+        for (f0,f1),i in zip(r,heads):
+            ratio=f1.result()/f0.result();ks=('undo',) if ratio<0.955 else (False,) if ratio>1.03 else (False,'undo')
+            for b in range(i,min(i+6,nbk)): kind[b]=ks
+    futs=[done.get((i,sl)) or sub(one,i,sl) for i in range(nbk) for sl in kind[i]]      # blocks are independent and the C encoder releases the GIL, so blocks
+    res=[f.result() for f in futs];k=0                                                    # are encoded in parallel; the bytes do not change
+    if pool: pool.shutdown()
+    for i in range(nbk):
+        if len(kind[i])==2:      # write the block both ways (plain; change at this price with the 'back to the size before' kind) and keep the second only if it is more than 3% smaller
+            (x,st_),(x2,st2)=res[k],res[k+1];k+=2
+            if len(x2)<0.97*len(x): x,st_=x2,st2      # those kinds cost the reader about 1 to 2 ns a row, so they have to earn it
+        else: (x,st_)=res[k];k+=1
+        out.append((int(T[cut[i]]),x,int(J[cut[i+1]]-J[cut[i]])))
+        if stats is not None:
+            for kk,v in st_.items(): stats[kk]=stats.get(kk,0)+v
+    head=b'OBF6'+struct.pack('<I',len(out))+b''.join(struct.pack('<qqqQ',t,len(x),r,_xxh(x)) for t,x,r in out)
+    tail=_section(b'HBT1',_pack_cols(heartbeats,HB_COLS)) if heartbeats is not None else b''
+    if order is not None:
+        if digits: raise ValueError('order needs exact sizes')
+        order=np.asarray(order,np.int64);J0=J[:-1];bidrow=np.zeros(len(P),bool);rowmsg=np.repeat(np.arange(len(T)),nb+na);bidrow=(np.arange(len(P))-J0[rowmsg])<nb[rowmsg]
+        grouped=bool((order[bidrow]<nb[rowmsg][bidrow]).all())          # did the feed list every message's bids before its asks?
+        rel=np.where(bidrow,order,order-nb[rowmsg]) if grouped else order;parts=[]
+        for i in range(len(cut)-1):
+            a,b=cut[i],cut[i+1];G=np.ascontiguousarray(np.c_[nb[a:b],na[a:b]].ravel() if grouped else (nb[a:b]+na[a:b]),np.uint32);o_=np.ascontiguousarray(rel[J[a]:J[b]],np.uint32);buf_=np.zeros(8*len(o_)+64,np.uint8)
+            if len(o_) and (rel[J[a]:J[b]]<0).any(): raise ValueError('order is not an arrangement of each message')
+            k_=L.perm_enc(p_(G),l_(len(G)),p_(o_),p_(buf_),l_(int(order_max or 0)))
+            if k_<0: raise ValueError('order is not an arrangement of each message')
+            parts.append(buf_[:k_].tobytes())
+        tail+=_section(b'ORD1',struct.pack('<BII',int(grouped),int(order_max or 0),len(parts))+b''.join(struct.pack('<I',len(x)) for x in parts)+b''.join(parts))
+    return head+struct.pack('<Q',_xxh(head))+b''.join(x for _,x,_ in out)+tail
+class _Done:
+    def __init__(s,v): s.v=v
+    def result(s): return s.v
+def _threads():
+    """threads the writers and readers may use: OBF_THREADS if set (1 = single-threaded), else every core"""
+    try: return max(1,int(os.environ['OBF_THREADS']))
+    except (KeyError,ValueError): return os.cpu_count() or 1
+HB_COLS=('recv_ns','time_us','sequence','last_trade_id')
+def _xxh(b): return L.obf6_xxh(bytes(b),l_(len(b)))
+def _section(tag,payload): body=tag+struct.pack('<Q',len(payload))+payload;return body+struct.pack('<Q',_xxh(body))
+def _pack_cols(d,names):
+    """Whole-number columns of equal length: each as zigzag differences in 7-bit groups (low group first, top bit = more follow), then Huffman."""
+    n=len(d[names[0]]);out=[struct.pack('<I',n)]
+    for k in names:
+        v=np.asarray(d[k],np.int64)
+        if len(v)!=n: raise ValueError('columns differ in length')
+        dv=np.diff(v,prepend=0);z=((dv<<1)^(dv>>63)).astype(np.uint64);bs=bytearray()
+        for x in z.tolist():
+            while x>=128: bs.append((x&127)|128);x>>=7
+            bs.append(x)
+        raw=bytes(bs);src=np.frombuffer(raw,np.uint8);dst=np.zeros(len(raw)*2+700,np.uint8);c=L.huf_enc(p_(src),l_(len(raw)),p_(dst)) if len(raw) else 0
+        f,y=(3,bytes(dst[:1])) if c==-1 else (2,dst[:c].tobytes()) if 0<c<len(raw) else (0,raw)
+        out.append(struct.pack('<BII',f,len(y),len(raw))+y)
+    return b''.join(out)
+def _unpack_cols(b,names):
+    n=struct.unpack_from('<I',b,0)[0];o=4;out={}
+    for k in names:
+        f,st,rw=struct.unpack_from('<BII',b,o);o+=9;y=b[o:o+st];o+=st
+        if len(y)!=st or rw>16*n+16: raise ValueError('damaged section')
+        if f==0: raw=y
+        elif f==3: raw=y[:1]*rw
+        elif f==2:
+            dst=np.zeros(rw+64,np.uint8);src=np.frombuffer(y+bytes(64),np.uint8)
+            if L.huf_dec_n(p_(src),l_(len(y)),p_(dst),l_(rw))<0: raise ValueError('damaged section')
+            raw=dst[:rw].tobytes()
+        else: raise ValueError('damaged section')
+        a=np.frombuffer(raw,np.uint8);last=np.flatnonzero(a<128)
+        if len(last)!=n or (n and last[-1]!=len(a)-1): raise ValueError('damaged section')
+        start=np.r_[0,last[:-1]+1];z=np.zeros(n,np.uint64)
+        for sft in range(10):
+            idx=start+sft;ok=idx<=last
+            if not ok.any(): break
+            z[ok]|=(a[idx[ok]]&127).astype(np.uint64)<<np.uint64(7*sft)
+        dv=(z>>np.uint64(1)).astype(np.int64)^-(z&np.uint64(1)).astype(np.int64);out[k]=np.cumsum(dv)
+    return out
+def _index(buf,verify=True):
+    if len(buf)<8 or buf[:4]!=b'OBF6': raise ValueError('not an OBF6 file')
+    k=struct.unpack_from('<I',buf,4)[0];hl=8+32*k
+    if hl+8>len(buf): raise ValueError('damaged file: block index runs past the end')
+    if verify and struct.unpack_from('<Q',buf,hl)[0]!=_xxh(buf[:hl]): raise ValueError('damaged file: the block index fails its checksum')
+    e=[struct.unpack_from('<qqqQ',buf,8+32*i) for i in range(k)];o=hl+8
+    for i,(t,ln,r,h) in enumerate(e):
+        if ln<64 or r<0 or o+ln>len(buf): raise ValueError('damaged file: block %d runs past the end'%i)
+        o+=ln
+    return e,hl+8,o
+def sections(buf,verify=True):
+    """The tagged sections after the last block, as {tag: payload}."""
+    e,o0,o=_index(buf,verify);out={}
+    while o<len(buf):
+        if o+20>len(buf): raise ValueError('damaged file: a section runs past the end')
+        tag=bytes(buf[o:o+4]);ln=struct.unpack_from('<Q',buf,o+4)[0]
+        if o+20+ln>len(buf): raise ValueError('damaged file: a section runs past the end')
+        if verify and struct.unpack_from('<Q',buf,o+12+ln)[0]!=_xxh(buf[o:o+12+ln]): raise ValueError('damaged file: section %r fails its checksum'%tag)
+        out[tag]=bytes(buf[o+12:o+12+ln]);o+=20+ln
+    return out
+def extra_section(cols):
+    """A section holding named whole-number columns (one value per message, or any other length): append its bytes to what write() returned.
+    Each column is stored as differences, so a column that counts up by one costs nothing; pass np.cumsum(x) for a column x that is small noise."""
+    names=list(cols);head=struct.pack('<H',len(names))+b''.join(struct.pack('<B',len(k.encode()))+k.encode() for k in names)
+    return _section(b'XTR1',head+b''.join(_pack_cols({k:cols[k]},(k,)) for k in names))
+def read_extra(buf,verify=True,_secs=None):
+    """The columns of extra_section() as a dict (None if the file has none)."""
+    s=(_secs if _secs is not None else sections(buf,verify)).get(b'XTR1')
+    if s is None: return None
+    k=struct.unpack_from('<H',s,0)[0];o=2;names=[]
+    for _ in range(k): ln=s[o];names.append(s[o+1:o+1+ln].decode());o+=1+ln
+    out={}
+    for nm in names:
+        n=struct.unpack_from('<I',s,o)[0];f,st,rw=struct.unpack_from('<BII',s,o+4);out.update(_unpack_cols(s[o:o+13+st],(nm,)));o+=13+st
+    return out
+def lines_section(positions,lines):
+    """A section holding lines of text kept as they are (LIN1): their line numbers in the recording, and the lines in one Zstandard frame."""
+    pos=_pack_cols({'pos':np.asarray(positions,np.int64)},('pos',));return _section(b'LIN1',struct.pack('<I',len(pos))+pos+zs.ZstdCompressor(level=19).compress(b''.join(lines)))
+def read_lines(buf,verify=True):
+    """(line numbers, lines) of lines_section(); two empty lists if the file has none."""
+    s=sections(buf,verify).get(b'LIN1')
+    if s is None: return [],[]
+    k=struct.unpack_from('<I',s,0)[0];pos=_unpack_cols(s[4:4+k],('pos',))['pos'].tolist()
+    if pos:
+        try: cs=zs.frame_content_size(s[4+k:])
+        except zs.ZstdError: raise ValueError('damaged section')
+        if cs<0 or cs>1<<32: raise ValueError('damaged section')                 # the writer always records the size; refuse absurd ones
+    lines=zs.ZstdDecompressor().decompress(s[4+k:],max_output_size=1<<32).splitlines(keepends=True) if pos else []
+    if len(lines)!=len(pos): raise ValueError('damaged section')
+    return pos,lines
+def read_heartbeats(buf,verify=True):
+    """The heartbeat lines given to write(): recv_ns, time_us, sequence, last_trade_id (None if the file has none)."""
+    s=sections(buf,verify).get(b'HBT1');return None if s is None else _unpack_cols(s,HB_COLS)
+def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=False,counts=False,_secs=None):
+    """flat=True: one row per update with recv_ns, exch_us, side (1 bid), price, size.
+    flat=False: exactly what write() was given - recv_ns, exch_us, n_bids, n_asks per message and price, size per update (less memory to fill, so faster).
+    verify=False skips the checksums (XXH64 of the index and of every block read).
+    feed_order=True returns the rows of each message as the feed listed them (needs a file written with order=...); the default is bids best first, then asks best first."""
+    e,o,_=_index(buf,verify);k=len(e);sel=[];n=0;M=0;mv=np.frombuffer(buf,np.uint8);b0=mv.ctypes.data
+    for i,(t,ln,r,hsh) in enumerate(e):
+        nx=e[i+1][0] if i+1<k else 1<<62
+        if (end is None or t<end) and (start is None or nx>start):
+            if verify and L.obf6_xxh(b0+o,l_(ln))!=hsh: raise ValueError('damaged file: block %d fails its checksum'%i)
+            if L.obf6_rows(b0+o)!=r: raise ValueError('damaged file: block %d disagrees with the index'%i)
+            ms=L.obf6_msgs(b0+o);sel.append((o,ln,n,r,M,i));n+=r;M+=ms
+        o+=ln
+    if n+M>(len(buf)+4096)*4096: raise ValueError('damaged file: the index claims more rows than the file could hold')   # a real file is nowhere near 4096 rows per byte
+    q=np.empty(n,np.int64);P=np.empty(n,np.int32);want_counts=feed_order or not flat or counts
+    rvm,exm=(np.empty(M,np.int64),np.empty(M,np.int64)) if want_counts else (None,None);nbm,nam=(np.empty(M,np.uint32),np.empty(M,np.uint32)) if want_counts else (None,None)
+    if flat: rv,ex=np.empty(n,np.int64),np.empty(n,np.int64);sd=np.empty(n,np.uint8)
+    def one(a):
+        o,ln,r0,r,m0,_=a;f8=lambda x,w,i0:(x.ctypes.data+w*i0) if x is not None else None
+        got=L.obf6_scan(b0+o,ln,f8(rv,8,r0) if flat else None,f8(ex,8,r0) if flat else None,f8(sd,1,r0) if flat else None,P.ctypes.data+4*r0,q.ctypes.data+8*r0,f8(rvm,8,m0),f8(exm,8,m0),f8(nbm,4,m0),f8(nam,4,m0))
+        if got!=r: raise ValueError('bad block')
+    out=dict(recv_ns=rv,exch_us=ex,side=sd,price=P,size=q) if flat else dict(recv_ns=rvm,exch_us=exm,n_bids=nbm,n_asks=nam,price=P,size=q)
+    if flat and counts: out.update(msg_recv_ns=rvm,msg_exch_us=exm,n_bids=nbm,n_asks=nam)      # round 75: rows and per-message columns from one pass
+    if threads==1 or len(sel)<2:
+        for a in sel: one(a)
+    else:
+        with ThreadPoolExecutor(threads) as p: list(p.map(one,sel))
+    if feed_order:
+        s=(_secs if _secs is not None else sections(buf,verify)).get(b'ORD1')
+        if s is None: raise ValueError('this file does not hold the feed order')
+        grouped,kmax,nbk=struct.unpack_from('<BII',s,0);lens=struct.unpack_from('<%dI'%nbk,s,9);offs=np.r_[0,np.cumsum(lens)]+9+4*nbk;src=np.empty(n,np.uint32)
+        if nbk!=len(e) or offs[-1]>len(s): raise ValueError('damaged section')
+        for o,ln,r0,r,m0,i in sel:
+            ms=L.obf6_msgs(b0+o);G=np.ascontiguousarray(np.c_[nbm[m0:m0+ms],nam[m0:m0+ms]].ravel() if grouped else (nbm[m0:m0+ms]+nam[m0:m0+ms]),np.uint32);part=np.frombuffer(s[offs[i]:offs[i+1]]+bytes(16),np.uint8)
+            if L.perm_dec(p_(part),l_(lens[i]),p_(G),l_(len(G)),ct.c_void_p(src.ctypes.data+4*r0),l_(kmax))<0: raise ValueError('damaged section')
+            src[r0:r0+r]+=r0
+        for k_ in ('price','size','side'):
+            if k_ in out: out[k_]=out[k_][src]
+    return out
+def sort_feed(counts,is_bid,price,size):
+    """Rows as a feed lists them (counts = changes per message) -> n_bids, n_asks, price, size in the stored order, and `order` for write()."""
+    counts=np.asarray(counts,np.int64);is_bid=np.asarray(is_bid,bool);price=np.asarray(price,np.int64);msg=np.repeat(np.arange(len(counts)),counts);start=np.r_[0,np.cumsum(counts)][:-1]
+    o=np.lexsort((np.where(is_bid,-price,price),~is_bid,msg));nb=np.bincount(msg,is_bid,len(counts)).astype(np.int64)
+    return nb,counts-nb,price[o],np.asarray(size)[o],o-start[msg[o]]

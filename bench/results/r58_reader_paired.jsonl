@@ -1,0 +1,4 @@
+{"file": "itch_6449.ours-itch-frames", "cache": "hot", "plain": {"median": 44.75, "p95": 48.05, "cv": 0.051}, "reader": {"median": 44.8, "p95": 48.49, "cv": 0.048}, "saving": -0.69, "ci": [-2.04, 0.97]}
+{"file": "cb_ETH_09.ours.bin", "cache": "hot", "plain": {"median": 16.71, "p95": 20.9, "cv": 0.114}, "reader": {"median": 17.76, "p95": 21.48, "cv": 0.121}, "saving": -0.03, "ci": [-0.23, 0.04]}
+{"file": "itch_6449.ours-itch-frames", "cache": "cold", "plain": {"median": 47.3, "p95": 55.17, "cv": 0.081}, "reader": {"median": 46.2, "p95": 50.28, "cv": 0.056}, "saving": 0.61, "ci": [-0.81, 1.69]}
+{"file": "cb_ETH_09.ours.bin", "cache": "cold", "plain": {"median": 19.82, "p95": 22.95, "cv": 0.073}, "reader": {"median": 19.13, "p95": 22.75, "cv": 0.097}, "saving": 0.42, "ci": [-0.4, 1.08]}

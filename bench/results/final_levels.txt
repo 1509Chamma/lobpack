@@ -1,0 +1,12 @@
+cb_ETH_09 1393128 rows
+  ours-obf6            {'bits_per_row': 19.595, 'median_ns_per_row': 7.85, 'ci95': [7.8, 7.88], 'min': 7.68, 'max': 8.11, 'runs': 20}
+  ours-obf6-noverify   {'bits_per_row': 19.595, 'median_ns_per_row': 7.13, 'ci95': [7.05, 7.17], 'min': 7.03, 'max': 7.5, 'runs': 20}
+  pcodec               {'bits_per_row': 26.413, 'median_ns_per_row': 6.51, 'ci95': [6.48, 6.55], 'min': 6.31, 'max': 6.81, 'runs': 20}
+  parquet-zstd3        {'bits_per_row': 35.433, 'median_ns_per_row': 26.48, 'ci95': [26.06, 27.52], 'min': 25.41, 'max': 36.11, 'runs': 20}
+  arrow-lz4            {'bits_per_row': 52.883, 'median_ns_per_row': 6.59, 'ci95': [6.46, 6.67], 'min': 5.84, 'max': 8.82, 'runs': 20}
+by_BTC_09 1919729 rows
+  ours-obf6            {'bits_per_row': 15.663, 'median_ns_per_row': 9.34, 'ci95': [9.27, 9.41], 'min': 9.12, 'max': 9.73, 'runs': 20}
+  ours-obf6-noverify   {'bits_per_row': 15.663, 'median_ns_per_row': 9.24, 'ci95': [9.16, 9.26], 'min': 8.99, 'max': 9.38, 'runs': 20}
+  pcodec               {'bits_per_row': 15.544, 'median_ns_per_row': 8.74, 'ci95': [8.69, 8.83], 'min': 8.49, 'max': 9.25, 'runs': 20}
+  parquet-zstd3        {'bits_per_row': 27.897, 'median_ns_per_row': 23.32, 'ci95': [22.98, 23.9], 'min': 22.22, 'max': 24.64, 'runs': 20}
+  arrow-lz4            {'bits_per_row': 54.562, 'median_ns_per_row': 7.51, 'ci95': [7.2, 7.94], 'min': 6.8, 'max': 11.26, 'runs': 20}

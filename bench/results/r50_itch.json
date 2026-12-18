@@ -1,0 +1,145 @@
+{
+ "itch:6449": {
+  "model": "orders",
+  "rows": 3448973,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 13391935,
+    "bits_per_row": 31.063,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:2": {
+  "model": "orders",
+  "rows": 394502,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 1593477,
+    "bits_per_row": 32.314,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:1": {
+  "model": "orders",
+  "rows": 86743,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 394090,
+    "bits_per_row": 36.346,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:10": {
+  "model": "orders",
+  "rows": 40708,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 192178,
+    "bits_per_row": 37.767,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:34": {
+  "model": "orders",
+  "rows": 17216,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 72801,
+    "bits_per_row": 33.829,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:12": {
+  "model": "orders",
+  "rows": 9583,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 54976,
+    "bits_per_row": 45.895,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:3": {
+  "model": "orders",
+  "rows": 5814,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 30356,
+    "bits_per_row": 41.77,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:25": {
+  "model": "orders",
+  "rows": 1259,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 8355,
+    "bits_per_row": 53.09,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:9": {
+  "model": "orders",
+  "rows": 751,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 4794,
+    "bits_per_row": 51.068,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:8": {
+  "model": "orders",
+  "rows": 324,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 2421,
+    "bits_per_row": 59.778,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:35": {
+  "model": "orders",
+  "rows": 106,
+  "results": {
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 1232,
+    "bits_per_row": 92.981,
+    "exact": true,
+    "bad": []
+   }
+  }
+ }
+}

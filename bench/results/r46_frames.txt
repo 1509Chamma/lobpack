@@ -1,0 +1,40 @@
+by_BTC_09 levels 1919729
+  ours-frames/tables                 13.753 bits/row  exact=True 
+  pcodec-l12/tables                   15.47 bits/row  exact=True 
+  ours-obf6/tables                   15.663 bits/row  exact=True 
+  pcodec-l12/flat                    17.017 bits/row  exact=True 
+by_BTC_21 levels 1597046
+  ours-frames/tables                 14.251 bits/row  exact=True 
+  pcodec-l12/tables                  15.718 bits/row  exact=True 
+  ours-obf6/tables                   16.173 bits/row  exact=True 
+  pcodec-l12/flat                    17.144 bits/row  exact=True 
+by_ETH_10 levels 1435862
+  ours-obf6/tables                   16.282 bits/row  exact=True 
+  ours-frames/tables                 16.285 bits/row  exact=True 
+  pcodec-l12/tables                  19.344 bits/row  exact=True 
+  pcodec-l12/flat                    20.344 bits/row  exact=True 
+by_ETH_21 levels 1846431
+  ours-obf6/tables                   15.129 bits/row  exact=True 
+  ours-frames/tables                 15.131 bits/row  exact=True 
+  pcodec-l12/tables                  18.367 bits/row  exact=True 
+  pcodec-l12/flat                     19.23 bits/row  exact=True 
+cb_BTC_09 levels 1470555
+  ours-obf6/tables                   21.616 bits/row  exact=True 
+  ours-frames/tables                 21.618 bits/row  exact=True 
+  pcodec-l12/tables                  25.052 bits/row  exact=True 
+  pcodec-l12/flat                    25.596 bits/row  exact=True 
+cb_BTC_21 levels 1423583
+  ours-obf6/tables                   21.019 bits/row  exact=True 
+  ours-frames/tables                 21.021 bits/row  exact=True 
+  pcodec-l12/tables                  24.363 bits/row  exact=True 
+  pcodec-l12/flat                    24.915 bits/row  exact=True 
+cb_ETH_09 levels 1393128
+  ours-obf6/tables                   19.595 bits/row  exact=True 
+  ours-frames/tables                 19.597 bits/row  exact=True 
+  pcodec-l12/tables                  24.803 bits/row  exact=True 
+  pcodec-l12/flat                    25.356 bits/row  exact=True 
+cb_ETH_21 levels 1442706
+  ours-obf6/tables                   20.835 bits/row  exact=True 
+  ours-frames/tables                 20.837 bits/row  exact=True 
+  pcodec-l12/tables                  25.837 bits/row  exact=True 
+  pcodec-l12/flat                    26.383 bits/row  exact=True 

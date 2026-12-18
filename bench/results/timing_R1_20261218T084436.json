@@ -1,0 +1,94 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T08:44:18Z"
+ },
+ "results": {
+  "cb_ETH_09": {
+   "rows": 1393128,
+   "formats": {
+    "ours-obf6": {
+     "bits_per_row": 19.595,
+     "median_ns_per_row": 8.55,
+     "ci95": [
+      8.41,
+      8.88
+     ],
+     "min": 8.08,
+     "max": 9.75,
+     "runs": 20
+    },
+    "pcodec-l12": {
+     "bits_per_row": 24.803,
+     "median_ns_per_row": 9.32,
+     "ci95": [
+      9.1,
+      9.6
+     ],
+     "min": 8.55,
+     "max": 10.35,
+     "runs": 20
+    },
+    "arrow-lz4": {
+     "bits_per_row": 52.883,
+     "median_ns_per_row": 7.86,
+     "ci95": [
+      7.43,
+      8.11
+     ],
+     "min": 7.22,
+     "max": 12.13,
+     "runs": 20
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 35.433,
+     "median_ns_per_row": 34.84,
+     "ci95": [
+      33.18,
+      35.52
+     ],
+     "min": 29.27,
+     "max": 43.84,
+     "runs": 20
+    },
+    "vortex-mem": {
+     "bits_per_row": 41.248,
+     "median_ns_per_row": 10.37,
+     "ci95": [
+      10.03,
+      10.8
+     ],
+     "min": 9.15,
+     "max": 12.24,
+     "runs": 20
+    },
+    "duckdb-shm": {
+     "bits_per_row": 63.295,
+     "median_ns_per_row": 114.14,
+     "ci95": [
+      110.8,
+      118.52
+     ],
+     "min": 106.51,
+     "max": 250.29,
+     "runs": 20
+    }
+   }
+  }
+ }
+}

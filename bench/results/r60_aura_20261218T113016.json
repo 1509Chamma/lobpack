@@ -1,0 +1,768 @@
+{
+ "aura_commit": "b5756a4386fa239347f26b97b0f05eef6974e9e1",
+ "aura_version": "1.0.0",
+ "runs": 15,
+ "results": {
+  "by_BTC_09": {
+   "rows": 1919729,
+   "ours": {
+    "bytes": 3758522,
+    "bits_per_row": 15.663,
+    "exact": true,
+    "why": "",
+    "write_s": 1.1,
+    "read_ns_per_row": 10.87
+   },
+   "ours-frames": {
+    "bytes": 3299958,
+    "bits_per_row": 13.752,
+    "exact": true,
+    "why": "",
+    "write_s": 1.483,
+    "read_ns_per_row": 36.66,
+    "read_minus_ours_ci": [
+     24.84,
+     26.72
+    ]
+   },
+   "aura": {
+    "bytes": 3115405,
+    "bits_per_row": 12.983,
+    "exact": true,
+    "why": "",
+    "write_s": 0.364,
+    "read_ns_per_row": 14.75,
+    "read_minus_ours_ci": [
+     3.0,
+     4.53
+    ]
+   },
+   "aura-small": {
+    "bytes": 3115032,
+    "bits_per_row": 12.981,
+    "exact": true,
+    "why": "",
+    "write_s": 0.468,
+    "read_ns_per_row": 14.22,
+    "read_minus_ours_ci": [
+     3.28,
+     4.38
+    ]
+   }
+  },
+  "by_BTC_21": {
+   "rows": 1597046,
+   "ours": {
+    "bytes": 3228639,
+    "bits_per_row": 16.173,
+    "exact": true,
+    "why": "",
+    "write_s": 0.838,
+    "read_ns_per_row": 10.57
+   },
+   "ours-frames": {
+    "bytes": 2844815,
+    "bits_per_row": 14.25,
+    "exact": true,
+    "why": "",
+    "write_s": 1.201,
+    "read_ns_per_row": 35.75,
+    "read_minus_ours_ci": [
+     24.62,
+     25.73
+    ]
+   },
+   "aura": {
+    "bytes": 2669017,
+    "bits_per_row": 13.37,
+    "exact": true,
+    "why": "",
+    "write_s": 0.285,
+    "read_ns_per_row": 14.59,
+    "read_minus_ours_ci": [
+     3.58,
+     4.57
+    ]
+   },
+   "aura-small": {
+    "bytes": 2668644,
+    "bits_per_row": 13.368,
+    "exact": true,
+    "why": "",
+    "write_s": 0.376,
+    "read_ns_per_row": 14.14,
+    "read_minus_ours_ci": [
+     3.51,
+     3.77
+    ]
+   }
+  },
+  "by_ETH_10": {
+   "rows": 1435862,
+   "ours": {
+    "bytes": 2922406,
+    "bits_per_row": 16.282,
+    "exact": true,
+    "why": "",
+    "write_s": 0.872,
+    "read_ns_per_row": 12.04
+   },
+   "ours-frames": {
+    "bytes": 2922621,
+    "bits_per_row": 16.284,
+    "exact": true,
+    "why": "",
+    "write_s": 1.276,
+    "read_ns_per_row": 37.72,
+    "read_minus_ours_ci": [
+     24.82,
+     26.09
+    ]
+   },
+   "aura": {
+    "bytes": 2583694,
+    "bits_per_row": 14.395,
+    "exact": true,
+    "why": "",
+    "write_s": 0.245,
+    "read_ns_per_row": 15.93,
+    "read_minus_ours_ci": [
+     3.15,
+     4.32
+    ]
+   },
+   "aura-small": {
+    "bytes": 2584468,
+    "bits_per_row": 14.4,
+    "exact": true,
+    "why": "",
+    "write_s": 0.325,
+    "read_ns_per_row": 15.33,
+    "read_minus_ours_ci": [
+     3.0,
+     3.55
+    ]
+   }
+  },
+  "by_ETH_21": {
+   "rows": 1846431,
+   "ours": {
+    "bytes": 3491779,
+    "bits_per_row": 15.129,
+    "exact": true,
+    "why": "",
+    "write_s": 1.247,
+    "read_ns_per_row": 11.34
+   },
+   "ours-frames": {
+    "bytes": 3491993,
+    "bits_per_row": 15.13,
+    "exact": true,
+    "why": "",
+    "write_s": 1.631,
+    "read_ns_per_row": 35.09,
+    "read_minus_ours_ci": [
+     23.36,
+     24.03
+    ]
+   },
+   "aura": {
+    "bytes": 3177793,
+    "bits_per_row": 13.768,
+    "exact": true,
+    "why": "",
+    "write_s": 0.297,
+    "read_ns_per_row": 14.59,
+    "read_minus_ours_ci": [
+     2.23,
+     3.86
+    ]
+   },
+   "aura-small": {
+    "bytes": 3177420,
+    "bits_per_row": 13.767,
+    "exact": true,
+    "why": "",
+    "write_s": 0.407,
+    "read_ns_per_row": 14.17,
+    "read_minus_ours_ci": [
+     2.61,
+     3.19
+    ]
+   }
+  },
+  "cb_BTC_09": {
+   "rows": 1470555,
+   "ours": {
+    "bytes": 3973397,
+    "bits_per_row": 21.616,
+    "exact": true,
+    "why": "",
+    "write_s": 2.022,
+    "read_ns_per_row": 9.57
+   },
+   "ours-frames": {
+    "bytes": 3973611,
+    "bits_per_row": 21.617,
+    "exact": true,
+    "why": "",
+    "write_s": 2.357,
+    "read_ns_per_row": 30.41,
+    "read_minus_ours_ci": [
+     20.6,
+     21.61
+    ]
+   },
+   "aura": {
+    "bytes": 4159379,
+    "bits_per_row": 22.628,
+    "exact": true,
+    "why": "",
+    "write_s": 0.363,
+    "read_ns_per_row": 15.62,
+    "read_minus_ours_ci": [
+     5.07,
+     6.92
+    ]
+   },
+   "aura-small": {
+    "bytes": 4133602,
+    "bits_per_row": 22.487,
+    "exact": true,
+    "why": "",
+    "write_s": 0.46,
+    "read_ns_per_row": 24.75,
+    "read_minus_ours_ci": [
+     14.51,
+     15.9
+    ]
+   }
+  },
+  "cb_BTC_21": {
+   "rows": 1423583,
+   "ours": {
+    "bytes": 3740228,
+    "bits_per_row": 21.019,
+    "exact": true,
+    "why": "",
+    "write_s": 1.703,
+    "read_ns_per_row": 9.64
+   },
+   "ours-frames": {
+    "bytes": 3740443,
+    "bits_per_row": 21.02,
+    "exact": true,
+    "why": "",
+    "write_s": 2.142,
+    "read_ns_per_row": 30.95,
+    "read_minus_ours_ci": [
+     20.7,
+     21.53
+    ]
+   },
+   "aura": {
+    "bytes": 3923890,
+    "bits_per_row": 22.051,
+    "exact": true,
+    "why": "",
+    "write_s": 0.344,
+    "read_ns_per_row": 15.84,
+    "read_minus_ours_ci": [
+     5.34,
+     6.84
+    ]
+   },
+   "aura-small": {
+    "bytes": 3910783,
+    "bits_per_row": 21.977,
+    "exact": true,
+    "why": "",
+    "write_s": 0.408,
+    "read_ns_per_row": 21.79,
+    "read_minus_ours_ci": [
+     11.96,
+     12.97
+    ]
+   }
+  },
+  "cb_ETH_09": {
+   "rows": 1393128,
+   "ours": {
+    "bytes": 3412274,
+    "bits_per_row": 19.595,
+    "exact": true,
+    "why": "",
+    "write_s": 2.018,
+    "read_ns_per_row": 9.18
+   },
+   "ours-frames": {
+    "bytes": 3412489,
+    "bits_per_row": 19.596,
+    "exact": true,
+    "why": "",
+    "write_s": 2.362,
+    "read_ns_per_row": 30.66,
+    "read_minus_ours_ci": [
+     21.04,
+     23.29
+    ]
+   },
+   "aura": {
+    "bytes": 3525331,
+    "bits_per_row": 20.244,
+    "exact": true,
+    "why": "",
+    "write_s": 0.302,
+    "read_ns_per_row": 13.92,
+    "read_minus_ours_ci": [
+     4.01,
+     5.1
+    ]
+   },
+   "aura-small": {
+    "bytes": 3488675,
+    "bits_per_row": 20.034,
+    "exact": true,
+    "why": "",
+    "write_s": 0.361,
+    "read_ns_per_row": 22.15,
+    "read_minus_ours_ci": [
+     12.85,
+     13.32
+    ]
+   }
+  },
+  "cb_ETH_21": {
+   "rows": 1442706,
+   "ours": {
+    "bytes": 3757375,
+    "bits_per_row": 20.835,
+    "exact": true,
+    "why": "",
+    "write_s": 2.505,
+    "read_ns_per_row": 10.61
+   },
+   "ours-frames": {
+    "bytes": 3757589,
+    "bits_per_row": 20.836,
+    "exact": true,
+    "why": "",
+    "write_s": 2.679,
+    "read_ns_per_row": 33.65,
+    "read_minus_ours_ci": [
+     21.42,
+     24.61
+    ]
+   },
+   "aura": {
+    "bytes": 3796094,
+    "bits_per_row": 21.05,
+    "exact": true,
+    "why": "",
+    "write_s": 0.327,
+    "read_ns_per_row": 14.87,
+    "read_minus_ours_ci": [
+     3.36,
+     5.11
+    ]
+   },
+   "aura-small": {
+    "bytes": 3756625,
+    "bits_per_row": 20.831,
+    "exact": true,
+    "why": "",
+    "write_s": 0.411,
+    "read_ns_per_row": 26.07,
+    "read_minus_ours_ci": [
+     13.49,
+     15.98
+    ]
+   }
+  },
+  "itch:6449": {
+   "rows": 3448973,
+   "ours": {
+    "bytes": 13391935,
+    "bits_per_row": 31.063,
+    "exact": true,
+    "why": "",
+    "write_s": 1.231,
+    "read_ns_per_row": 45.38
+   },
+   "aura": {
+    "bytes": 16903029,
+    "bits_per_row": 39.207,
+    "exact": true,
+    "why": "",
+    "write_s": 1.031,
+    "read_ns_per_row": 49.13,
+    "read_minus_ours_ci": [
+     3.02,
+     5.4
+    ]
+   },
+   "aura-small": {
+    "bytes": 16115832,
+    "bits_per_row": 37.381,
+    "exact": true,
+    "why": "",
+    "write_s": 1.676,
+    "read_ns_per_row": 58.09,
+    "read_minus_ours_ci": [
+     9.37,
+     16.04
+    ]
+   }
+  },
+  "itch:2": {
+   "rows": 394502,
+   "ours": {
+    "bytes": 1593477,
+    "bits_per_row": 32.314,
+    "exact": true,
+    "why": "",
+    "write_s": 0.116,
+    "read_ns_per_row": 45.05
+   },
+   "aura": {
+    "bytes": 2155210,
+    "bits_per_row": 43.705,
+    "exact": true,
+    "why": "",
+    "write_s": 0.131,
+    "read_ns_per_row": 41.97,
+    "read_minus_ours_ci": [
+     -6.2,
+     1.06
+    ]
+   },
+   "aura-small": {
+    "bytes": 2083554,
+    "bits_per_row": 42.252,
+    "exact": true,
+    "why": "",
+    "write_s": 0.145,
+    "read_ns_per_row": 50.32,
+    "read_minus_ours_ci": [
+     0.74,
+     6.97
+    ]
+   }
+  },
+  "itch:1": {
+   "rows": 86743,
+   "ours": {
+    "bytes": 394090,
+    "bits_per_row": 36.346,
+    "exact": true,
+    "why": "",
+    "write_s": 0.625,
+    "read_ns_per_row": 44.95
+   },
+   "aura": {
+    "bytes": 533829,
+    "bits_per_row": 49.233,
+    "exact": true,
+    "why": "",
+    "write_s": 0.058,
+    "read_ns_per_row": 40.48,
+    "read_minus_ours_ci": [
+     -5.85,
+     -3.48
+    ]
+   },
+   "aura-small": {
+    "bytes": 511034,
+    "bits_per_row": 47.131,
+    "exact": true,
+    "why": "",
+    "write_s": 0.066,
+    "read_ns_per_row": 41.98,
+    "read_minus_ours_ci": [
+     -4.27,
+     -1.96
+    ]
+   }
+  },
+  "itch:10": {
+   "rows": 40708,
+   "ours": {
+    "bytes": 192178,
+    "bits_per_row": 37.767,
+    "exact": true,
+    "why": "",
+    "write_s": 0.265,
+    "read_ns_per_row": 44.43
+   },
+   "aura": {
+    "bytes": 265922,
+    "bits_per_row": 52.259,
+    "exact": true,
+    "why": "",
+    "write_s": 0.032,
+    "read_ns_per_row": 33.18,
+    "read_minus_ours_ci": [
+     -12.66,
+     -10.56
+    ]
+   },
+   "aura-small": {
+    "bytes": 248309,
+    "bits_per_row": 48.798,
+    "exact": true,
+    "why": "",
+    "write_s": 0.037,
+    "read_ns_per_row": 36.59,
+    "read_minus_ours_ci": [
+     -9.02,
+     -6.78
+    ]
+   }
+  },
+  "itch:34": {
+   "rows": 17216,
+   "ours": {
+    "bytes": 72801,
+    "bits_per_row": 33.829,
+    "exact": true,
+    "why": "",
+    "write_s": 0.116,
+    "read_ns_per_row": 54.29
+   },
+   "aura": {
+    "bytes": 104022,
+    "bits_per_row": 48.337,
+    "exact": true,
+    "why": "",
+    "write_s": 0.012,
+    "read_ns_per_row": 35.35,
+    "read_minus_ours_ci": [
+     -20.28,
+     -17.76
+    ]
+   },
+   "aura-small": {
+    "bytes": 101736,
+    "bits_per_row": 47.275,
+    "exact": true,
+    "why": "",
+    "write_s": 0.013,
+    "read_ns_per_row": 36.34,
+    "read_minus_ours_ci": [
+     -19.27,
+     -16.93
+    ]
+   }
+  },
+  "itch:12": {
+   "rows": 9583,
+   "ours": {
+    "bytes": 54976,
+    "bits_per_row": 45.895,
+    "exact": true,
+    "why": "",
+    "write_s": 0.058,
+    "read_ns_per_row": 111.33
+   },
+   "aura": {
+    "bytes": 78467,
+    "bits_per_row": 65.505,
+    "exact": true,
+    "why": "",
+    "write_s": 0.008,
+    "read_ns_per_row": 33.38,
+    "read_minus_ours_ci": [
+     -81.04,
+     -74.76
+    ]
+   },
+   "aura-small": {
+    "bytes": 72142,
+    "bits_per_row": 60.225,
+    "exact": true,
+    "why": "",
+    "write_s": 0.009,
+    "read_ns_per_row": 41.9,
+    "read_minus_ours_ci": [
+     -72.37,
+     -65.27
+    ]
+   }
+  },
+  "itch:3": {
+   "rows": 5814,
+   "ours": {
+    "bytes": 30356,
+    "bits_per_row": 41.77,
+    "exact": true,
+    "why": "",
+    "write_s": 0.047,
+    "read_ns_per_row": 70.34
+   },
+   "aura": {
+    "bytes": 35454,
+    "bits_per_row": 48.784,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 37.82,
+    "read_minus_ours_ci": [
+     -39.4,
+     -26.52
+    ]
+   },
+   "aura-small": {
+    "bytes": 34049,
+    "bits_per_row": 46.851,
+    "exact": true,
+    "why": "",
+    "write_s": 0.005,
+    "read_ns_per_row": 31.42,
+    "read_minus_ours_ci": [
+     -40.77,
+     -32.36
+    ]
+   }
+  },
+  "itch:25": {
+   "rows": 1259,
+   "ours": {
+    "bytes": 8355,
+    "bits_per_row": 53.09,
+    "exact": true,
+    "why": "",
+    "write_s": 0.012,
+    "read_ns_per_row": 439.47
+   },
+   "aura": {
+    "bytes": 12919,
+    "bits_per_row": 82.091,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 89.72,
+    "read_minus_ours_ci": [
+     -367.51,
+     -332.49
+    ]
+   },
+   "aura-small": {
+    "bytes": 12445,
+    "bits_per_row": 79.079,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 77.9,
+    "read_minus_ours_ci": [
+     -371.45,
+     -345.1
+    ]
+   }
+  },
+  "itch:9": {
+   "rows": 751,
+   "ours": {
+    "bytes": 4794,
+    "bits_per_row": 51.068,
+    "exact": true,
+    "why": "",
+    "write_s": 0.009,
+    "read_ns_per_row": 686.05
+   },
+   "aura": {
+    "bytes": 8481,
+    "bits_per_row": 90.344,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 137.07,
+    "read_minus_ours_ci": [
+     -565.37,
+     -515.75
+    ]
+   },
+   "aura-small": {
+    "bytes": 7899,
+    "bits_per_row": 84.144,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 128.77,
+    "read_minus_ours_ci": [
+     -560.98,
+     -528.05
+    ]
+   }
+  },
+  "itch:8": {
+   "rows": 324,
+   "ours": {
+    "bytes": 2421,
+    "bits_per_row": 59.778,
+    "exact": true,
+    "why": "",
+    "write_s": 0.006,
+    "read_ns_per_row": 1302.76
+   },
+   "aura": {
+    "bytes": 4800,
+    "bits_per_row": 118.519,
+    "exact": true,
+    "why": "",
+    "write_s": 0.003,
+    "read_ns_per_row": 272.8,
+    "read_minus_ours_ci": [
+     -1085.1,
+     -983.59
+    ]
+   },
+   "aura-small": {
+    "bytes": 4358,
+    "bits_per_row": 107.605,
+    "exact": true,
+    "why": "",
+    "write_s": 0.003,
+    "read_ns_per_row": 224.12,
+    "read_minus_ours_ci": [
+     -1095.39,
+     -1018.85
+    ]
+   }
+  },
+  "itch:35": {
+   "rows": 106,
+   "ours": {
+    "bytes": 1232,
+    "bits_per_row": 92.981,
+    "exact": true,
+    "why": "",
+    "write_s": 0.004,
+    "read_ns_per_row": 2479.48
+   },
+   "aura": {
+    "bytes": 2870,
+    "bits_per_row": 216.604,
+    "exact": true,
+    "why": "",
+    "write_s": 0.001,
+    "read_ns_per_row": 751.71,
+    "read_minus_ours_ci": [
+     -1911.41,
+     -1533.9
+    ]
+   },
+   "aura-small": {
+    "bytes": 2369,
+    "bits_per_row": 178.792,
+    "exact": true,
+    "why": "",
+    "write_s": 0.002,
+    "read_ns_per_row": 731.85,
+    "read_minus_ours_ci": [
+     -1836.2,
+     -1577.45
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,8 @@
+by_BTC_09: bits/row 13.432 -> 13.432 (+0.0%)  read ns/row 11.29 -> 10.94  diff CI [-0.73,0.16]
+by_BTC_21: bits/row 13.797 -> 13.797 (+0.0%)  read ns/row 11.60 -> 11.30  diff CI [-1.08,0.13]
+by_ETH_10: bits/row 14.580 -> 14.580 (+0.0%)  read ns/row 12.44 -> 12.45  diff CI [-0.83,0.47]
+by_ETH_21: bits/row 13.955 -> 13.955 (+0.0%)  read ns/row 11.93 -> 11.61  diff CI [-0.91,0.25]
+cb_BTC_09: bits/row 21.616 -> 21.616 (+0.0%)  read ns/row 9.16 -> 9.12  diff CI [-0.61,0.12]
+cb_BTC_21: bits/row 21.019 -> 21.019 (+0.0%)  read ns/row 9.83 -> 9.78  diff CI [-0.47,0.70]
+cb_ETH_09: bits/row 18.650 -> 18.650 (+0.0%)  read ns/row 10.15 -> 9.44  diff CI [-1.09,-0.07]
+cb_ETH_21: bits/row 19.645 -> 19.645 (+0.0%)  read ns/row 10.01 -> 9.53  diff CI [-0.76,-0.11]

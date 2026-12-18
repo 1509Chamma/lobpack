@@ -1,0 +1,106 @@
+{
+ "by_BTC_09": {
+  "model": "levels",
+  "rows": 1919729,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3299958,
+    "bits_per_row": 13.752,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_BTC_21": {
+  "model": "levels",
+  "rows": 1597046,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 2844815,
+    "bits_per_row": 14.25,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_ETH_10": {
+  "model": "levels",
+  "rows": 1435862,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 2922621,
+    "bits_per_row": 16.284,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "by_ETH_21": {
+  "model": "levels",
+  "rows": 1846431,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3491993,
+    "bits_per_row": 15.13,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_BTC_09": {
+  "model": "levels",
+  "rows": 1470555,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3973611,
+    "bits_per_row": 21.617,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_BTC_21": {
+  "model": "levels",
+  "rows": 1423583,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3740443,
+    "bits_per_row": 21.02,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_ETH_09": {
+  "model": "levels",
+  "rows": 1393128,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3412489,
+    "bits_per_row": 19.596,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "cb_ETH_21": {
+  "model": "levels",
+  "rows": 1442706,
+  "results": {
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3757589,
+    "bits_per_row": 20.836,
+    "exact": true,
+    "bad": []
+   }
+  }
+ }
+}

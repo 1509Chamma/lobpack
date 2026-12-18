@@ -1,0 +1,177 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T07:08:39Z"
+ },
+ "results": {
+  "cb_ETH_09": {
+   "rows": 1393128,
+   "reads": {
+    "ours/ts_recv": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 10.27,
+     "ci95": [
+      10.13,
+      10.47
+     ]
+    },
+    "ours/price": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 9.61,
+     "ci95": [
+      9.49,
+      9.8
+     ]
+    },
+    "ours/all": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 16.49,
+     "ci95": [
+      15.88,
+      17.19
+     ]
+    },
+    "parquet-zstd3/ts_recv": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 5.85,
+     "ci95": [
+      5.7,
+      6.01
+     ]
+    },
+    "parquet-zstd3/price": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 6.57,
+     "ci95": [
+      6.45,
+      7.85
+     ]
+    },
+    "parquet-zstd3/all": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 30.0,
+     "ci95": [
+      29.66,
+      32.95
+     ]
+    },
+    "arrow-lz4/ts_recv": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 10.1,
+     "ci95": [
+      9.89,
+      10.62
+     ]
+    },
+    "arrow-lz4/price": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 9.79,
+     "ci95": [
+      9.06,
+      10.51
+     ]
+    },
+    "arrow-lz4/all": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 10.25,
+     "ci95": [
+      9.88,
+      10.56
+     ]
+    }
+   }
+  },
+  "by_BTC_09": {
+   "rows": 1919729,
+   "reads": {
+    "ours/ts_recv": {
+     "bits_per_row": 13.75,
+     "median_ns_per_row": 12.22,
+     "ci95": [
+      11.98,
+      12.3
+     ]
+    },
+    "ours/price": {
+     "bits_per_row": 13.75,
+     "median_ns_per_row": 13.29,
+     "ci95": [
+      12.88,
+      13.75
+     ]
+    },
+    "ours/all": {
+     "bits_per_row": 13.75,
+     "median_ns_per_row": 20.39,
+     "ci95": [
+      20.14,
+      20.84
+     ]
+    },
+    "parquet-zstd3/ts_recv": {
+     "bits_per_row": 37.08,
+     "median_ns_per_row": 5.87,
+     "ci95": [
+      5.51,
+      6.69
+     ]
+    },
+    "parquet-zstd3/price": {
+     "bits_per_row": 37.08,
+     "median_ns_per_row": 5.28,
+     "ci95": [
+      5.2,
+      5.76
+     ]
+    },
+    "parquet-zstd3/all": {
+     "bits_per_row": 37.08,
+     "median_ns_per_row": 30.65,
+     "ci95": [
+      29.43,
+      31.65
+     ]
+    },
+    "arrow-lz4/ts_recv": {
+     "bits_per_row": 61.72,
+     "median_ns_per_row": 12.51,
+     "ci95": [
+      11.66,
+      15.25
+     ]
+    },
+    "arrow-lz4/price": {
+     "bits_per_row": 61.72,
+     "median_ns_per_row": 11.93,
+     "ci95": [
+      11.08,
+      12.5
+     ]
+    },
+    "arrow-lz4/all": {
+     "bits_per_row": 61.72,
+     "median_ns_per_row": 12.87,
+     "ci95": [
+      11.79,
+      13.52
+     ]
+    }
+   }
+  }
+ }
+}

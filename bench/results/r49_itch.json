@@ -1,0 +1,376 @@
+{
+ "itch:6449": {
+  "model": "orders",
+  "rows": 3448973,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 18488323,
+    "bits_per_row": 42.884,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 41642616,
+    "bits_per_row": 96.591,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 48246784,
+    "bits_per_row": 111.91,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 13392090,
+    "bits_per_row": 31.063,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:2": {
+  "model": "orders",
+  "rows": 394502,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 2273383,
+    "bits_per_row": 46.101,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 4781928,
+    "bits_per_row": 96.971,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 6303744,
+    "bits_per_row": 127.832,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 1593632,
+    "bits_per_row": 32.317,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:1": {
+  "model": "orders",
+  "rows": 86743,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 535078,
+    "bits_per_row": 49.348,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 1204636,
+    "bits_per_row": 111.099,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 1847296,
+    "bits_per_row": 170.37,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 394245,
+    "bits_per_row": 36.36,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:10": {
+  "model": "orders",
+  "rows": 40708,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 255811,
+    "bits_per_row": 50.272,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 542760,
+    "bits_per_row": 106.664,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 1060864,
+    "bits_per_row": 208.483,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 192333,
+    "bits_per_row": 37.798,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:34": {
+  "model": "orders",
+  "rows": 17216,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 96569,
+    "bits_per_row": 44.874,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 225136,
+    "bits_per_row": 104.617,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 798720,
+    "bits_per_row": 371.152,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 72956,
+    "bits_per_row": 33.901,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:12": {
+  "model": "orders",
+  "rows": 9583,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 79230,
+    "bits_per_row": 66.142,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 157960,
+    "bits_per_row": 131.867,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 447.94,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 55128,
+    "bits_per_row": 46.021,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:3": {
+  "model": "orders",
+  "rows": 5814,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 35064,
+    "bits_per_row": 48.248,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 74572,
+    "bits_per_row": 102.61,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 738.323,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 30511,
+    "bits_per_row": 41.983,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:25": {
+  "model": "orders",
+  "rows": 1259,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 10702,
+    "bits_per_row": 68.003,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 33092,
+    "bits_per_row": 210.275,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 3409.538,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 8507,
+    "bits_per_row": 54.056,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:9": {
+  "model": "orders",
+  "rows": 751,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 5853,
+    "bits_per_row": 62.349,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 21348,
+    "bits_per_row": 227.409,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 5715.856,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 4946,
+    "bits_per_row": 52.687,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:8": {
+  "model": "orders",
+  "rows": 324,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 2914,
+    "bits_per_row": 71.951,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 14812,
+    "bits_per_row": 365.728,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 13248.79,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 2574,
+    "bits_per_row": 63.556,
+    "exact": true,
+    "bad": []
+   }
+  }
+ },
+ "itch:35": {
+  "model": "orders",
+  "rows": 106,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 1425,
+    "bits_per_row": 107.547,
+    "exact": true,
+    "bad": []
+   },
+   "vortex/tables": {
+    "layout": "tables",
+    "bytes": 9436,
+    "bits_per_row": 712.151,
+    "exact": true,
+    "bad": []
+   },
+   "duckdb/tables": {
+    "layout": "tables",
+    "bytes": 536576,
+    "bits_per_row": 40496.302,
+    "exact": true,
+    "bad": []
+   },
+   "ours-itch-frames/tables": {
+    "layout": "tables",
+    "bytes": 1385,
+    "bits_per_row": 104.528,
+    "exact": true,
+    "bad": []
+   }
+  }
+ }
+}

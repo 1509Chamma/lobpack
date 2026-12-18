@@ -1,0 +1,36 @@
+{
+ "by_BTC_09": {
+  "model": "levels",
+  "rows": 1919729,
+  "results": {
+   "pcodec-l12/tables": {
+    "layout": "tables",
+    "bytes": 3712199,
+    "bits_per_row": 15.47,
+    "exact": true,
+    "bad": []
+   },
+   "pcodec-l12/flat": {
+    "layout": "flat",
+    "bytes": 4083563,
+    "bits_per_row": 17.017,
+    "exact": true,
+    "bad": []
+   },
+   "ours-obf6/tables": {
+    "layout": "tables",
+    "bytes": 3758522,
+    "bits_per_row": 15.663,
+    "exact": true,
+    "bad": []
+   },
+   "ours-frames/tables": {
+    "layout": "tables",
+    "bytes": 3300144,
+    "bits_per_row": 13.753,
+    "exact": true,
+    "bad": []
+   }
+  }
+ }
+}

@@ -1,0 +1,100 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T07:07:24Z"
+ },
+ "results": {
+  "cb_ETH_09": {
+   "rows": 1393128,
+   "reads": {
+    "ours/ts_recv": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 36.63,
+     "ci95": [
+      33.43,
+      37.6
+     ]
+    },
+    "ours/price": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 34.15,
+     "ci95": [
+      33.24,
+      35.18
+     ]
+    },
+    "ours/all": {
+     "bits_per_row": 19.6,
+     "median_ns_per_row": 37.47,
+     "ci95": [
+      35.64,
+      39.77
+     ]
+    },
+    "parquet-zstd3/ts_recv": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 5.59,
+     "ci95": [
+      5.44,
+      5.71
+     ]
+    },
+    "parquet-zstd3/price": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 6.6,
+     "ci95": [
+      6.22,
+      7.37
+     ]
+    },
+    "parquet-zstd3/all": {
+     "bits_per_row": 39.14,
+     "median_ns_per_row": 31.49,
+     "ci95": [
+      29.65,
+      32.86
+     ]
+    },
+    "arrow-lz4/ts_recv": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 10.93,
+     "ci95": [
+      10.39,
+      11.42
+     ]
+    },
+    "arrow-lz4/price": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 11.65,
+     "ci95": [
+      10.08,
+      11.89
+     ]
+    },
+    "arrow-lz4/all": {
+     "bits_per_row": 56.96,
+     "median_ns_per_row": 69.92,
+     "ci95": [
+      65.14,
+      72.35
+     ]
+    }
+   }
+  }
+ }
+}

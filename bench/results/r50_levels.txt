@@ -1,0 +1,16 @@
+by_BTC_09 levels 1919729
+  ours-frames/tables                 13.752 bits/row  exact=True 
+by_BTC_21 levels 1597046
+  ours-frames/tables                  14.25 bits/row  exact=True 
+by_ETH_10 levels 1435862
+  ours-frames/tables                 16.284 bits/row  exact=True 
+by_ETH_21 levels 1846431
+  ours-frames/tables                  15.13 bits/row  exact=True 
+cb_BTC_09 levels 1470555
+  ours-frames/tables                 21.617 bits/row  exact=True 
+cb_BTC_21 levels 1423583
+  ours-frames/tables                  21.02 bits/row  exact=True 
+cb_ETH_09 levels 1393128
+  ours-frames/tables                 19.596 bits/row  exact=True 
+cb_ETH_21 levels 1442706
+  ours-frames/tables                 20.836 bits/row  exact=True 

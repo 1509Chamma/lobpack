@@ -1,0 +1,25 @@
+Round 75 (18 Dec 2026, dev data). obf 0.27.4 (Python only; files byte-identical).
+Small price-level files from the first N messages of an hour (bench/proto/r75/small.py, 301 reads, median us per file), 0.27.3:
+                       obf6.read two tables   obf.read (DataFrame columns)   Aura read (two tables, profile small)
+  cb_ETH_09   100 msg        36.4                  117.1                            94.5
+             1000 msg       238.3                  607.6                           870.7
+            10000 msg      2216.8                 3681.0                          4836.6
+  by_BTC_09   100 msg        21.6                   99.0                            63.5
+             1000 msg       128.1                  329.1                           244.2
+            10000 msg      1249.2                 2505.6                          1882.4
+cProfile of obf.read on a 100-message file: sections() parsed and checked three times (in _read, _read_levels, read_extra),
+the zstd+JSON description on every read (~16 us), Python-side np.repeat/tile for per-row times and sides.
+Changes: sections passed down; description cached by its compressed bytes (a fresh dict per call); obf6.read(flat=True,
+counts=True) returns the per-row receive/exchange times and sides written by C plus the per-message columns in one pass.
+Output identical to 0.27.3 on 4 hours x 4 sizes x 4 file variants (plain, sub-us exchange times, message ids, decimals) x 4 column
+subsets (check.py). Paired obf.read, old vs new (paired.py):
+  cb_ETH_09  100: 122.4 -> 75.5 us   1000: 627 -> 522   10000: 3873 -> 3582   hour: 19.2 -> 17.8 ms
+  by_BTC_09  100: 100.2 -> 55.4 us   1000: 464 -> 338   10000: 2596 -> 2194   hour: 40.7 -> 36.1 ms   (all CIs below zero)
+On small price-level files obf6.read is 1.5-3.7x faster than Aura's read of the same two tables; obf.read, which also builds the
+six flat columns, is now faster than Aura on Coinbase at every size and on Bybit at 100 messages, slower on Bybit at 1,000+.
+
+Aura comparison on the 11 Nasdaq stocks with 0.27.4 (results/r60_aura_20261218T164317.json), ns/event ours vs Aura:
+QQQ 32.3 vs 38.9; AA 31.4 vs 30.6; 1 27.3 vs 28.9; 10 28.2 vs 24.6; 34 36.3 vs 27.6; 12 45.2 vs 27.5; 3 41.7 vs 28.2;
+25 76.9 vs 62.7; 9 107.8 vs 91.7; 8 186.5 vs 182.1; 35 352.2 vs 529.3. Aura 13-39% faster on the six stocks with 750-41,000 events.
+Odd write times seen in the same run: stock 1 (86,743 events) 0.466 s and stock 10 (40,708) 0.202 s, against AA (394,502) 0.084 s;
+tables under 100,000 events are written with both coders and the smaller kept. To look into.

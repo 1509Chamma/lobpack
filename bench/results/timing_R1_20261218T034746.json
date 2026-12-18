@@ -1,0 +1,99 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T03:46:58Z"
+ },
+ "results": {
+  "itch:6449": {
+   "rows": 3448973,
+   "formats": {
+    "ours-ordc-c": {
+     "bits_per_row": 32.706,
+     "median_ns_per_row": 55.97,
+     "ci95": [
+      55.58,
+      56.48
+     ],
+     "min": 53.07,
+     "max": 64.67,
+     "runs": 20
+    },
+    "pcodec-l12": {
+     "bits_per_row": 42.884,
+     "median_ns_per_row": 27.2,
+     "ci95": [
+      27.1,
+      27.26
+     ],
+     "min": 26.9,
+     "max": 27.95,
+     "runs": 20
+    },
+    "arrow-lz4": {
+     "bits_per_row": 107.913,
+     "median_ns_per_row": 14.66,
+     "ci95": [
+      14.38,
+      15.3
+     ],
+     "min": 14.07,
+     "max": 16.25,
+     "runs": 20
+    }
+   }
+  },
+  "itch:2": {
+   "rows": 394502,
+   "formats": {
+    "ours-ordc-c": {
+     "bits_per_row": 34.175,
+     "median_ns_per_row": 73.54,
+     "ci95": [
+      72.95,
+      73.66
+     ],
+     "min": 71.89,
+     "max": 75.05,
+     "runs": 20
+    },
+    "pcodec-l12": {
+     "bits_per_row": 46.101,
+     "median_ns_per_row": 20.94,
+     "ci95": [
+      20.84,
+      21.04
+     ],
+     "min": 20.71,
+     "max": 22.21,
+     "runs": 20
+    },
+    "arrow-lz4": {
+     "bits_per_row": 110.159,
+     "median_ns_per_row": 12.13,
+     "ci95": [
+      11.99,
+      12.35
+     ],
+     "min": 11.27,
+     "max": 14.22,
+     "runs": 20
+    }
+   }
+  }
+ }
+}

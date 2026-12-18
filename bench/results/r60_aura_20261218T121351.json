@@ -1,0 +1,54 @@
+{
+ "aura_commit": "b5756a4386fa239347f26b97b0f05eef6974e9e1",
+ "aura_version": "1.0.0",
+ "runs": 15,
+ "results": {
+  "cb_ETH_09": {
+   "rows": 1393128,
+   "ours": {
+    "bytes": 3247799,
+    "bits_per_row": 18.65,
+    "exact": true,
+    "why": "",
+    "write_s": 2.791,
+    "read_ns_per_row": 11.56
+   },
+   "ours-frames": {
+    "bytes": 3248014,
+    "bits_per_row": 18.652,
+    "exact": true,
+    "why": "",
+    "write_s": 3.049,
+    "read_ns_per_row": 33.6,
+    "read_minus_ours_ci": [
+     19.04,
+     25.19
+    ]
+   },
+   "aura": {
+    "bytes": 3525331,
+    "bits_per_row": 20.244,
+    "exact": true,
+    "why": "",
+    "write_s": 0.302,
+    "read_ns_per_row": 16.07,
+    "read_minus_ours_ci": [
+     1.76,
+     6.62
+    ]
+   },
+   "aura-small": {
+    "bytes": 3488675,
+    "bits_per_row": 20.034,
+    "exact": true,
+    "why": "",
+    "write_s": 0.379,
+    "read_ns_per_row": 25.16,
+    "read_minus_ours_ci": [
+     11.83,
+     14.98
+    ]
+   }
+  }
+ }
+}

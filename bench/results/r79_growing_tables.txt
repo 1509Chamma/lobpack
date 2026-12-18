@@ -1,0 +1,18 @@
+Round 79 (18 Dec 2026, dev data). obf 0.27.8.
+Distinct keys per 10-minute block (mean) against the old table size 2^hb >= 2n+16 (bench: python over all blocks):
+  by_BTC_09 rows 319,954, slots 1,048,576: sizes 6,055, prices 4,319, (size,price) 114,714   max fill 0.14
+  by_BTC_21 266,174 / 786,432 avg: 6,853 / 3,843 / 96,520   0.24
+  by_ETH_10 239,310 / 611,669 avg: 9,950 / 902 / 91,408     0.21
+  by_ETH_21 307,738 / 1,048,576: 10,781 / 999 / 129,727     0.16
+  cb_BTC_09 245,092 / 611,669 avg: 64,531 / 36,669 / 136,631 0.36
+  cb_BTC_21 237,263: 57,543 / 35,211 / 127,800               0.31
+  cb_ETH_09 232,188: 62,931 / 2,471 / 81,981                 0.22
+  cb_ETH_21 240,451: 72,911 / 2,308 / 93,328                 0.22
+Change: tables start at 4,096 slots (calloc) and double when more than half full, rehashing only the current pass's entries.
+Checks: bytes identical on all 8 hours and 1,200 random encodes (slot off/undo x refs off/on, key pools 3 to 10^6, price ranges 80 to
+200,000 ticks); encoder under ASan/UBSan on by_BTC_09 and cb_BTC_09 with and without refs; fuzz6 clean; tests, clean venv, fuzz_files.
+Paired writes (obf6.write, 7 reps, s, new-old 95% CI): by_BTC_09 0.641->0.582 [-0.095,-0.052]; by_BTC_21 0.524->0.421 [-0.110,-0.076];
+by_ETH_10 0.472->0.401 [-0.090,-0.063]; by_ETH_21 0.539->0.494 [-0.065,-0.020]; cb_BTC_09 0.737->0.683 [-0.078,-0.023];
+cb_BTC_21 0.615->0.580 [-0.057,+0.009]; cb_ETH_09 0.500->0.440 [-0.103,-0.049]; cb_ETH_21 0.495->0.436 [-0.063,-0.048].
+write_mem (obf.write, user path): 1 thread W_20261218T175036.json cb_ETH_09 0.48 s / 89 MB, by_BTC_09 0.64 s / 148 MB;
+2 threads W_20261218T175049.json 0.33 s / 155 MB, 0.41 s / 222 MB (0.27.4-era: 0.40 / 181, 0.50 / 247).

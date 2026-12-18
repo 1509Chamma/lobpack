@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use obf, its benchmark or its proofs in your work, please cite it like this."
+title: "obf: compact, lossless storage for limit order book data"
+type: software
+authors:
+  - name: "The lobpack contributors"
+license: MIT
+version: 0.27.8
+date-released: 2026-12-18
+repository-code: "https://github.com/1509Chamma/obf"
+keywords: [limit order book, compression, market data, file format, lossless, Lean]

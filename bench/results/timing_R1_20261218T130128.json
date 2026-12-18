@@ -1,0 +1,203 @@
+{
+ "manifest": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "cores": 2,
+  "python": "3.13.18",
+  "kernel": "6.18.44-fc-v2836",
+  "libs": {
+   "numpy": "2.5.3",
+   "pyarrow": "26.0.1",
+   "pcodec": "1.1.0",
+   "zstandard": "0.26.0",
+   "polars": "2.2.0",
+   "pandas": "3.0.5"
+  },
+  "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "obf_cflags": "-O3 -march=native",
+  "threads": 1,
+  "cache": "hot (bytes in memory)",
+  "time": "2026-12-18T13:00:59Z"
+ },
+ "results": {
+  "itch:6449": {
+   "rows": 3448973,
+   "formats": {
+    "ours-itch-frames": {
+     "bits_per_row": 31.063,
+     "median_ns_per_row": 44.98,
+     "ci95": [
+      43.71,
+      47.61
+     ],
+     "min": 40.82,
+     "max": 51.56,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 41.12,
+     "p95": 51.23,
+     "p99": 51.5,
+     "iqr": 5.86,
+     "cv": 0.0707
+    },
+    "pcodec-l12": {
+     "bits_per_row": 42.884,
+     "median_ns_per_row": 31.02,
+     "ci95": [
+      30.04,
+      31.4
+     ],
+     "min": 28.04,
+     "max": 34.67,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 28.27,
+     "p95": 33.91,
+     "p99": 34.52,
+     "iqr": 2.27,
+     "cv": 0.0571
+    },
+    "arrow-lz4": {
+     "bits_per_row": 107.913,
+     "median_ns_per_row": 16.47,
+     "ci95": [
+      15.55,
+      17.95
+     ],
+     "min": 14.17,
+     "max": 25.48,
+     "runs": 21,
+     "page_faults_median": 2,
+     "p5": 14.96,
+     "p95": 25.14,
+     "p99": 25.41,
+     "iqr": 2.46,
+     "cv": 0.1712
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 61.957,
+     "median_ns_per_row": 82.0,
+     "ci95": [
+      80.26,
+      84.76
+     ],
+     "min": 71.97,
+     "max": 147.55,
+     "runs": 21,
+     "page_faults_median": 4008,
+     "p5": 74.48,
+     "p95": 90.0,
+     "p99": 136.04,
+     "iqr": 6.02,
+     "cv": 0.1773
+    },
+    "vortex-mem": {
+     "bits_per_row": 96.591,
+     "median_ns_per_row": 27.88,
+     "ci95": [
+      26.39,
+      29.58
+     ],
+     "min": 25.17,
+     "max": 35.2,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 25.56,
+     "p95": 31.98,
+     "p99": 34.55,
+     "iqr": 3.78,
+     "cv": 0.0929
+    }
+   }
+  },
+  "itch:2": {
+   "rows": 394502,
+   "formats": {
+    "ours-itch-frames": {
+     "bits_per_row": 32.314,
+     "median_ns_per_row": 44.54,
+     "ci95": [
+      43.39,
+      46.72
+     ],
+     "min": 38.94,
+     "max": 79.59,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 40.23,
+     "p95": 60.02,
+     "p99": 75.68,
+     "iqr": 5.92,
+     "cv": 0.1854
+    },
+    "pcodec-l12": {
+     "bits_per_row": 46.101,
+     "median_ns_per_row": 27.46,
+     "ci95": [
+      26.68,
+      29.79
+     ],
+     "min": 24.84,
+     "max": 42.92,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 25.77,
+     "p95": 39.21,
+     "p99": 42.18,
+     "iqr": 5.9,
+     "cv": 0.1682
+    },
+    "arrow-lz4": {
+     "bits_per_row": 110.159,
+     "median_ns_per_row": 19.8,
+     "ci95": [
+      18.69,
+      20.49
+     ],
+     "min": 16.66,
+     "max": 32.8,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 17.25,
+     "p95": 28.26,
+     "p99": 31.89,
+     "iqr": 2.78,
+     "cv": 0.1931
+    },
+    "parquet-zstd3": {
+     "bits_per_row": 69.815,
+     "median_ns_per_row": 88.97,
+     "ci95": [
+      87.69,
+      96.29
+     ],
+     "min": 78.78,
+     "max": 151.32,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 80.18,
+     "p95": 113.49,
+     "p99": 143.75,
+     "iqr": 9.17,
+     "cv": 0.1656
+    },
+    "vortex-mem": {
+     "bits_per_row": 96.971,
+     "median_ns_per_row": 32.41,
+     "ci95": [
+      29.96,
+      34.05
+     ],
+     "min": 27.66,
+     "max": 51.34,
+     "runs": 21,
+     "page_faults_median": 0,
+     "p5": 28.92,
+     "p95": 47.39,
+     "p99": 50.55,
+     "iqr": 5.13,
+     "cv": 0.1833
+    }
+   }
+  }
+ }
+}

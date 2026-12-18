@@ -1,0 +1,8 @@
+by_BTC_09: same bytes True; write old 0.653 new 0.670 s, diff CI [-0.006,+0.018]
+by_BTC_21: same bytes True; write old 0.591 new 0.593 s, diff CI [-0.000,+0.009]
+by_ETH_10: same bytes True; write old 0.468 new 0.470 s, diff CI [-0.005,+0.003]
+by_ETH_21: same bytes True; write old 0.673 new 0.672 s, diff CI [-0.014,+0.023]
+cb_BTC_09: same bytes True; write old 0.734 new 0.671 s, diff CI [-0.107,+0.101]
+cb_BTC_21: same bytes True; write old 0.699 new 0.657 s, diff CI [-0.077,+0.009]
+cb_ETH_09: same bytes True; write old 0.468 new 0.396 s, diff CI [-0.077,-0.058]
+cb_ETH_21: same bytes True; write old 0.625 new 0.573 s, diff CI [-0.122,-0.004]

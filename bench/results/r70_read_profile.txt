@@ -1,0 +1,11 @@
+Round 70 (18 Dec 2026, dev data). obf 0.27.3, no code change.
+Round-robin, 21 rounds, 1 thread, quiet machine (timing_R1_20261218T151610.json levels, T151633.json ITCH), ns/row or /event:
+  cb_ETH_09  ours 8.17 [7.63,8.31]  noverify 7.18  Pcodec 8.68 [8.47,9.01]  Arrow 7.28 [6.49,7.97]  Vortex 9.48  Parquet 25.9
+  by_BTC_09  ours 9.89 [9.67,10.06] noverify 8.98  Pcodec 10.64             Arrow 8.37 [7.92,9.09]  Vortex 11.04 Parquet 22.7
+  QQQ        ours 32.55            Pcodec 24.68  Arrow 13.33  Vortex 23.36  Parquet 64.18
+  AA         ours 30.72            Pcodec 19.89  Arrow 13.45  Vortex 23.42  Parquet 68.65
+The 13:00 session (busier machine) gave every format slower times in the same order.
+Timed alone (paired loop, 31 reps): obf6.read(flat=False) 5.90 / 7.36 ns/row without checksums, +0.13 / +0.24 with them;
+Python glue is negligible (cProfile: all time in obf6_scan). Harness reader adds the exch_us*1000 and int64 count conversions.
+cachegrind (by_BTC_09, read only): slot_run, obf6_scan, huf_dec and size_run2 carry the decode; slot_run is branchless
+(~37 instructions/row, near-zero mispredicts); LL write misses are the output stores. No cheap win found this round.
