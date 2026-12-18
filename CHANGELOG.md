@@ -15,6 +15,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - Decision records (`docs/decisions/`) for the main design choices.
 - A logo, badges, and issue templates for feature requests and research proposals.
 
+**Fixed**
+- The price-level block reader now refuses blocks that set a header flag bit it does not know (bit 17 and bits 20-31
+  are reserved), so a block kind added later can never be misread as an old one.
+
 **Changed**
 - `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
 

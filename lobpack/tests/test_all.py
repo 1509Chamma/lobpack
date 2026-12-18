@@ -1,8 +1,11 @@
 """python -m pytest --pyargs lobpack.tests   (or: python -m lobpack.tests.test_all)"""
-import os, re, numpy as np
+import os, re, struct, numpy as np
+import pytest
 import lobpack
 from lobpack import obf6
 HERE = os.path.dirname(os.path.abspath(__file__))
+BLOCK_FLAGS_AT = 4 + 6 * 8 + 4      # OBF6 block header (docs/SPEC.md): magic, six i64 fields, the stream count, then the u32 flags
+RESERVED_FLAG_BITS = (17, 20, 31)  # one bit of each reserved range a reader must refuse
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
 def test_arrays():
@@ -160,3 +163,16 @@ def test_description_cache_hands_out_copies():
                      price=10_000 + (np.arange(n) % 2) * np.where(np.arange(n) % 2 == 0, -1, 1), size=np.arange(1, n + 1, dtype=np.int64))
     b = frames.write(c); m = frames.meta(b); m['dtypes']['price'] = 'float32'; m['order'].reverse()
     r = frames.read(b); assert list(r) == list(c) and all(np.array_equal(r[k], c[k]) for k in c) and r['price'].dtype == np.asarray(c['price']).dtype
+
+
+def test_reader_refuses_blocks_with_unknown_flag_bits():
+    """a block kind added later (an unknown header flag bit) must be refused, never misread as an old kind"""
+    T = np.array([1_000_000_000, 1_000_050_000], np.int64); ex = T // 1000 - 5
+    buf = bytearray(obf6.write(T, ex, np.array([1, 1]), np.array([1, 1]), np.array([100, 99, 101, 102]), np.array([5, 6, 7, 8])))
+    assert len(obf6.read(bytes(buf))['price']) == 4
+    e, o, _ = obf6._index(bytes(buf))
+    flags_at = o + BLOCK_FLAGS_AT
+    for bit in RESERVED_FLAG_BITS:
+        bad = bytearray(buf); f = struct.unpack_from('<I', bad, flags_at)[0] | (1 << bit); struct.pack_into('<I', bad, flags_at, f)
+        with pytest.raises(ValueError):
+            obf6.read(bytes(bad), verify=False)

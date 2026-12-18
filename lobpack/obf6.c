@@ -214,6 +214,9 @@ static inline __attribute__((always_inline)) i64 cmv(long c,i64 a,i64 b){ __asm_
 #define SEL(c,a,b) ((b)^(((a)^(b))&-(__typeof__(b))(c)))
 static inline u64 ds(int s,int D,R*r){ if(__builtin_expect(s<D,1))return s; int b=s-D+1; REFILL(*r); return ((1ull<<(b-1))|TAKE(*r,b-1))+D-1; }
 typedef struct __attribute__((packed)) { char magic[4]; i64 M,n,t0,bdrv,blat,scale; u32 ns,BS; } Hdr;
+/* Header flag bits this reader understands: 0-15 (sg, sl), 16 (price references), 18 (exchange time by step), 19 (step in
+   thousands). Any other bit marks a block kind added later, which this reader must refuse (docs/SPEC.md, block header). */
+#define OBF6_UNKNOWN_FLAGS 0xFFF20000u
 long obf6_rows(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.n; }
 static struct{void*p;long cap;ZSTD_DCtx*z;} pool[8]; static volatile int plock;
 static void*slab_get(long need,long*cap,ZSTD_DCtx**z){ while(__sync_lock_test_and_set(&plock,1)); void*p=0; *z=0; for(int i=0;i<8;i++)if(pool[i].p){p=pool[i].p;*cap=pool[i].cap;*z=pool[i].z;pool[i].p=0;break;} __sync_lock_release(&plock);
@@ -314,6 +317,7 @@ long obf6_scan(const u8*buf,long len,i64*restrict recv,i64*restrict exch,u8*rest
   { long off=sizeof h+9*NS, cap=8*(n+M)+4096;   // every stream must lie inside the block, and none may claim more bytes than the rows and messages could need
     for(int i=0;i<NS;i++){ fl[i]=d[0];memcpy(&st[i],d+1,4);memcpy(&raw[i],d+5,4);d+=9;tot+=raw[i]+PAD; off+=st[i];
       if(off>len||(long)raw[i]>cap||(fl[i]!=0&&fl[i]!=2&&fl[i]!=3)||(fl[i]==0&&raw[i]!=st[i])||(fl[i]==3&&st[i]<1))return -1; } }
+  if(h.BS&OBF6_UNKNOWN_FLAGS)return -1;   // a block kind this reader does not know: refuse it rather than misread it
   long nk=raw[10]; int sg=h.BS&255,sl=(h.BS>>8)&255,RW=10+sg+sl; const u64 mg=(1ull<<sg)-1,ml=(1ull<<sl)-1; long te=0; u64 rp=0;
   if(sg>20||sl>20||(long)raw[0]!=M||(long)raw[2]!=M||(long)raw[4]!=M||(long)raw[5]!=M||(long)raw[7]*8<M*RW||nk>n||(long)raw[9]>n||(raw[14]&1))return -1;
   long need=tot+PAD+SLACK+(M+2)*16+(n+136)*11+(n+72)*(8+4+4)+(nk+72)*(4+4+1+1)+4*SLOTS*8+64*17;

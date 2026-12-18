@@ -20,7 +20,9 @@ Blocks are independent: any block can be decoded without the others. The writer 
     "OBB6" | i64 M messages | i64 n rows | i64 t0 | i64 min_gap | i64 min_delay | i64 scale | u32 21 | u32 flags
     | 21 x { u8 kind, u32 stored bytes, u32 raw bytes } | the 21 stream bodies, back to back
 flags: bits 0-7 `sg`, bits 8-15 `sl` (section 5), bit 16 set if price references are used (section 7), bit 18 set if the exchange
-time is coded by its step and bit 19 if that step is in units of 1000 (section 5). Bit 17 is unused.
+time is coded by its step and bit 19 if that step is in units of 1000 (section 5). Bit 17 and bits 20 to 31 are reserved: a
+reader must refuse a block that sets any of them, so that a block kind added later is never misread as an old one (readers
+of 0.28.0 and earlier did not check this).
 Stream kind 0: stored as is. Kind 3: one byte, repeated `raw` times. Kind 2: Huffman (section 4).
 Every bit stream ends with 8 zero bytes that are part of it.
 
