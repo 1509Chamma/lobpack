@@ -15,3 +15,6 @@ bench/data/
 *.obf6
 !lobpack/tests/*.obf6
 !lobpack/tests/golden/*
+
+# documentation site (mkdocs build)
+site/

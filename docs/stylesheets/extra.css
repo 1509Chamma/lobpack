@@ -1,0 +1,51 @@
+/* Colours from the logo (docs/assets/logo.svg): navy #14213d, teal #2ec4b6 (bids), coral #ff6b6b (asks), cream #f4f1de. */
+
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #14213d;
+  --md-primary-fg-color--light: #2b3a5c;
+  --md-primary-fg-color--dark: #0b1426;
+  --md-primary-bg-color: #f4f1de;
+  --md-primary-bg-color--light: rgba(244, 241, 222, 0.7);
+  --md-accent-fg-color: #e5484d;
+  --md-accent-fg-color--transparent: rgba(255, 107, 107, 0.1);
+  /* a darker teal than the logo's, so links pass contrast on white */
+  --md-typeset-a-color: #0e7c73;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 222;
+  --md-default-bg-color: #0f1830;
+  --md-code-bg-color: #16213f;
+  --md-primary-fg-color: #14213d;
+  --md-primary-fg-color--light: #2b3a5c;
+  --md-primary-fg-color--dark: #0b1426;
+  --md-primary-bg-color: #f4f1de;
+  --md-accent-fg-color: #ff6b6b;
+  --md-accent-fg-color--transparent: rgba(255, 107, 107, 0.1);
+  --md-typeset-a-color: #2ec4b6;
+}
+
+/* the home page's opening lines */
+.lp-hero {
+  text-align: center;
+  margin: 0.5rem 0 1.5rem;
+}
+.lp-hero img {
+  width: 96px;
+}
+.lp-hero .lp-tagline {
+  font-size: 1.15rem;
+  margin: 0.2rem auto 0.8rem;
+  max-width: 38rem;
+}
+
+/* the first row of a comparison table, where lobpack sits */
+.md-typeset table:not([class]) strong {
+  color: var(--md-typeset-a-color);
+}
+
+/* API reference: separate the entries a little more */
+.doc-object + .doc-object {
+  margin-top: 1.5rem;
+}

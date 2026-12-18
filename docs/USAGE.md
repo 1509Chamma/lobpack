@@ -37,6 +37,7 @@ text before it writes anything, and nothing is ever overwritten or deleted. Keep
 | Coinbase BTC-USD 26 Nov, ETH-USD on two days, an hour each | 3.3 to 3.7 MB | 49 to 50% | the same |
 | Bybit orderbook.50, ETH and BTC, 5 hours | 5.1 to 9.0 MB an hour | 34 to 36% | every update, u, seq, cts, pongs |
 | Kraken level3 SOL/USD, 4 hours | 4.7 to 6.3 MB an hour | 36 to 46% (36% when packed after the hour before) | every order event; checksums recomputed |
+
 Licence: MIT (see LICENSE).
 
 The C part uses AVX2 and BMI2 when the processor has them (x86-64 since about 2015) and plain C otherwise: `LOBPACK_CFLAGS="-O3
@@ -90,8 +91,8 @@ The promise runs one way: from 0.25.0 table files store their description compre
 0.25.0 or later to read it, while 0.25.0 reads every older file.
 
 Files packed in the lob1 schema
-carry `"schema": "lob1"` in their META section. Files packed before (Bybit and Coinbase from rounds 14 and 15 on, Kraken from round
-16 on) still unpack through lobpack.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
+carry `"schema": "lob1"` in their META section. Files packed by earlier prototypes (before the Feed interface) still unpack
+through lobpack.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
 with lobpack.obf6. bench/HISTORY.md says what changed when.
 
 ## Messy folders
@@ -116,6 +117,7 @@ which the feed listed the rows. Read compatibility as in the promise above; keep
 Inside a message rows are stored bids best price first, then asks best price first; `write` refuses anything else.
 
 ## Options of write()
+
 | option | what it does | size | read time |
 |---|---|---|---|
 | (none) | every update, in the stored order | 22.70 bits per update (tuning hours) | fastest: about 5 to 6 ns per update in C |
@@ -130,6 +132,7 @@ Inside a message rows are stored bids best price first, then asks best price fir
 `read(..., verify=True)` (the default) checks an XXH64 of the index and of every block read; a damaged file raises ValueError.
 
 ## Where it stands (Coinbase BTC-USD, 50 ms batches, 22 Nov 2026; held-out hours, one thread)
+
 | | bits per update | read, one row per update | read, as written |
 |---|---|---|---|
 | OBF6 | 24.70 and 21.89 | 8.8 and 7.0 ns | 7.6 and 6.0 ns |
@@ -137,6 +140,7 @@ Inside a message rows are stored bids best price first, then asks best price fir
 | Pcodec 1.1.0 (default settings) | 30.20 and 26.81 (as written 29.29 and 26.17) | 10.9 and 11.0 ns | 5.0 and 4.4 ns |
 | Parquet with zstd | about 44.8 | about 33 ns | |
 | the raw recording (JSON lines) | about 357 | | |
+
 The two numbers are the hour sets 7/11/19 and 5/17/23, which were never used for tuning (held7.py). Timings on the test machine
 drift by 30% within an hour, so only numbers measured in the same run compare. Pcodec still reads the as-written layout faster.
 
@@ -159,18 +163,21 @@ The measuring scripts quoted in this README and in bench/HISTORY.md (timing harn
 working folder they were run from, not in this package.
 
 ## A second exchange (Bybit ETHUSDT perpetual, top 50 levels every 20 ms, one hour of 17 Dec 2026, 1.55 million rows)
+
 | | bits per row | read, one row per update | read, as written |
 |---|---|---|---|
 | OBF6 (before the two options above) | 19.54 | | |
 | OBF6 | 15.40 | 10.0 ns | 9.5 ns |
 | Pcodec 1.1.0 | 18.60 as written, 19.67 one row per update | 13.0 ns | 5.6 ns |
 | the recording (zstd JSON lines) | 46.2 | | |
+
 One hour only, and it was used to design the two options, so this is not a held-out number (bybit_test.py, bybit_duel.py).
 The format is 17% smaller than Pcodec here. With one row per update it reads 23% faster than Pcodec; in the as-written layout
 Pcodec is still 1.7 times faster. 94% of the rows here carry a size (51% on Coinbase), and decoding a size is about half the
 reader's work on this feed.
 
 ## Bybit hours the options were not designed on (bybit_held.py; orderbook.50, 11 to 14 Dec 2026)
+
 | | rows | OBF6 bits per row | Pcodec as written | smaller by | read as written, OBF6 / Pcodec | one row per update, OBF6 / Pcodec |
 |---|---|---|---|---|---|---|
 | ETHUSDT 13 Dec 02h | 763,381 | 16.99 | 20.92 | 19% | 9.3 / 5.6 ns | 10.2 / 11.0 ns |
@@ -197,12 +204,14 @@ Kraken level3 lists single orders (add, delete, modify) with a random 16-charact
 It does not fit the price-level model, so it goes through the per-order codec (section ORD2) inside the same container. An id is written once
 (10 bytes); later events name the order by how many events ago it was last seen; a price, quantity or timestamp equal to what is
 known about the order costs a flag; and the CRC32 is recomputed from the book the reader keeps and stored only where that fails.
+
 | recording (SOL/USD) | as recorded | zstd -19 | packed alone | packed with `--after` the hour before |
 |---|---|---|---|---|
 | 12 Dec 04h, 172,240 events (a snapshot arrives at 04:28) | 5.47 MB | 4.42 MB | 2.21 MB, 40% | |
 | 12 Dec 05h, 150,083 events | 4.66 MB | | 2.13 MB, 46% | 1.67 MB, 36% |
 | another day, 172,447 events, no snapshot | 5.55 MB | 4.46 MB | 2.53 MB, 46% | |
 | another day, 193,504 events | 6.26 MB | 5.02 MB | 2.74 MB, 44% | |
+
 The checksum can only be recomputed once the whole book is known: from a snapshot line, or from the book at the end of the hour
 before (`lobpack pack 05.jsonl.zst --after 04.obf6`, which writes that book, 4,261 orders = 87 KB, at the head of the new
 file so it still unpacks alone). With it all 135,582 checksums of hour 05 were recomputed and none stored. What is left in that
@@ -219,11 +228,13 @@ zstd -19, 4.45 MB here without price references. `lobpack pack-dir` packed the d
 `lobpack.pack(text)` turns a recorded Bybit order book hour (JSON lines) into one file and `lobpack.unpack(file)` gives the same
 bytes back (pack checks this itself). Besides the updates the file
 holds Bybit's `u`, `seq` and `cts`, the snapshot flag, and any line that is not a book update (the pongs) as text.
+
 | recording | as recorded (zstd JSON) | zstd -19 of the text | OBF6 | of the recording |
 |---|---|---|---|---|
 | ETHUSDT 17 Dec 04h, 153,003 lines | 8.95 MB | 6.66 MB | 3.24 MB | 36% |
 | ETHUSDT 13 Dec 02h, 120,421 lines | 5.37 MB | 3.95 MB | 1.84 MB | 34% |
 | BTCUSDT 13 Dec 03h, 120,149 lines | 5.13 MB | 3.65 MB | 1.74 MB | 34% |
+
 Packing takes 2 to 5 seconds an hour of data in Python and unpacking under a second. `u`, `seq` and `cts` cost 1.3 to 2.3 bits
 a row on top of the updates (almost all of it is `seq`, which jumps by an unpredictable amount each message).
 

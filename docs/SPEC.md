@@ -140,7 +140,7 @@ lack the qty_ref column and are still read), optionally KLB1, META and LIN1. Qua
 the last 4,096 distinct ones: qty_ref is 0 for a new quantity (then the next value of qty) or 1 + its place in the list.
 A column is coded in one of three ways, whichever is smallest: 7-bit groups then Huffman; high part Huffman and low bits raw; or
 quarter-octave bins (as in section 6) Huffman coded with the bits below the bin packed raw, low bit first.
-This section is described by the code (kraken.py, about 250 lines of Python) rather than here: it is one round old and its
+This section is described by the code (kraken.py, about 250 lines of Python) rather than here: it is new and its
 column coders are placeholders (7-bit groups with Huffman or Zstandard, or a Huffman-coded high part with packed low bits).
 The rules that matter for another implementation: the event code byte is kind (0 add, 1 delete, 2 modify, 3 snapshot entry)
 + 4 if the id was seen before + 8 if the price equals the known one + 16 if the quantity does + 32 * (0 timestamp equals the

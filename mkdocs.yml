@@ -1,0 +1,139 @@
+# The documentation site: `pip install -e ".[docs]"`, then `mkdocs serve` to preview or `mkdocs build --strict` to check.
+# Pages are the Markdown files under docs/; root files (CONTRIBUTING.md, PROOFS.md, CHANGELOG.md, parts of README.md) are
+# included by tools/docs_hooks.py, so every text lives in one place and still reads on GitHub.
+site_name: lobpack
+site_description: Compact, lossless storage for limit order book data, readable from pandas and Polars.
+repo_url: https://github.com/1509Chamma/lobpack
+repo_name: 1509Chamma/lobpack
+edit_uri: edit/main/docs/
+copyright: lobpack contributors, MIT licence
+
+docs_dir: docs
+hooks:
+  - tools/docs_hooks.py
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+  icon:
+    repo: fontawesome/brands/github
+
+extra_css:
+  - stylesheets/extra.css
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - getting-started/index.md
+      - Limit order books in brief: getting-started/order-books.md
+      - Tables in pandas and Polars: getting-started/tables.md
+  - User guide:
+      - user-guide/index.md
+      - Table layouts: user-guide/layouts.md
+      - Recording raw feeds: user-guide/recordings.md
+      - Choosing options: user-guide/options.md
+      - Reading parts of a file: user-guide/partial-reads.md
+      - The per-order layout (experimental): user-guide/per-order.md
+      - Usage notes and measurements: USAGE.md
+  - Benchmarks:
+      - Results: benchmark-results.md
+      - Benchmark your own format: BENCHMARKS.md
+  - Format:
+      - Specification: SPEC.md
+      - Design decisions:
+          - decisions/README.md
+          - decisions/0001-record-decisions.md
+          - decisions/0002-independent-blocks.md
+          - decisions/0003-read-back-every-write.md
+          - decisions/0004-recency-rank-references.md
+          - decisions/0005-name-and-extension.md
+      - Proofs and open problems: proofs.md
+  - API reference:
+      - reference/index.md
+      - Tables: reference/tables.md
+      - Recordings: reference/recordings.md
+      - Venues: reference/venues.md
+      - Benchmarks: reference/benchmarks.md
+  - Contributing:
+      - contributing.md
+      - Engineering rules: ENGINEERING.md
+      - Releasing: RELEASING.md
+      - Changelog: changelog.md
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [.]
+          options:
+            docstring_style: numpy
+            show_source: false
+            show_root_heading: true
+            show_root_full_path: false
+            show_symbol_type_heading: true
+            show_symbol_type_toc: true
+            separate_signature: true
+            show_signature_annotations: true
+            members_order: source
+            heading_level: 2
+            merge_init_into_class: true
+            filters: ["!^_"]
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/1509Chamma/lobpack

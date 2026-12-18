@@ -1,0 +1,53 @@
+name: Docs
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: build the documentation site
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the docs tools
+        # the docs extra of pyproject.toml, without building lobpack: mkdocstrings reads the docstrings from the source
+        run: |
+          python -c "import tomllib; print('\n'.join(tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['docs']))" > "$RUNNER_TEMP/docs.txt"
+          python -m pip install -r "$RUNNER_TEMP/docs.txt"
+      - name: Build (warnings fail the build)
+        run: mkdocs build --strict
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: site/
+          retention-days: 7
+
+  # Publishing the site is the maintainer's decision (GitHub Pages needs the repository to be public, or a paid plan for a
+  # private one). To publish on every push to main: enable Pages with "GitHub Actions" as the source in the repository
+  # settings, then uncomment this job. Until then the built site is kept for a week as the run's "site" artifact.
+  #
+  # deploy:
+  #   name: publish to GitHub Pages
+  #   if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+  #   needs: build
+  #   runs-on: ubuntu-latest
+  #   permissions:
+  #     pages: write
+  #     id-token: write
+  #   environment:
+  #     name: github-pages
+  #     url: ${{ steps.deployment.outputs.page_url }}
+  #   steps:
+  #     - uses: actions/download-artifact@v4
+  #       with:
+  #         name: site
+  #         path: site/
+  #     - uses: actions/upload-pages-artifact@v3
+  #       with:
+  #         path: site/
+  #     - id: deployment
+  #       uses: actions/deploy-pages@v4

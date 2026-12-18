@@ -25,15 +25,37 @@ SCHEMA = 'lob1'
 # ------------------------------------------------------------------------------------------------ what a line can become
 @dataclass
 class Record:
-    """A structured line that is not a book message (a heartbeat, say): its kind, one of the feed's `records`, and its whole numbers."""
+    """A structured line that is not a book message, such as a heartbeat.
+
+    `parse` returns one for a line of a kind listed in the feed's `records`; its fields are then stored as whole numbers
+    instead of text.
+
+    Attributes
+    ----------
+    kind : str
+        The line's kind, one of the keys of the feed's `records`.
+    values : tuple of int
+        The line's whole numbers, one per field that `records` names for the kind, in that order.
+    """
     kind: str
     values: tuple
 
 @dataclass
 class LevelMessage:
-    """One message of a price-level feed. rows: (is_bid, price, size) in the order the feed lists them; size 0 removes the level.
-    Prices and sizes are whole numbers in units of the last decimal the feed writes. extra: the feed's own whole numbers for the
-    message, one per name in the feed's msg_fields."""
+    """One message of a price-level feed: what `LevelFeed.parse` returns and `LevelFeed.render` takes.
+
+    Attributes
+    ----------
+    recv_ns : int
+        When the message was received, in nanoseconds.
+    exch_ns : int
+        The exchange's timestamp for the message, in nanoseconds.
+    rows : list of tuple
+        ``(is_bid, price, size)`` for each level the message changes, in the order the feed lists them. Prices and sizes
+        are whole numbers in units of the last decimal the feed writes; a size of 0 removes the level.
+    extra : tuple of int, default ()
+        The feed's own whole numbers for the message, one per name in the feed's `msg_fields`.
+    """
     recv_ns: int
     exch_ns: int
     rows: list
@@ -43,6 +65,21 @@ ADD, DELETE, MODIFY, ENTRY = 0, 1, 2, 3        # ENTRY: an order listed in a sna
 
 @dataclass
 class OrderEvent:
+    """One event of a per-order feed: an order added, deleted or modified, or listed in a snapshot.
+
+    Attributes
+    ----------
+    is_bid : bool
+        True for a buy order.
+    kind : int
+        ``lobpack.ADD`` (0), ``DELETE`` (1), ``MODIFY`` (2) or ``ENTRY`` (3, an order listed in a snapshot).
+    order_id : bytes
+        The order's id as the feed writes it; the venue turns it into fixed-size bytes for storage.
+    price, qty : int
+        Whole numbers in units of the feed's last decimal.
+    ts_ns : int
+        The event's timestamp in nanoseconds.
+    """
     is_bid: bool
     kind: int
     order_id: bytes          # as the feed writes it (the adapter turns it into fixed-size bytes for storage)
@@ -52,7 +89,21 @@ class OrderEvent:
 
 @dataclass
 class OrderMessage:
-    """One message of a per-order feed. snapshot: the message replaces the whole book. checksum: the feed's own check value, or None."""
+    """One message of a per-order feed: what `OrderFeed.parse` returns and `OrderFeed.render` takes.
+
+    Attributes
+    ----------
+    recv_ns : int
+        When the message was received, in nanoseconds.
+    ts_ns : int
+        The exchange's timestamp for the message, in nanoseconds.
+    snapshot : bool
+        True if the message replaces the whole book; its events are then ``ENTRY`` events listing every order.
+    checksum : int or None
+        The feed's own check value for the message, or None if it has none.
+    events : list of OrderEvent
+        The message's events, in the order the feed lists them.
+    """
     recv_ns: int
     ts_ns: int
     snapshot: bool
@@ -61,9 +112,20 @@ class OrderMessage:
 
 # ------------------------------------------------------------------------------------------------ the abstract interface
 class Feed(ABC):
-    """One venue's recording format. Subclass LevelFeed or OrderFeed, not this.
-    Class attributes: name (unique, short), records {kind: (field, ...)} for structured lines other than book messages.
-    An instance is made from the meta dict that configure() returns, both when packing and when unpacking."""
+    """One venue's recording format: the base of `LevelFeed` and `OrderFeed`. Subclass one of those, not this.
+
+    A venue says how one line of its recording becomes a message and back again; storing it, checking that every line comes
+    back exactly, loading as arrays and the command line are shared. An instance is made from the dict that `configure`
+    returns, both when packing and when unpacking, and keeps it as ``self.meta``.
+
+    Attributes
+    ----------
+    name : str
+        A short, unique name for the venue, stored in every file it packs (``'coinbase'``, say).
+    records : dict of str to tuple of str
+        Structured lines that are not book messages, such as heartbeats: ``{kind: (field, ...)}``. `parse` returns a
+        `Record` for them, and their fields are stored as whole numbers instead of text.
+    """
     name = None
     model = None
     records = {}
@@ -91,14 +153,56 @@ class Feed(ABC):
         """The inverse of parse: the line again, as bytes with its newline."""
 
 class LevelFeed(Feed):
-    """A feed of price levels. msg_fields: names of the whole numbers in LevelMessage.extra.
-    refs: let prices name earlier rows (smaller files where orders come and go at the same prices, as on Coinbase)."""
+    r"""A venue whose feed sends price levels: "the size at price p is now q".
+
+    Implement `sniff`, `configure`, `parse` and `render`; `parse` returns a `LevelMessage`. Coinbase ``level2`` and Bybit
+    ``orderbook`` are built in this way (``lobpack/venues/``).
+
+    Attributes
+    ----------
+    msg_fields : tuple of str
+        Names of the feed's own whole numbers per message, such as sequence numbers, in the order of `LevelMessage.extra`.
+    refs : bool
+        Let a price name an earlier row. This makes files smaller where orders come and go at the same prices, as on
+        Coinbase.
+
+    Examples
+    --------
+    A complete venue for a made-up feed whose lines look like ``TOY,1000,990,B:100:1;S:101:7``:
+
+    >>> import re, lobpack
+    >>> @lobpack.register
+    ... class Toy(lobpack.LevelFeed):
+    ...     name = "toy-doc"
+    ...     @classmethod
+    ...     def sniff(cls, head): return head[:4] == b"TOY,"
+    ...     @classmethod
+    ...     def configure(cls, lines): return dict(symbol="TOY", price_decimals=0, size_decimals=0)
+    ...     def parse(self, line):
+    ...         m = re.match(rb"TOY,(\d+),(\d+),(.*)\n\Z", line)
+    ...         if not m: return None
+    ...         rows = [(r[:1] == b"B", int(r.split(b":")[1]), int(r.split(b":")[2])) for r in m.group(3).split(b";")]
+    ...         return lobpack.LevelMessage(int(m.group(1)), int(m.group(2)), rows)
+    ...     def render(self, msg):
+    ...         rows = b";".join(b"%s:%d:%d" % (b"B" if b else b"S", p, q) for b, p, q in msg.rows)
+    ...         return b"TOY,%d,%d,%s\n" % (msg.recv_ns, msg.exch_ns, rows)
+    """
     model = 'levels'
     msg_fields = ()
     refs = False
 
 class OrderFeed(Feed):
-    """A feed of single orders. id_size: bytes an order id takes in storage."""
+    """A venue whose feed sends single orders: "order X was added, changed or deleted".
+
+    Implement `sniff`, `configure`, `parse`, `render`, `id_to_bytes` and `id_from_bytes`; `parse` returns an
+    `OrderMessage`. The writer and the reader both keep the book (an `OrderBook`), so a venue can also give `checksum` to have
+    the feed's own check values recomputed instead of stored. Kraken ``level3`` is built in this way.
+
+    Attributes
+    ----------
+    id_size : int
+        How many bytes an order id takes in storage.
+    """
     model = 'orders'
     id_size = None
 
@@ -129,7 +233,23 @@ class OrderFeed(Feed):
 
 REGISTRY = {}
 def register(cls):
-    """Class decorator: makes a venue known to pack, unpack, load and the command line."""
+    """Class decorator that makes a venue known to `pack`, `unpack`, `load` and the command line.
+
+    Parameters
+    ----------
+    cls : type
+        A subclass of `LevelFeed` or `OrderFeed` with a `name` no other registered venue uses.
+
+    Returns
+    -------
+    type
+        `cls` itself, so this can be used as a decorator.
+
+    Raises
+    ------
+    ValueError
+        If the class has no name, or a venue of that name is already registered.
+    """
     if not cls.name or cls.name in REGISTRY: raise ValueError('a venue needs a unique name')
     REGISTRY[cls.name] = cls
     return cls
@@ -282,14 +402,57 @@ class _Side:
             for e in s.lv.pop(s.keys.pop()): where.pop(e[0], None)
 
 class OrderBook:
-    """The book a per-order feed describes, kept by the reader and the writer alike. levels(is_bid, n) gives the n best price
-    levels, each a list of [order_id, token, price, qty] in queue order (asks from the lowest price, bids from the highest)."""
+    """The book a per-order feed describes, kept by the reader and the writer alike.
+
+    An `OrderFeed`'s `checksum` receives one, to recompute the feed's check value from the book.
+
+    Parameters
+    ----------
+    feed : OrderFeed
+        The venue; its `depth`, `order_token` and `modify_keeps_place` decide how the book is kept.
+    """
     def __init__(b, feed): b.feed = feed; b.dep = feed.depth(); b.reset()
-    def reset(b): b.bid = _Side(-1); b.ask = _Side(1); b.where = {}; b.ts = {}
+
+    def reset(b):
+        """Empty the book."""
+        b.bid = _Side(-1); b.ask = _Side(1); b.where = {}; b.ts = {}
+
     def levels(b, is_bid, n):
+        """The `n` best price levels of one side.
+
+        Parameters
+        ----------
+        is_bid : bool
+            True for the bids, False for the asks.
+        n : int
+            How many levels.
+
+        Returns
+        -------
+        list of list
+            Best level first (bids from the highest price, asks from the lowest); each level is a list of
+            ``[order_id, token, price, qty]`` in queue order, where ``token`` is what the feed's `order_token` returned.
+        """
         s = b.bid if is_bid else b.ask
         return [s.lv[k] for k in s.keys[:n]]
     def apply(b, is_bid, kind, oid, p, q, ts):
+        """Apply one event to the book.
+
+        Parameters
+        ----------
+        is_bid : bool
+            True for a buy order.
+        kind : int
+            ``ADD``, ``DELETE``, ``MODIFY`` or ``ENTRY``. A modify that the feed's `modify_keeps_place` allows at the same
+            price changes the quantity in place; any other modify moves the order to the back of its new level, and a modify of
+            an order not in the book is ignored.
+        oid : bytes
+            The order's id.
+        p, q : int
+            Price and quantity, in units of the feed's last decimal.
+        ts : int
+            The event's timestamp in nanoseconds.
+        """
         side = b.bid if is_bid else b.ask; w = b.where.get(oid)
         if kind == DELETE:
             if w: del b.where[oid]; w[0].remove(oid, w[1])
@@ -300,8 +463,10 @@ class OrderBook:
             if w: del b.where[oid]; w[0].remove(oid, w[1])
             side.add(oid, p, q, b.feed.order_token(p, q), b.where); b.ts[oid] = ts
     def end_of_message(b):
+        """Cut each side to the feed's `depth`, if it has one; called after every message."""
         if b.dep: b.bid.truncate(b.dep, b.where); b.ask.truncate(b.dep, b.where)
     def orders(b):
+        """Every order in the book, as ``(is_bid, order_id, price, qty, ts_ns)``: bids best first, then asks best first."""
         return [(sd is b.bid, e[0], e[2], e[3], b.ts[e[0]]) for sd in (b.bid, b.ask) for k in sd.keys for e in sd.lv[k]]
 
 # ------------------------------------------------------------------------------------------------ per-order codec
@@ -458,10 +623,45 @@ def _feed_of(buf):
     return cls(meta), meta
 
 def pack(text, venue=None, after=None):
-    """A recording (bytes of JSON lines, or any line-based text a registered venue knows) -> the packed file.
-    venue: a registered name, or None to recognise it. after: for per-order feeds, the packed file of the recording that ends where
-    this one starts; its final book is written at the head of this file so the feed's checksums need not be stored.
-    Raises ValueError if the result would not give the text back exactly."""
+    """Pack a raw feed recording into a lobpack file that gives the same bytes back.
+
+    Every line is parsed by the venue and rendered again; a line that does not come back exactly is kept as text, so nothing
+    is ever lost. The packed file is unpacked and compared with `text` before this returns.
+
+    Parameters
+    ----------
+    text : bytes
+        The recording: JSON lines, or any line-based text a registered venue knows. Decompress ``.zst`` recordings first
+        (the command line does this for you).
+    venue : str, optional
+        The name of a registered venue. By default the venue is recognised from the first lines.
+    after : bytes, optional
+        Per-order feeds only: the packed file of the recording that ends where this one starts. Its final book is written
+        at the head of the new file, so the feed's checksums can be recomputed instead of stored, and the new file still
+        unpacks on its own.
+
+    Returns
+    -------
+    bytes
+        The packed file.
+
+    Raises
+    ------
+    ValueError
+        If no registered venue recognises the recording, or the result would not give the text back exactly.
+
+    See Also
+    --------
+    unpack : The recording again.
+    load : The numbers, without making text.
+
+    Examples
+    --------
+    >>> text = open("coinbase_320.jsonl", "rb").read()  # doctest: +SKIP
+    >>> data = lobpack.pack(text)  # doctest: +SKIP
+    >>> lobpack.unpack(data) == text  # doctest: +SKIP
+    True
+    """
     _ensure_venues()
     cls = REGISTRY[venue] if venue else detect(text)
     if cls is None: raise ValueError('no registered venue recognises this recording')
@@ -473,7 +673,25 @@ def pack(text, venue=None, after=None):
     return out
 
 def unpack(buf):
-    """The recording's text, byte for byte. Files packed before the Feed interface are read by lobpack.legacy. A damaged file raises ValueError."""
+    """The recording a file was packed from, byte for byte.
+
+    Files packed by versions before the current recording schema are read too, by ``lobpack.legacy``.
+
+    Parameters
+    ----------
+    buf : bytes
+        A file written by `pack`.
+
+    Returns
+    -------
+    bytes
+        The recording's text, exactly as it was given to `pack`.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged, or was written for a venue that is not installed.
+    """
     try:
         feed, meta = _feed_of(buf)
         if feed is None:
@@ -484,16 +702,61 @@ def unpack(buf):
     except Exception as e: raise ValueError('damaged file (%s)' % type(e).__name__) from e
 
 def meta(buf):
+    """The description of a file written by `pack`, without decoding anything else.
+
+    Parameters
+    ----------
+    buf : bytes
+        The file's bytes.
+
+    Returns
+    -------
+    dict
+        Its venue, symbol and line counts, and whatever the venue's `configure` returned.
+
+    Raises
+    ------
+    ValueError
+        If `buf` is not a lobpack file or is damaged.
+    """
     return json.loads(obf6.sections(buf)[b'META'])
 
 def load(buf, feed_order=False):
-    """The numbers of a packed file, for analysis, without making text. Every result has venue, model, symbol, price_scale and
-    size_scale (multiply a price or size by these to get the feed's own units, e.g. dollars and coins), the feed's per-message
-    columns and its records ({kind: {field: array}}).
-    levels: recv_ns, exch_ns, n_bids, n_asks per message; side, price, size per row (bids best first then asks best first, or the
-            feed's own order with feed_order=True where the file keeps it).
-    orders: recv_ns, ts_ns, is_snapshot, first_event per message; msg, is_bid, kind, order, price, qty, ev_ts_ns per event; ids by
-            order number; start_book (the orders the file starts from) if any. (Per event the timestamp is ev_ts_ns.)"""
+    """The numbers in a file written by `pack`, as numpy arrays, for analysis without making text.
+
+    Parameters
+    ----------
+    buf : bytes
+        A file written by `pack`.
+    feed_order : bool, default False
+        Price-level venues: give the rows of each message in the order the feed listed them, where the file keeps that
+        order, instead of bids best first and then asks best first.
+
+    Returns
+    -------
+    dict
+        Every result has ``venue``, ``model``, ``symbol``, ``price_scale`` and ``size_scale`` (multiply a price or size by
+        these to get the feed's own units, such as dollars and coins), ``columns`` (the venue's own per-message numbers,
+        such as Bybit's ``seq``) and ``records`` (``{kind: {field: array}}``, such as Coinbase's heartbeats).
+
+        Price-level venues (``model == 'levels'``) add, per message, ``recv_ns``, ``exch_ns``, ``n_bids`` and ``n_asks``,
+        and per row ``side``, ``price`` and ``size``.
+
+        Per-order venues (``model == 'orders'``) add, per message, ``recv_ns``, ``ts_ns``, ``is_snapshot`` and
+        ``first_event``; per event ``msg``, ``is_bid``, ``kind`` (0 add, 1 delete, 2 modify, 3 snapshot entry), ``order``,
+        ``price``, ``qty`` and ``ev_ts_ns``; ``ids``, the order ids by order number; and ``start_book``, the orders the
+        file starts from, if any.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged.
+
+    Examples
+    --------
+    >>> d = lobpack.load(open("coinbase_320.obf6", "rb").read())  # doctest: +SKIP
+    >>> dollars = d["price"] * d["price_scale"]  # doctest: +SKIP
+    """
     try: return _load(buf, feed_order)
     except ValueError: raise
     except Exception as e: raise ValueError('damaged file (%s)' % type(e).__name__) from e

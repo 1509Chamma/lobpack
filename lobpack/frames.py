@@ -24,7 +24,7 @@ ITCH = ('ts', 'ref', 'new_ref', 'shares', 'price', 'type', 'side')
 SCHEMA = 'frame1'
 
 class NoSuchColumn(KeyError):
-    """read(columns=...) named a column the file does not have"""
+    """Raised by `read` when `columns` names a column the file does not have; a `KeyError`."""
 
 # ------------------------------------------------------------------------------------------------ helpers
 def _columns(df):
@@ -66,7 +66,24 @@ def _meta_of(secs):
     return None
 
 def meta(src):
-    """the description of a file written by write(), as a dict"""
+    """The description of a file written by `write`.
+
+    Parameters
+    ----------
+    src : str, os.PathLike or bytes
+        A path, or the bytes of a file.
+
+    Returns
+    -------
+    dict
+        The layout (``'levels'``, ``'itch'`` or ``'columns'``), the rows, the columns in order with their dtypes, and, if a
+        table was stored as ``'columns'`` because it broke a rule of its layout, the reason under ``'note'``.
+
+    Raises
+    ------
+    ValueError
+        If the file was not written by `write`.
+    """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     m = _meta_of(obf6.sections(buf))
     if m is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
@@ -305,8 +322,53 @@ def _read_itch(payload, meta, ck=None):
 
 # ------------------------------------------------------------------------------------------------ public API
 def write(df, path=None, layout='auto', coder=None):
-    """Store a pandas or Polars DataFrame (or a dict of arrays). layout: 'auto', 'levels', 'itch' or 'columns'.
-    Returns the file's bytes, and writes them to path if given. The file is read back and compared before this returns."""
+    """Store a pandas or Polars DataFrame, or a dict of numpy arrays, as a lobpack file.
+
+    The file is read back and compared with `df`, column by column, before this returns: if anything differed, an error is
+    raised and nothing is written. A path is written under a temporary name first and then renamed into place.
+
+    Parameters
+    ----------
+    df : pandas.DataFrame, polars.DataFrame or dict of array-like
+        The table. Every column must hold integers, booleans or floats; text columns are not supported yet.
+    path : str or os.PathLike, optional
+        Where to write the file. Leave it out to only get the bytes back.
+    layout : {'auto', 'levels', 'itch', 'columns'}, default 'auto'
+        How to store the table. ``'auto'`` picks ``'levels'`` when the table has the columns ``ts_recv``, ``ts_exch``,
+        ``msg``, ``side``, ``price`` and ``size``, ``'itch'`` when it has ``ts``, ``ref``, ``new_ref``, ``shares``,
+        ``price``, ``type`` and ``side``, and ``'columns'`` otherwise. A table with the ``'levels'`` columns that breaks
+        one of that layout's rules is stored as ``'columns'``, and the file's description records why. The ``'itch'``
+        layout has no such fallback: an event type it does not know raises `ValueError`.
+    coder : {None, 'pcodec', 'lobpack'}, optional
+        ``'itch'`` layout only (experimental): the coder for the event streams. By default Pcodec is used when it is
+        installed and the package's own coder otherwise; ``'lobpack'`` makes a file that reads without Pcodec.
+
+    Returns
+    -------
+    bytes
+        The whole file.
+
+    Raises
+    ------
+    ValueError
+        If the columns differ in length, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
+        ``C``, ``X``, ``D`` or ``U``.
+    TypeError
+        If `df` is not a table, or a column is not numeric.
+
+    See Also
+    --------
+    read, read_pandas, read_polars : Read the file back.
+
+    Examples
+    --------
+    >>> import pandas as pd, lobpack
+    >>> book = pd.DataFrame({"ts_recv": [10, 10, 20], "ts_exch": [9, 9, 19], "msg": [0, 0, 1],
+    ...                      "side": [1, -1, 1], "price": [100.25, 100.30, 100.25], "size": [1.5, 2.0, 0.0]})
+    >>> data = lobpack.write(book, "book.lobpack")
+    >>> lobpack.read_pandas("book.lobpack").equals(book)
+    True
+    """
     c = _columns(df); names = list(c); n = len(next(iter(c.values()))) if c else 0
     if any(len(v) != n for v in c.values()): raise ValueError('columns differ in length')
     if layout == 'auto': layout = 'levels' if set(LEVELS) <= set(c) else 'itch' if set(ITCH) <= set(c) else 'columns'
@@ -362,8 +424,39 @@ def _check_back(out, c, names, layout):
         for k in rest: same(k, np.asarray(c[k]), back[k])
 
 def read(src, columns=None):
-    """A file written by write() (path or bytes) -> {column: numpy array}, in the order written. columns: only these.
-    A damaged file raises ValueError; asking for a column the file does not have raises KeyError."""
+    """Read a file written by `write` into numpy arrays.
+
+    Parameters
+    ----------
+    src : str, os.PathLike or bytes
+        A path, or the bytes of a file.
+    columns : list of str, optional
+        Only these columns. Columns stored by themselves are then not decoded at all; the order-book codec's own columns are
+        decoded together, but only those asked for are returned.
+
+    Returns
+    -------
+    dict of str to numpy.ndarray
+        One array per column, in the order they were written, each with the dtype it was written with.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged or was not written by `write`.
+    KeyError
+        If `columns` names a column the file does not have.
+
+    See Also
+    --------
+    read_pandas, read_polars : The same, as a DataFrame.
+    schema : The columns and dtypes, without decoding any data.
+
+    Examples
+    --------
+    >>> cols = lobpack.read("book.lobpack", columns=["price", "size"])
+    >>> cols["price"]
+    array([100.25, 100.3 , 100.25])
+    """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     try:
         return _read(buf, columns)
@@ -392,16 +485,86 @@ def _read(buf, columns):
     return {k: out[k] for k in names}
 
 def read_pandas(src, columns=None):
+    """Read a file written by `write` into a pandas DataFrame.
+
+    Parameters
+    ----------
+    src : str, os.PathLike or bytes
+        A path, or the bytes of a file.
+    columns : list of str, optional
+        Only these columns (see `read`).
+
+    Returns
+    -------
+    pandas.DataFrame
+        The table as written: same columns, same order, same dtypes, every value exact.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged or was not written by `write`.
+    KeyError
+        If `columns` names a column the file does not have.
+    """
     import pandas as pd
     return pd.DataFrame(read(src, columns))
 
 def read_polars(src, columns=None):
+    """Read a file written by `write` into a Polars DataFrame.
+
+    Parameters
+    ----------
+    src : str, os.PathLike or bytes
+        A path, or the bytes of a file.
+    columns : list of str, optional
+        Only these columns (see `read`).
+
+    Returns
+    -------
+    polars.DataFrame
+        The table as written: same columns, same order, same dtypes, every value exact.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged or was not written by `write`.
+    KeyError
+        If `columns` names a column the file does not have.
+
+    See Also
+    --------
+    scan_polars : A lazy query that decodes only the columns it uses.
+    """
     import polars as pl
     return pl.DataFrame(read(src, columns))
 
 
 def schema(src):
-    """{column: numpy dtype string} of a file written by write(), without decoding any data"""
+    """The columns of a file written by `write` and their dtypes, without decoding any data.
+
+    No column is decoded, but a path is read into memory whole and its sections are checked, so the time and memory this
+    takes grow with the size of the file.
+
+    Parameters
+    ----------
+    src : str, os.PathLike or bytes
+        A path, or the bytes of a file.
+
+    Returns
+    -------
+    dict of str to str
+        Column name to numpy dtype string, in the order the columns were written.
+
+    Raises
+    ------
+    ValueError
+        If the file was not written by `write`.
+
+    Examples
+    --------
+    >>> lobpack.schema("book.lobpack")
+    {'ts_recv': 'int64', 'ts_exch': 'int64', 'msg': 'int64', 'side': 'int64', 'price': 'float64', 'size': 'float64'}
+    """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     meta = _meta_of(obf6.sections(buf))
     if meta is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
@@ -410,9 +573,27 @@ def schema(src):
     return {k: dt[k] for k in meta['order']}
 
 def scan_polars(path):
-    """A Polars LazyFrame over a file written by write(): only the columns a query uses are decoded (columns stored by
-    themselves are skipped entirely; the codec's own columns are decoded together), and rows are handed to Polars in batches.
-    Uses Polars' IO plugin interface, which Polars marks as unstable."""
+    """A Polars LazyFrame over a file written by `write` (experimental).
+
+    Only the columns a query uses are decoded, including columns used only in a filter: columns stored by themselves are
+    skipped entirely, and the order-book codec's own columns are decoded together. Rows are handed to Polars in batches.
+    This uses Polars' IO plugin interface, which Polars marks as unstable, so it may change with Polars.
+
+    Parameters
+    ----------
+    path : str or os.PathLike
+        The file. It is read into memory once, when this is called.
+
+    Returns
+    -------
+    polars.LazyFrame
+
+    Examples
+    --------
+    >>> import polars as pl
+    >>> lf = lobpack.scan_polars("book.lobpack")
+    >>> lf.filter(pl.col("side") == 1).select("price", "size").collect()  # doctest: +SKIP
+    """
     import polars as pl
     from polars.io.plugins import register_io_source
     buf = open(path, 'rb').read(); sch = schema(buf)

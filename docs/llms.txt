@@ -1,0 +1,50 @@
+# lobpack
+
+> lobpack is an open, lossless file format and Python library for limit order book (market depth) data. It stores price-level
+> updates (L2) and individual order events (L3, such as Nasdaq ITCH) in about half the space of Parquet, gives every value
+> back exactly, and reads straight into pandas, Polars or numpy. It can also archive raw exchange feed recordings
+> (Coinbase, Bybit, Kraken) byte for byte.
+
+Use lobpack when you store order book data for research and want smaller files without losing anything: tables of order book
+updates you already have in pandas or Polars, or the JSON lines you record from an exchange's websocket. Do not use it for
+general tables with text columns (not supported yet), or where another tool must read the files: it is a young format, still
+experimental until peer review. Its price-level and column layouts are stable (files keep reading in later versions); the
+per-order `itch` layout is experimental. Linux on x86-64 only for now.
+
+Install from a copy of the repository (not on PyPI yet): `pip install ".[pandas]"`, or `".[pandas,itch]"` to add Pcodec.
+
+The whole table API is two calls:
+
+```python
+import lobpack
+lobpack.write(df, "book.lobpack")          # pandas or Polars DataFrame, or dict of numpy arrays; read back and checked first
+df = lobpack.read_pandas("book.lobpack")   # or lobpack.read_polars(...), or lobpack.read(...) for {column: numpy array}
+```
+
+A table with the columns `ts_recv`, `ts_exch` (int ns), `msg` (int, shared by the rows of one feed message), `side` (1 bid,
+-1 ask), `price` and `size` (integers or exact decimals; size 0 removes the level) is stored with the price-level codec. Any
+other table of integer, boolean or float columns is stored column by column. Extra columns are kept. Raw recordings use the
+command line: `lobpack pack FILE.jsonl.zst`, `lobpack unpack FILE.obf6`, `lobpack pack-dir IN OUT`.
+
+## Docs
+
+- [Getting started](https://github.com/1509Chamma/lobpack/blob/main/docs/getting-started/tables.md): writing and reading pandas and Polars tables
+- [Table layouts](https://github.com/1509Chamma/lobpack/blob/main/docs/user-guide/layouts.md): the columns and rules of each layout
+- [Recording raw feeds](https://github.com/1509Chamma/lobpack/blob/main/docs/user-guide/recordings.md): the command line, venues and adding a venue
+- [Reading parts of a file](https://github.com/1509Chamma/lobpack/blob/main/docs/user-guide/partial-reads.md): columns, schema and lazy Polars scans
+- [Table API source and docstrings](https://github.com/1509Chamma/lobpack/blob/main/lobpack/frames.py): write, read, read_pandas, read_polars, scan_polars, schema
+- [Recording API source and docstrings](https://github.com/1509Chamma/lobpack/blob/main/lobpack/lob.py): pack, unpack, load, register, LevelFeed, OrderFeed
+- [Benchmark API source and docstrings](https://github.com/1509Chamma/lobpack/tree/main/lobpack/benchmarks): Format, run, scoreboard, BenchmarkConfig, data
+
+## Reference
+
+- [Format specification](https://github.com/1509Chamma/lobpack/blob/main/docs/SPEC.md): every byte of the file
+- [Benchmarks](https://github.com/1509Chamma/lobpack/blob/main/docs/benchmark-results.md): sizes and speeds against Parquet, Arrow and Pcodec, with sources
+- [Benchmarking a storage format](https://github.com/1509Chamma/lobpack/blob/main/docs/BENCHMARKS.md): `python -m lobpack.benchmarks`, config files and adding your own format
+
+## Optional
+
+- [Usage notes and measurements](https://github.com/1509Chamma/lobpack/blob/main/docs/USAGE.md)
+- [Design decisions](https://github.com/1509Chamma/lobpack/tree/main/docs/decisions)
+- [Proofs and open problems](https://github.com/1509Chamma/lobpack/blob/main/PROOFS.md)
+- [Changelog](https://github.com/1509Chamma/lobpack/blob/main/CHANGELOG.md)

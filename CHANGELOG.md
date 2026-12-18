@@ -14,6 +14,12 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   definition of done, checked in CI by `tools/check_commit_msg.py` and `ruff`.
 - Decision records (`docs/decisions/`) for the main design choices.
 - A logo, badges, and issue templates for feature requests and research proposals.
+- A documentation site built with MkDocs Material from the existing Markdown files: getting started, a user guide, benchmarks,
+  the format specification, design decisions, proofs and an API reference generated from the docstrings (`lobpack.benchmarks`
+  included, beside the guide to benchmarking your own format), plus an `llms.txt` for AI agents. It states two known limits:
+  in a `columns` float column of exact decimals `-0.0` reads back as `0.0`, and an `itch` table with an event type other than
+  `AFECXDU` raises `ValueError` rather than falling back to `columns`. `pip install ".[docs]"` and `mkdocs serve` to preview it; CI builds it on every push.
+- Fuller docstrings for the public functions and the venue classes.
 
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bit 17 and bits 20-31

@@ -124,6 +124,7 @@ pip install ".[pandas,itch]"     # with pandas, Polars and Pcodec for the per-or
 ```
 
 `docs/USAGE.md` covers the command line, packing raw recordings, adding a new venue and every option.
+The same and more is in the documentation site, built from `docs/` with `pip install ".[docs]"` and `mkdocs serve`.
 
 ## Open problems and proofs
 

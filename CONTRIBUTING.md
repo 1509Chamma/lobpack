@@ -44,6 +44,18 @@ Any change to what is written to disk needs all of these:
 
 Old files must keep reading. See `docs/RELEASING.md`.
 
+## Documentation
+
+The documentation site is built with MkDocs Material from the Markdown files in `docs/` and a few root files (`README.md`,
+`CONTRIBUTING.md`, `PROOFS.md`, `CHANGELOG.md`), which `tools/docs_hooks.py` includes so that each text lives in one place. The
+API reference is generated from the docstrings, written in the numpy style.
+
+```bash
+python -m pip install -e ".[docs]"
+mkdocs serve                                # preview at http://127.0.0.1:8000
+mkdocs build --strict                       # what CI runs: any warning, such as a broken link, fails the build
+```
+
 ## Benchmarks
 
 Speed and size claims must come from the benchmark harness, with held-out data and the rules in `bench/DESIGN.md` (repeated runs, confidence intervals, cold and hot reads reported separately, every rival format at its own best settings). Please don't add numbers to the README that the harness did not produce.
