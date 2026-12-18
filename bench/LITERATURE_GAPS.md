@@ -57,6 +57,14 @@ Attack: encode and decode every book event of a whole ITCH day (all 8,695 stocks
 cache misses as the live set grows, and try cache-aware layouts (per-stock slot pools, prefetching the referenced order).
 This folds into the planned size-scaling round.
 
+**Measured (results/r84b_market_scale.txt, one pass over all 363M book events of the ITCH day).** Live orders across the whole
+market peak at 1.74 million, while the largest single book (AAPL) peaks at 42,774 and the median stock at 114, so per-stock
+replay works on a set about 41 times smaller than an interleaved whole-market replay. Survival between checkpoints follows book
+depth, not activity: books under 512 live orders keep 58-65% across 2^14 of their own events, books over 4,096 keep 95-97%, and
+busy ETFs such as IWM churn at about 50%. Weighted by checkpoint bytes, delta checkpoints cost 11.8% of full ones at 2^14 and
+13.2% at 2^16 over the 2,038 stocks with enough events. Recency is near universal: 96.0% of referencing events name one of the
+stock's 64 newest live orders (median rank 6). Still open: replay speed and cache behaviour at this scale (no timing was run).
+
 ### 3. Static fast coders against adaptive context coders on book residuals (high fit, testable, medium effort)
 
 Pcodec, FastLanes and this format use static per-chunk codes so that decoding is fast; itchpress uses adaptive context
@@ -75,8 +83,8 @@ entropy bound, so the paper can say how close the timestamp stream is to the flo
 
 Status (round 66, dev data): measured. Under adaptive models that include their learning cost (iid bins, previous gap,
 event type and previous type, two previous gaps, and an online mix of five), the best model codes QQQ gaps in 20.04 bits an
-event and AA in 20.84, against 20.43 and 21.29 in lobpack 0.27.0 and 20.23 (QQQ) in itchpress. The raw low bits are uniform.
-So lobpack sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
+event and AA in 20.84, against 20.43 and 21.29 in obf 0.27.0 and 20.23 (QQQ) in itchpress. The raw low bits are uniform.
+So obf sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
 own learning cost. Cross-stock context in a whole-day file is still untested. See results/r66_timestamp_floor.txt.
 
 ### 5. Choosing encodings for serially correlated blocks by exact cost (medium fit, testable, low effort)
@@ -113,6 +121,13 @@ are larger than the snapshots, because every move of the best price shifts the w
 returns whole snapshots but stores, per block, whichever is smaller: the snapshot or its changes, with the window shift coded as a
 single offset rather than as removals and additions. Prior art to check: delta coding of successive snapshots in time-series
 databases and in video coding (key frames and predicted frames).
+
+**Measured (results/r84a_snapshot_layout.txt, sizes only).** Choosing per block between whole snapshots and changes, with the
+first message of a changes block a full key frame, gives 3.07x on Coinbase full depth every second (2,571 to 838 KB an hour,
+3.7x below Parquet's whole snapshots) and 1.92x every 5 s, 6.4% at top 50 every second, and nothing at top 10, where every level's
+size changes within a second and sizes are most of the file. Coding the window shift as one offset cuts rows but only 2.5-3.3% of
+bytes; remembering levels that left the window gains 0-1.4%. A production version needs a changes-block kind (flag bit 17 is
+free), the window depth in the file description and a small shift stream.
 
 ## Also noted
 

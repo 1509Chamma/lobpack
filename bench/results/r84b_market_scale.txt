@@ -1,0 +1,199 @@
+Round 84b (research): the live book at full-market scale. Nasdaq TotalView-ITCH 5.0, 30 Jan 2019, all 8,695 stocks, one streaming pass.
+Hypotheses written before measuring: bench/proto/r84b/HYPOTHESES.md. Program: bench/proto/r84b/mkt.c (gcc -O3 -march=native); aggregation:
+agg.py, agg2.py. Raw per-stock table: proto/r84b/full/stocks.tsv; live-order curve every minute: full/curve.tsv; rank histograms: full/hist.bin.
+No timings of the format were taken.
+
+Method. One global open-addressing hash (ref -> add sequence number, remaining shares) replays every book; per stock, the live set is a
+bitmap over that stock's add sequence numbers with a Fenwick tree over its words, so recency rank (1 = newest, = ordc.c's 1 + live orders
+added later) and "orders live now that were live at the previous checkpoint" (= live orders with seq <= the seq at that checkpoint;
+an order cannot come back) are exact prefix counts. Orders leave on D, on U (the new ref is a new order, as in the codec), and when E/C/X
+take their remaining shares to zero. Checkpoints sit after every K-th event of the stock's own stream (K = 2^14, 2^16); survival is
+averaged over consecutive checkpoint pairs per stock (as round 80) and also pooled. Delta estimate (chained, each against the previous
+checkpoint) = 1 bit per previous live order + 35 bits per new live order; full = 35 bits per live order. Round 80's delta also paid for
+changed sizes and used real coded sizes, so these deltas are a little optimistic.
+
+Validation. On the extracted QQQ file: mean live at 2^14 checkpoints 6,580 (r80 ~6,600); survival 94.6% / delta 6.4% at 2^14 (r80 95% / 6%),
+93.8% / 9.1% at 2^16 (r80 92% / 9%). AA: 62.8% at 2^14 (r80 63%), 51.3% at 2^16 (r80 49%), delta 40% at 2^14 (r80 45%, which includes
+changed sizes). Recency ranks on QQQ's first 400k events match a brute-force Python replay exactly (93.84% within 64, 97.65% within 128).
+Full day: 368,366,634 messages, 363,118,215 book events (matches counts.tsv); 0 unresolved references; 0 duplicate adds; the book is empty
+at the end of the feed.
+
+Q1 WORKING SET
+messages 368,366,634; book events 363,118,215 over 8695 stocks; refs never unresolved: 0; live orders at end of feed: 0
+global live-order peak 1,742,866 at 15:57:46 ET; full checkpoint of it at 35 bits/order = 7.6 MB
+largest per-stock peak 42,774 (AAPL) = 2.45% of global peak; sum of per-stock peaks 1,903,462 = 1.09x global peak
+per-stock peak live orders, percentiles over 8,695 stocks: p10 39, p25 58, p50 114, p75 209, p90 367, p99 1518, max 42774
+stocks with peak > 10k: 10, > 50k: 0, > 100k: 0
+top 10 per-stock peaks: AAPL 42,774 @15:59:58, AMZN 39,028 @15:59:59, MSFT 22,116 @15:57:23, FB 20,986 @15:59:56, NVDA 18,558 @15:59:58, TSLA 18,306 @15:58:01, AMD 15,286 @15:56:03, NFLX 14,071 @15:59:59, INTC 11,853 @15:58:43, MU 11,059 @15:57:46
+global live curve (time ET: live orders, stocks with >=1 live order):
+  04:00:00          0      0
+  06:00:00      8,388   1212
+  07:00:00      9,152   1300
+  08:00:00     22,019   4478
+  09:00:00     57,706   7499
+  09:30:00    383,789   8669
+  09:35:00  1,513,287   8692
+  09:45:00  1,549,395   8693
+  10:00:00  1,543,696   8694
+  11:00:00  1,629,462   8694
+  12:00:00  1,642,242   8694
+  13:00:00  1,668,478   8694
+  14:00:00  1,513,625   8694
+  15:00:00  1,630,208   8694
+  15:30:00  1,677,237   8694
+  15:55:00  1,698,992   8694
+  16:00:00  1,579,011   8694
+  16:05:00    129,585   5902
+  17:00:00    128,075   5691
+  18:00:00    126,344   5625
+  19:00:00     35,751   4180
+  19:54:00     35,409   4164
+per-stock peak time: share of stocks peaking before 09:30 0.0%, 09:30-10:00 12.6%, 10:00-15:30 47.0%, 15:30-16:00 40.0%, after 16:00 0.4%
+
+Q2 CHECKPOINT SURVIVAL (delta = 1 bit per previous live order + 35 bits per new; full = 35 bits per live order)
+stocks with >= 2^15 events: 2038 (holding 87.4% of book events); with >= 2^17 (two 2^16 checkpoints): 659
+survival per stock = mean over its checkpoint pairs (as r80); pooled = sum survivors / sum live over all pairs of the group; delta = sum delta bits / sum full bits
+ checkpoints every 2^14 of the stock's own events, by MARKET activity decile (D1 = least active 10% of all 8,695 stocks):
+  decile | stocks | events range       | med survival (p10-p90) | pooled surv | med delta/full | pooled delta/full | med mean live
+  D8    |    298 |   22,719-   41,175 |  61.1% (31.7-79.4) |      62.6% |         41.7% |            40.2% |        154
+  D9    |    870 |   41,189-   95,157 |  64.9% (39.6-82.7) |      69.0% |         38.3% |            33.8% |        168
+  D10   |    869 |   95,188-3,448,973 |  62.3% (45.7-88.5) |      91.5% |         40.3% |            11.3% |        286
+  all    |   2037 |                    |  63.3% (41.8-84.5) |      91.1% |         39.6% |            11.8% |        208
+ same, by activity decile WITHIN the eligible stocks (E1 least active):
+  E1    |    203 |   32,768-   37,980 |  58.9% (32.9-79.1) |      61.2% |         43.9% |            41.6% |        156
+  E2    |    204 |   38,010-   44,951 |  63.6% (31.4-82.3) |      65.8% |         39.3% |            37.1% |        158
+  E3    |    204 |   45,015-   53,906 |  65.8% (39.1-82.1) |      70.2% |         37.8% |            32.8% |        154
+  E4    |    204 |   53,924-   65,065 |  65.3% (41.4-84.3) |      70.7% |         37.6% |            32.1% |        170
+  E5    |    203 |   65,073-   80,502 |  65.3% (45.5-83.1) |      70.3% |         37.5% |            32.5% |        172
+  E6    |    204 |   80,582-  102,421 |  63.6% (42.8-80.8) |      66.8% |         39.5% |            36.1% |        181
+  E7    |    204 |  102,671-  144,147 |  65.0% (46.2-87.9) |      74.5% |         37.8% |            28.4% |        220
+  E8    |    204 |  144,324-  223,377 |  60.0% (44.6-84.7) |      73.0% |         42.8% |            29.8% |        232
+  E9    |    204 |  223,733-  348,186 |  61.4% (47.1-87.3) |      76.2% |         41.6% |            26.7% |        294
+  E10   |    203 |  350,075-3,448,973 |  64.3% (47.1-94.2) |      93.6% |         37.1% |             9.3% |        448
+ checkpoints every 2^16 of the stock's own events, by MARKET activity decile (D1 = least active 10% of all 8,695 stocks):
+  decile | stocks | events range       | med survival (p10-p90) | pooled surv | med delta/full | pooled delta/full | med mean live
+  D10   |    659 |   95,188-3,448,973 |  51.3% (29.1-85.3) |      89.7% |         51.8% |            13.2% |        304
+  all    |    659 |                    |  51.3% (29.1-85.3) |      89.7% |         51.8% |            13.2% |        304
+ same, by activity decile WITHIN the eligible stocks (E1 least active):
+  E7    |     48 |  102,671-  144,147 |  46.7% (23.0-78.5) |      65.1% |         56.2% |            37.7% |        222
+  E8    |    204 |  144,324-  223,377 |  47.5% (25.6-78.0) |      63.1% |         55.5% |            39.7% |        234
+  E9    |    204 |  223,733-  348,186 |  53.9% (32.1-83.5) |      69.3% |         50.8% |            33.5% |        293
+  E10   |    203 |  350,075-3,448,973 |  56.0% (33.6-92.4) |      91.3% |         47.5% |            11.6% |        452
+ K=2^14: share of eligible stocks' events in stocks with delta/full <= 10%: 10.3%, <= 20%: 22.0%, <= 50%: 75.7%; stocks with delta/full > 100% (delta bigger than full): 2
+ K=2^16: share of eligible stocks' events in stocks with delta/full <= 10%: 10.5%, <= 20%: 22.2%, <= 50%: 53.3%; stocks with delta/full > 100% (delta bigger than full): 3
+
+Q3 RECENCY RANK of the referenced order among the stock live orders (1 = newest), E/C/X/D/U events
+  group   |      events  | median |    p90 |     p99 | <=64   | <=128  | <=1024
+  market  |  198,421,862 |      6 |     34 |     153 |  96.0% |  98.7% |  99.8%
+  D1      |       63,751 |      9 |     29 |      44 | 100.0% | 100.0% | 100.0%
+  D2      |      170,189 |      7 |     42 |      86 |  97.1% | 100.0% | 100.0%
+  D3      |      393,609 |      5 |     49 |     139 |  93.5% |  98.7% | 100.0%
+  D4      |      924,731 |      4 |     44 |     174 |  94.1% |  98.2% | 100.0%
+  D5      |    2,257,309 |      3 |     21 |     148 |  96.7% |  98.8% | 100.0%
+  D6      |    4,529,330 |      3 |     15 |     101 |  98.0% |  99.3% | 100.0%
+  D7      |    8,408,692 |      4 |     16 |      89 |  98.4% |  99.5% | 100.0%
+  D8      |   14,916,631 |      4 |     18 |      94 |  98.3% |  99.4% | 100.0%
+  D9      |   30,188,831 |      4 |     21 |      90 |  98.4% |  99.4% | 100.0%
+  D10     |  136,568,789 |      8 |     40 |     175 |  95.0% |  98.4% |  99.7%
+  type E  |    8,096,995 |     11 |     47 |     278 |  93.7% |  97.5% |  99.7%
+  type C  |      158,886 |      6 |     16 |      37 |  99.7% |  99.9% | 100.0%
+  type X  |    4,669,874 |      5 |     32 |     135 |  96.1% |  98.9% | 100.0%
+  type D  |  158,273,361 |      6 |     35 |     158 |  95.8% |  98.6% |  99.8%
+  type U  |   27,222,746 |      8 |     26 |     100 |  97.9% |  99.4% | 100.0%
+  for comparison, add-sequence distance (orders added since, dead or alive) <=64: 83.4%, <=128: 89.3% market-wide
+
+TOP 20 STOCKS BY BOOK EVENTS
+ sym   |     events |  peak live | mean live@2^14 | surv 2^14 | delta 2^14 | surv 2^16 | delta 2^16 | rank p50/p90/p99 | <=64  | <=128
+ QQQ   |  3,448,973 |      7,679 |          6,580 |     94.6% |       6.4% |     93.8% |       9.1% |    8/  52/   210 | 92.3% | 97.0%
+ SPY   |  3,055,956 |      2,985 |          2,230 |     87.4% |      14.2% |     84.0% |      19.1% |   13/  80/   236 | 87.0% | 95.5%
+ IWM   |  1,968,160 |        538 |            389 |     48.8% |      53.2% |     37.1% |      65.4% |    8/  53/   165 | 92.3% | 97.8%
+ AMD   |  1,862,837 |     15,286 |         14,101 |     95.7% |       6.9% |     92.8% |      10.0% |   13/ 156/  3899 | 80.8% | 88.3%
+ GOOG  |  1,671,883 |      7,743 |          6,861 |     96.9% |       5.3% |     97.5% |       5.4% |    6/  25/   212 | 98.4% | 98.9%
+ AAPL  |  1,656,597 |     42,774 |         38,196 |     96.7% |       4.9% |     97.4% |       5.6% |   16/ 160/ 31847 | 80.1% | 88.2%
+ MSFT  |  1,642,525 |     22,116 |         18,739 |     97.1% |       5.3% |     95.4% |       6.4% |    9/  93/ 11833 | 86.0% | 92.7%
+ GOOGL |  1,634,761 |      8,769 |          7,675 |     95.9% |       5.6% |     97.3% |       5.6% |    5/  28/   578 | 97.3% | 98.4%
+ SMH   |  1,481,132 |        417 |            344 |     50.7% |      52.1% |     40.5% |      62.3% |    8/  49/   144 | 93.1% | 98.4%
+ AABA  |  1,416,715 |        953 |            783 |     87.5% |      15.4% |     85.0% |      17.8% |   13/  44/    77 | 97.6% | 99.9%
+ NVDA  |  1,310,258 |     18,558 |         16,290 |     97.7% |       5.2% |     96.2% |       6.7% |   18/ 110/  9976 | 82.8% | 91.5%
+ EWZ   |  1,308,911 |        592 |            468 |     53.8% |      47.7% |     36.7% |      66.2% |   13/  51/   203 | 93.3% | 98.0%
+ FB    |  1,276,526 |     20,986 |         17,766 |     96.2% |       5.2% |     94.1% |       6.7% |   13/ 108/ 11643 | 84.0% | 91.5%
+ DIA   |  1,254,303 |        708 |            633 |     86.7% |      15.3% |     83.0% |      17.8% |    7/  28/    53 | 99.6% | 99.9%
+ MU    |  1,176,316 |     11,059 |         10,286 |     96.9% |       5.9% |     95.6% |       7.3% |   15/ 117/  3594 | 81.2% | 91.1%
+ INTC  |  1,162,734 |     11,853 |         10,636 |     97.2% |       5.7% |     95.5% |       7.4% |   15/  97/  4672 | 83.6% | 93.0%
+ TQQQ  |  1,154,221 |      5,080 |          4,494 |     94.6% |       8.2% |     92.7% |      10.2% |    7/  42/   387 | 94.8% | 97.9%
+ VXXB  |  1,137,148 |        377 |            300 |     45.7% |      55.9% |     27.1% |      75.3% |    6/  33/   135 | 95.7% | 98.9%
+ UVXY  |  1,131,106 |        542 |            469 |     78.2% |      24.6% |     71.9% |      30.9% |    6/  25/    68 | 98.8% | 99.8%
+ XLK   |  1,125,310 |        519 |            420 |     49.7% |      53.0% |     36.2% |      66.4% |    9/  50/   191 | 92.7% | 97.5%
+
+Q2b SURVIVAL BY BOOK DEPTH (mean live orders at the stock's checkpoints), stocks with >= 2^15 events (2^16: >= 2^17)
+ K=2^14: mean live | stocks | events share | med survival (p10-p90) | pooled surv | med delta/full | pooled delta/full | median K/live
+       0-128   |    394 |        9.4% |  64.7% (32.8-79.9) |      60.4% |         38.3% |            42.4% |      199
+     128-256   |    846 |       28.4% |  58.8% (39.7-73.1) |      57.7% |         44.4% |            45.2% |       92
+     256-512   |    507 |       32.5% |  62.6% (43.9-80.6) |      59.2% |         40.3% |            43.6% |       49
+     512-1024  |    176 |       12.7% |  82.3% (63.9-89.6) |      77.9% |         20.5% |            24.9% |       25
+    1024-2048  |     66 |        4.9% |  88.4% (76.6-92.9) |      88.1% |         14.3% |            14.7% |       13
+    2048-4096  |     25 |        4.1% |  92.6% (85.9-95.0) |      91.8% |         10.1% |            11.1% |        6
+    4096-8192  |     13 |        4.0% |  95.3% (93.7-96.6) |      96.3% |          7.0% |             6.6% |        3
+    8192-max   |     10 |        4.0% |  96.8% (96.2-97.7) |      97.4% |          5.3% |             5.5% |        1
+   correlation of per-stock survival with log(mean live) 0.44, with log(events) 0.14
+ K=2^16: mean live | stocks | events share | med survival (p10-p90) | pooled surv | med delta/full | pooled delta/full | median K/live
+       0-128   |     35 |        3.1% |  50.0% (24.3-79.3) |      47.6% |         51.0% |            55.2% |      796
+     128-256   |    203 |       20.6% |  46.1% (24.2-63.1) |      45.9% |         57.4% |            57.0% |      320
+     256-512   |    247 |       38.6% |  44.9% (29.1-69.7) |      46.1% |         58.1% |            56.7% |      201
+     512-1024  |     90 |       15.1% |  73.3% (45.0-86.1) |      69.5% |         29.5% |            33.3% |       93
+    1024-2048  |     40 |        5.8% |  83.2% (65.8-91.6) |      83.1% |         19.8% |            19.7% |       48
+    2048-4096  |     21 |        5.5% |  90.6% (80.7-94.1) |      87.3% |         12.3% |            15.5% |       22
+    4096-8192  |     13 |        5.7% |  93.0% (86.2-96.8) |      94.4% |          9.9% |             8.5% |       13
+    8192-max   |     10 |        5.5% |  95.4% (94.0-96.3) |      96.1% |          6.8% |             6.8% |        4
+   correlation of per-stock survival with log(mean live) 0.63, with log(events) 0.26
+
+Checkpoint bits per event, stocks with >= 2^15 events (2^16 row: stocks with at least one 2^16 pair):
+14 full bits/event 2.976 delta bits/event 0.351
+  share of full-checkpoint bits in stocks with mean live>=1024: 83.5% stocks 114
+16 full bits/event 0.909 delta bits/event 0.120
+  share of full-checkpoint bits in stocks with mean live>=1024: 87.9% stocks 84
+
+Which hypotheses held
+H1 (working set) mostly held. The global live set peaks at 1,742,866 orders at 15:57:46, inside the 1-5M range, and sits at 1.5-1.7M
+   from 09:35 to 16:00 (it jumps from 58k at 09:00 and 384k at 09:30 to 1.51M by 09:35, then falls to ~130k at 16:05 and ~35k after 19:00).
+   The largest single book is AAPL at 42,774 = 2.45% of the global peak, slightly above the < 2% guessed; no stock exceeds 50k; the median
+   stock peaks at 114 live orders and the 99th percentile at 1,518. Sum of per-stock peaks = 1.09x the global peak (most books peak
+   10:00-16:00, 40% in the last half hour), within the guessed 1.5x. So per-stock replay faces a working set about 41x smaller or more than an
+   interleaved whole-market replay (2.45% at worst, and under 1,518 orders for 99% of stocks).
+H2 (survival rises with activity) failed in its stated form and held in a better one. Activity is a weak predictor: the median eligible
+   stock keeps ~59-66% of its live orders across 2^14 of its own events in every activity decile (E1 58.9%, E10 64.3%; correlation of
+   survival with log events 0.14). Book DEPTH is the predictor (correlation with log mean live 0.44 at 2^14, 0.63 at 2^16): books under 512
+   live orders keep 58-65% (delta ~40-45% of full, like AA), 512-1k keep 82%, 1-2k 88%, 2-4k 93%, 4-8k 95%, 8k+ 97% (delta 5-7%, like QQQ).
+   Several of the busiest ETFs churn like AA (IWM 48.8%, SMH 50.7%, EWZ 53.8%, XLK 49.7%, VXXB 45.7% at 2^14: ~300-500 live orders
+   against 1.1-2.0M events), while deep single names keep 95-98% (AAPL 96.7%, MSFT 97.1%, NVDA 97.7%). The lowest eligible deciles do sit
+   at 50-70% with delta 40-60% as guessed, and 2^16 survival is 7-18 points below 2^14 in the median (E7-E10), 2-10 points pooled.
+   QQQ is near the top of the market, not typical: confirmed.
+H3 (recency) held, more strongly than guessed. Market-wide 96.0% of E/C/X/D/U events name one of the stock's 64 newest live orders and
+   98.7% one of the 128 newest; median rank 6, p90 34, p99 153. Every activity decile has >= 93.5% within 64. Not monotone in thinness
+   (D3-D4 93-94%, D6-D9 ~98%). The tail lives in deep books: p99 rank 31,847 on AAPL, 11,833 MSFT, 11,643 FB (stale resting orders being
+   cancelled), versus 53-387 for the ETFs. Executions (E) reach furthest (median 11, 93.7% within 64); deletes are 80% of referencing events.
+
+A correction to the repository. Decision record 0004 (repo_obf/docs/decisions/0004-recency-rank-references.md) says that on QQQ "about 60%"
+of these events name one of the last 64 live orders and "about 80%" one of the last 128. Measured on the same QQQ file with the codec's
+own rank definition: 92.3% within 64 and 97.0% within 128 (brute-force checked). Even counting all orders added since (dead or alive),
+QQQ gives 77.4% / 84.6% (market 83.4% / 89.3%). The record's figures understate the effect and should be re-derived.
+
+What it means for the format
+1. Per-stock replay generalises and is the right unit at market scale: the worst book (AAPL, 42.8k live orders, ~0.7 MB at the codec's
+   16-byte order record) is 2.45% of the 1.74M-order market working set (~28 MB at 16 bytes, before hash-table slack) that an interleaved
+   replay such as itchpress must keep hot. 99% of books stay under ~1.5k orders, i.e. in L1/L2.
+2. Delta checkpoints generalise by bytes, not by stock count. The median stock saves only ~2.5x with a delta (it churns like AA), but
+   checkpoint bytes are proportional to live orders, and the 114 stocks with >= 1,024 mean live orders hold 83.5% of all full-checkpoint
+   bits at 2^14 (87.9% at 2^16). Pooled over the 2,038 stocks with >= 2^15 events, chained deltas cost 11.8% of full checkpoints at 2^14
+   (0.35 vs 2.98 bits/event) and 13.2% at 2^16 (0.12 vs 0.91 bits/event). A writer can choose per stock: deltas only when the book is
+   deep (mean live >= ~512-1,024); for thin books the full checkpoint is already tiny (median ~150-300 orders, ~0.7-1.3 KB).
+3. Checkpoint spacing should be in events per live order, not raw events: survival tracks K / live (median K/live 1-6 for the 95%+
+   buckets, 49-199 for the 58-65% buckets at 2^14). Thin, busy ETFs turn their whole book over within 2^14 events.
+4. A whole-market checkpoint (all stocks at one instant) costs ~7.6 MB at 35 bits/order at the 15:57 peak, and ~6.6-7.4 MB through most of
+   regular hours; the morning ramp (09:30 -> 09:35, 0.38M -> 1.51M) is where a time-aligned checkpoint changes fastest.
+5. Recency ranks are even more concentrated market-wide than on QQQ, so the rank coding generalises; the only heavy tail is deep
+   single-name books (p99 in the thousands to tens of thousands), where an escape/bucketed code for large ranks matters.
+
+Limits: one day; survival counts identity (a replace is a new order, as in the codec), so books with many U events look less persistent
+than their price levels are; delta sizes are 1 bit + 35 bits estimates (round 80 measured 34-35 bits per live order on QQQ and AA only);
+deciles D1-D7 have no stock with 2^15 events, so survival there is unmeasured.

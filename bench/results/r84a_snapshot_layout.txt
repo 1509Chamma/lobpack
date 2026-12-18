@@ -1,0 +1,100 @@
+Snapshot layout: whole snapshots handed back exactly, stored as changes from the previous snapshot (LITERATURE_GAPS question 8).
+Same sampled tables as results/r82_aggregation.txt (Coinbase ETH 09h and Bybit BTC 09h, first 5 minutes replayed to fill the book
+and excluded, 3,300 snapshots every 1 s or 660 every 5 s; Bybit's feed is 50 deep so its full depth = top 50). Sizes and
+correctness only, no timings. Scripts bench/proto/r84a/ (snap.py designs + decoder, run.py sizes, rankest.py and mixcheck.py
+side studies), hypotheses HYPOTHESES.md (written before measuring), raw numbers cb_ETH_09.json and by_BTC_09.json.
+
+Designs. Every design keys each 600 s block: its first snapshot is stored whole, so blocks stay independent as in OBF6. The
+stored rows go to the existing level codec (obf6.write, prices and sizes divided by their common divisor as obf.write does), one
+message per snapshot, empty messages included (the codec accepts and round-trips them, so every snapshot time is kept, unlike the
+r82 changes table which dropped snapshots with no change).
+  (a) plain: levels whose size changed, size 0 = left the window.
+  (c) shift: the decoder holds R, the previous window. Per side it drops the top k levels of R (better than the new best price),
+      applies the stored rows, which cover only the new window's price range, and keeps the top n. A level that slid out of the
+      window because the best price moved costs nothing; a level sliding in from beyond the old window is stored. k and n per
+      side per snapshot go in a side stream (zigzag varint, codec's Huffman), counted in every number below.
+  (c) + memory: as shift, but R keeps every level it has seen, so a level sliding back in with the size it left with costs
+      nothing; a remembered level that is gone must be removed explicitly when it falls inside the window.
+  (b) per block: each 600 s block stored as whichever of whole / plain / shift / shift+memory is smallest (one flag byte per block).
+  +slot choice: as (b), also choosing per block whether sizes may be coded as the change from the same price's last size
+      (the codec's existing 'change at this price' kinds; obf6.write otherwise keeps them only where they save over 3%).
+Correctness: every design on every table was decoded back (codec read, then the snapshot rebuild) and compared with the whole
+snapshots: all identical, prices, sizes and both timestamps. A file mixing whole, plain and shift+memory blocks also decodes exactly.
+
+cb_ETH_09: KB per file (3,300 s of samples), 1 KB = 1000 bytes
+  table                   Parquet whole       lp whole lp changes r82      (a) plain      (c) shift    (c) +memory  (b) per block   +slot choice  best/lp whole  Parquet/best  rows whole / plain / shift / +mem
+  every 1 s, top 10               348.4          167.5          183.4          183.3          175.9          175.8          167.3          165.8          0.990          2.10  66,000 / 92,025 / 69,839 / 73,101
+  every 1 s, top 50              1122.3          509.3          502.2          502.7          492.6          485.9          485.2          476.8          0.936          2.35  330,000 / 226,478 / 199,012 / 195,841
+  every 1 s, full depth          3099.8         2570.5          827.0          837.5          839.9          839.2          837.5          837.5          0.326          3.70  2,124,252 / 346,732 / 336,708 / 336,542
+  every 5 s, top 10                79.4           42.2           48.7           48.5           45.9           46.5           42.0           42.0          0.995          1.89  13,200 / 23,511 / 15,254 / 16,320
+  every 5 s, top 50               309.6          155.2          164.9          164.9          160.7          159.1          155.0          155.0          0.999          2.00  66,000 / 78,374 / 64,439 / 64,852
+  every 5 s, full depth           907.5          642.7          335.0          344.4          343.8          343.2          343.2          335.5          0.522          2.71  424,948 / 140,173 / 133,980 / 133,869
+
+by_BTC_09: KB per file (3,300 s of samples), 1 KB = 1000 bytes
+  table                   Parquet whole       lp whole lp changes r82      (a) plain      (c) shift    (c) +memory  (b) per block   +slot choice  best/lp whole  Parquet/best  rows whole / plain / shift / +mem
+  every 1 s, top 10               209.4           87.9          108.2          108.0           90.3           91.4           87.7           87.7          0.997          2.39  66,000 / 84,803 / 51,232 / 52,010
+  every 1 s, top 50               751.5          324.3          358.7          358.7          316.1          314.9          314.9          314.9          0.971          2.39  330,000 / 333,359 / 236,630 / 237,183
+  every 5 s, top 10                55.9           24.4           32.5           32.3           27.0           27.5           24.2           24.2          0.992          2.30  13,200 / 24,425 / 13,210 / 13,444
+  every 5 s, top 50               180.8           89.3          111.7          111.4           93.9           94.1           89.1           87.8          0.983          2.06  66,000 / 108,773 / 66,244 / 67,834
+
+'lp whole' and 'lp changes r82' are obf.write files as in r82 (they include the ~200-byte file description; the designs here are
+obf6.write files plus the side stream, whole snapshots that way are 0.2 KB smaller). best = '+slot choice' column.
+
+Where the bytes go (whole snapshots, Coinbase every 1 s): top 10 is 167 KB, of which sizes 130 KB, prices 25 KB, times 10 KB;
+full depth is 2,570 KB, of which prices 1,632 KB and sizes 920 KB. Unchanged deep levels already cost little in their size (the
+codec codes them as 'no change at this price'), but each one still costs a price gap, and deep levels are sparse, so gaps are
+expensive. At the top of the book almost every level changes size within a second: the shift design needs 69,839 rows for
+66,000 window levels at Coinbase top 10 every 1 s (51,232 of 66,000 on Bybit), so there is little repeated content to remove.
+
+Hypotheses:
+H1 held with one correction. Plain changes are 3.07x smaller than whole snapshots at Coinbase full depth every 1 s (837.5 vs
+   2,570.5 KB) and 1.87x every 5 s, and larger than whole at top 10 (both venues, both steps), Bybit top 50 and Coinbase top 50
+   every 5 s. At Coinbase top 50 every 1 s they are 1.3% smaller (502.7 vs 509.3 KB; r82's own table shows the same).
+H2 held. The winner is the same for nearly every block of a table (exceptions: one block in two tables), so choosing per block
+   gains at most 0.2% over the best single design; its value is that one layout covers every depth: it falls back to whole
+   snapshots at top 10 and at 5 s for 6-26 bytes per file.
+H3 refuted. Coding the window shift implicitly cuts rows sharply against plain changes (Coinbase top 10 every 1 s: 69,839 vs
+   92,025; Bybit top 50: 236,630 vs 333,359) and makes changes smaller than whole snapshots at top 50 every 1 s, but only by
+   3.3% (Coinbase 492.6 vs 509.3 KB) and 2.5% (Bybit 316.1 vs 324.3 KB), far from 1.5x. At top 10 and at 5 s it stays 3-11%
+   larger than whole snapshots. The sizes, which dominate, are new information whatever the layout.
+H4 refuted. Remembering levels that left the window changes top 10 by -0.04% (Coinbase) and +1.2% (Bybit); it helps 1.4% at
+   Coinbase top 50 every 1 s (485.9 vs 492.6 KB) and 0.1% at full depth.
+H5 held in direction. Every 5 s, whole snapshots win every block at top 10 and top 50; at full depth the gain falls from 3.07x
+   to 1.92x (best 335.5 vs 642.7 KB).
+H6 held. Best design against Parquet zstd-3 on whole snapshots: 3.70x at Coinbase full depth every 1 s (837.5 vs 3,099.8 KB),
+   2.71x every 5 s, and 1.9-2.4x at top 10 and top 50 on both venues (Parquet itself was not tried on changes here beyond r82's).
+
+Side studies (estimates, not files):
+- Naming a changed level by its rank in R (skip of unchanged levels; new levels add a tick offset) instead of its tick gap: the
+  same entropy estimate that reproduces the codec's price bytes within 7% (Coinbase full depth 225.4 KB estimated vs 222.8 KB
+  coded) puts the rank code 1-33% larger on Coinbase and 60-137% larger on Bybit. Refuted; keep tick gaps.
+- The side stream as written costs 3.5-6.1 KB per file every 1 s (about 1% of a top 50 file); coding (k_bid, n_bid, k_ask,
+  n_ask) as one joint symbol has an entropy of 1.7-2.0 KB. n never changed in these tables (the window is always full), and
+  both k were 0 in only 27% (Coinbase) and 45% (Bybit) of snapshots.
+
+Best design and expected gain: one snapshot layout whose blocks are either whole snapshots or changes with the shift rule (with or
+without memory: memory is worth 0-1.4%), chosen per block by size. Measured gain against lobpack whole snapshots: 3.07x at Coinbase
+full depth every 1 s (2,570.5 -> 837.5 KB per file, 3.70x below Parquet whole) and 1.92x every 5 s; 6.4% at Coinbase top 50 every
+1 s (509.3 -> 476.8 KB, of which 4.7% from the layout and 1.7% from forcing size-change coding) and 2.9% on Bybit top 50; nothing at
+top 10 or at top 50 every 5 s, where it stores whole snapshots at no cost. The multiplier is a depth feature: it pays where many
+deep levels stay put between samples, not at the top of the book.
+
+What a production version in the C codec needs:
+- A block kind for changes: flag bit 17 of the block header is unused in SPEC section 3. A changes block starts from an empty
+  state, so its first message is the key frame and blocks stay independent; the 21 streams keep their meaning (rows of a message
+  are its change rows, size 0 = removal; empty messages allowed, which the codec already handles).
+- The window depth D in the file description. For full depth (no D), the plain rule needs no side data. For a top-D window, n can
+  be implied as min(D, levels held) if the writer also removes, explicitly, old levels beyond the new window when the book is
+  shallower than D (never the case in these tables), leaving only k: a small per-message stream, ideally one joint symbol for both
+  sides (estimated 1.7-2.0 KB per file every 1 s instead of the prototype's 3.5-6.1 KB).
+- Reader: per side a sorted array R (price, size); per message drop k from the top, merge the change rows (sorted, best first,
+  already the codec's row order), emit the top n as the output rows, keep them (or all of R, with memory) for the next message.
+  Linear in levels output, and whole snapshots must be written out anyway. With memory R must be bounded (levels far outside the
+  window kept forever otherwise); given its 0-1.4% gain, the first version can drop it.
+- Writer: decide per block between whole and changes; both encodings were within 0.2% of the per-block choice when made per
+  table, so the existing prefix-trial approach used for the slot decision would do; the slot decision itself should also be
+  allowed on changes blocks (it is worth 1.7% at Coinbase top 50).
+- Seeking inside a block means replaying from the block's key frame (up to 600 snapshots every 1 s). A shorter key-frame interval
+  costs size; that trade-off was not measured here.
+- Not measured: decode and encode speed (no timing runs on the shared machine), other venues and hours, and Parquet on the
+  shift layout's change rows.
