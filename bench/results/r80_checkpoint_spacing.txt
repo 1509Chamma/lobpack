@@ -1,0 +1,56 @@
+Round 80 (research): replay checkpoints every K events for the per-order layout. QQQ (6449, n=3,448,973) and AA (2, n=394,502).
+Hypotheses written before measuring: bench/proto/r80/HYPOTHESES.md. Scripts: bench/proto/r80/ck_sweep.py, ck_delta.py. Raw: r80_ck_sweep.json, r80_ck_contents.json.
+Literature: Young/Daly optimal checkpoint interval (sqrt(2C/lambda)); Recoil (Lin et al., ICPP 2023) stores rANS states at split points;
+ReplaySSM (2026) derives the same sqrt law for a replay window. None treats a book whose state is a live order set that mostly persists.
+
+1. Full checkpoints (every K events)
+  K      | stock | ck bits/event | stream-cut bits/event | access median / p95 (us) | segment decode (us) | 2 threads ns/event
+  2^14   | QQQ   |        13.647 |                 0.651 |     159 /    287         |                 158 | 10.3
+  2^15   | QQQ   |         6.826 |                 0.529 |     309 /    555         |                 287 | 10.4
+  2^16   | QQQ   |         3.407 |                 0.083 |     582 /   1051         |                 570 | 9.3
+  2^17   | QQQ   |         1.705 |                -0.016 |    1051 /   2092         |                1183 | 9.3
+  2^18   | QQQ   |         0.820 |                -0.030 |    2091 /   3998         |                2084 | 9.1
+  2^19   | QQQ   |         0.408 |                -0.011 |    3855 /   7714         |                4320 | 9.1
+  2^20   | QQQ   |         0.206 |                -0.021 |    8042 /  16051         |                8561 | 10.9
+  2^14   | AA    |         0.679 |                 0.570 |     135 /    268         |                 147 | 16.7
+  2^15   | AA    |         0.336 |                 0.259 |     243 /    491         |                 300 | 11.2
+  2^16   | AA    |         0.167 |                 0.039 |     480 /    879         |                 599 | 16.3
+  2^17   | AA    |         0.080 |                 0.003 |     919 /   1717         |                1061 | 11.8
+  2^18   | AA    |         0.029 |                -0.015 |     990 /   1770         |                2158 | 15.1
+  Whole file: QQQ 31.06 bits/event, one-thread replay 17.25 ns/event; AA 32.30, 14.92 ns/event.
+
+  QQQ: a checkpoint costs 34.0 bits per live order (ref 18.7, shares 6.8, price 8.5) plus 189 B fixed.
+  AA: a checkpoint costs 35.0 bits per live order (ref 15.3, shares 5.4, price 14.2) plus 189 B fixed.
+
+H1 confirmed: added bits fall exactly as 1/K with slope L*b, b = 34-35 bits per live order on both stocks, about the cost of one event.
+   QQQ keeps ~6,600 live orders, so one checkpoint is ~28 KB: every 2^14 events adds 44% to the file, every 2^20 adds 0.7%.
+H2 confirmed with a correction: access = load checkpoint + decode the whole segment of every stream + replay K/2 events on average.
+   The decode term is K, not K/2, because a Pcodec segment decodes whole: access ~ K*(t_s + t_r/2), t_s ~ 8.7, t_r ~ 17 ns on QQQ.
+   p95 ~ 2x median, as expected for a uniform target in the segment.
+H3 only on the thin stock: cutting the 16 streams costs ~0.6 bits/event at 2^14 on both, comparable to AA's book state (0.68) but small
+   next to QQQ's (13.6). From 2^17 up the cuts make files slightly SMALLER (-0.01 to -0.03 bits/event): Pcodec adapts per segment.
+H4 confirmed: on 2 cores the full read is 9-10 ns/event on QQQ (1.7-1.9x) with one checkpoint or 200; more checkpoints buy nothing
+   for whole-file reads once K <= n/p. AA timings (11-17 ns) are noisy: the whole file takes ~6 ms.
+
+2. The non-obvious multiplier: the live set persists.
+  Survival of live orders between checkpoints, and the size of a delta checkpoint (bitmap of survivors over the base + changed sizes
+  + new orders in full) as a share of a full one:
+  QQQ: 2^14 apart 95% survive, delta 6%; 2^15 apart 94% survive, delta 8%; 2^16 apart 92% survive, delta 9%; 2^17 apart 91% survive, delta 12%; 2^18 apart 86% survive, delta 17%; 2^19 apart 77% survive, delta 26%; 2^20 apart 60% survive, delta 42%
+  AA: 2^14 apart 63% survive, delta 45%; 2^15 apart 58% survive, delta 49%; 2^16 apart 49% survive, delta 57%; 2^17 apart 47% survive, delta 60%; 2^18 apart 37% survive, delta 66%
+
+  QQQ's book is deep and slow: 92-95% of live orders outlive 2^14-2^16 events, so a delta costs 6-9% of a full checkpoint.
+  AA's thin book churns: half the orders are gone after 2^16 events and a delta saves only ~2x.
+
+3. Model. Full checkpoints only: bits/event B = S/K, access A = c*K (S = L*b, c = t_s + t_r/2). For a price lambda (bits/event per ns of
+  access) the optimum is K* = sqrt(S/(lambda*c)) and the minimum cost is 2*sqrt(lambda*c*S) (AM-GM). The cost scales with sqrt(S),
+  so the lever is S, not K.
+  Two levels (full every K1 = m*K, deltas every K, each delta against its full base so access is base + one delta + replay):
+    B = S/K1 + d(K1)*S/K,  with d the delta share above.  On QQQ with K = 2^16, K1 = 2^20: 0.21 + 0.12*3.41 = 0.62 bits/event versus
+    3.41 for full checkpoints at the same access latency (5.5x cheaper), or, at equal size (~0.6 bits/event), K drops from ~2^18.5 to
+    2^16: about 5x faster random access (~1.2 ms instead of ~6 ms median).  On AA the same trick gives ~1.6x.
+  Where the model breaks: d grows with K1 (survival decays), so the best K1 is finite (about 2^19-2^20 on QQQ); L varies through the
+  day (QQQ 6,300-7,600) and opening/closing auctions move it most; t_r rises with L (round 69's table growth), so c is not constant.
+
+Nothing shipped: random access is not yet a feature of the format and the whole-file read gains nothing. The result goes to question 6
+(random-access reads), where a two-level index (full checkpoint ~every 2^20 events, delta checkpoints every 2^16) is the design to try.
+Lean: the AM-GM optimum is classical; not added. A bound worth proving later: delta size <= (1 - survival) * full + L_base bits.

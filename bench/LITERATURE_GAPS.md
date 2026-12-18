@@ -40,6 +40,16 @@ Attack: store a compact checkpoint of the live book (the live-order set and per-
 segments can be replayed on separate cores and a reader can start mid-file. Measure bits added per event against decode
 speed-up on 2 cores and random-access latency, for K from 2^14 to 2^20, on QQQ and a multi-stock day.
 
+**Measured (round 80, results/r80_checkpoint_spacing.txt).** A checkpoint costs 34-35 bits per live order on both QQQ and AA,
+about the cost of one event, so with QQQ's ~6,600 live orders a checkpoint every 2^14 events adds 44% to the file and every 2^20
+adds 0.7%. Random access costs the whole segment's stream decode plus half its replay, linear in K (about 1.2 ms median at 2^16 on
+QQQ). Two cores read the whole file 1.7-1.9x faster with one checkpoint or two hundred, so for whole-file reads more checkpoints buy
+nothing. The finding that was not obvious: on QQQ 92-95% of live orders outlive 2^14-2^16 events, so a checkpoint stored as a delta
+against an earlier full one costs 6-9% of a full one. Full checkpoints every 2^20 with deltas every 2^16 cost 0.62 bits/event,
+5.5x less than full checkpoints at the same access latency, or about 5x faster random access at the same size. AA's thin book
+churns and gains only ~1.6x. The optimum follows the square-root law (cost 2*sqrt(lambda*c*S)), so shrinking the state S is the
+lever. Still open: survival on a whole-market day, and a proved bound on delta size; the design moves to question 6.
+
 ### 2. Replay at full-market scale (high fit, testable, medium effort)
 
 itchpress's slow decode comes from millions of live orders across all stocks. This format has only been timed per stock.
