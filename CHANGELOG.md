@@ -40,6 +40,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - The replay checkpoints of a per-order index are stored as a chain of deltas, each against the one before, with a full one
   every 32: the index costs QQQ +0.74% and AAPL +0.45% of the file instead of +10.4% and +20.2% with full checkpoints. Range
   reads take 0.05-0.9 ms longer to rebuild their checkpoint (bench/results/r93_orders_delta.txt, docs/decisions/0009).
+- Whole reads of per-order files with an index are as fast as of files without one: on two threads one thread decodes pages while
+  the other replays, and the streams' checksum runs beside the decoding (QQQ +3% instead of +28%, AAPL level instead of +26%);
+  writes with an index replay the table once for their page marks and check every checkpoint inside their read-back read (QQQ
+  +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,

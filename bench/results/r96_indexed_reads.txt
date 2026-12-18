@@ -1,0 +1,360 @@
+Round 96 (engineering): whole reads and writes of per-order files with an index, against files without one.
+Branch perf/indexed-whole-reads against feat/orders-delta-checkpoints (pull request #8), the baseline built side by side as
+lobpack_base from that branch's head. Script: bench/indexed_reads.py in the branch (helpers from bench/orders_seek.py); raw per-run
+times in r96_indexed_reads.json (run C). Hot runs (file bytes in memory), paired: every round runs every variant once in a rotating
+order; medians with 95% bootstrap intervals of the median and of the per-round paired difference. Every whole read was checked
+equal to the input on 1, 2 and 3 threads, every range read equal to a slice of it. Stocks as rounds 90 and 93: QQQ (locate 6449)
+and AA (2) through bench/harness.itch_table, AAPL (bench/proto/r87/ev/14.ev, the deepest book) and A (1, thin). Variants: "plain"
+(default write, no index), "index" (this branch, index=True), "index (base)" (pull request #8, index=True). The bytes written are
+unchanged: index files and plain files are byte-identical to the baseline's on all four stocks (logged per stock below).
+
+MACHINE LOAD (read this first). 2 cores, shared with other agents' jobs (byte-identity builds, replays, test suites) that start and
+stop at random. The script now also records, for every timed call, the CPU time other processes used while it ran (/proc/stat less
+this process); "quiet rounds" are rounds where no variant's call saw any (the counter ticks every 10 ms, so this is strict and
+useless for calls under about 20 ms). Run C (21:23-21:25 UTC, the final code) is the one quoted: QQQ ran at load 0.99-1.32 (this
+benchmark alone); from AAPL on other jobs held part of a core (load 1.35-1.65), so AAPL, AA and A have few quiet rounds. Run B
+(21:18-21:20, the code before the stream checksum moved beside decoding) and run A (21:13-21:16, before the front/back schedule,
+QQQ's two-thread reads disturbed by another job) are kept below as the record of the steps.
+
+SUMMARY (run C)
+ Whole reads, index vs plain (paired median difference [95% CI]); before (index (base) vs plain, same run) in brackets:
+            1 thread                                   2 threads
+   QQQ      +1.98 ms [+1.85, +2.36] = +1.9%  (+4.04)    +1.95 ms [+1.59, +2.63] = +3.2%  (+16.76 = +28%)
+   AAPL     +1.25 ms [+0.77, +1.95] = +1.9%  (+2.79)    -0.78 ms [-0.98, -0.30] = -2.0%  (+10.10 = +26%)
+   AA       +0.63 ms [+0.52, +0.71] = +6.6%  (+0.53)    +0.51 ms [+0.48, +0.59] = +5.2%  (+0.54)
+   A        +0.23 ms [-1.44, +0.37] = +9%    (+0.33)    +0.40 ms [+0.31, +0.44] = +17%   (+0.37)
+   Two-thread whole reads of index files went from a quarter slower than plain files to within 3% on QQQ and level on AAPL;
+   one-thread reads are within 2% on the two large stocks. AA (394,502 events) and A (86,743) are under the two-thread
+   threshold (500,000 events) and read as before: their cost is a fixed ~0.3-0.6 ms of paging (parse of the seek table and
+   ~100 pages of Pcodec calls on A), unchanged here.
+ Writes (include the read-back check), index vs plain; before in brackets:
+   QQQ      1 thread +107 ms [+24, +114] = +13.5% (+214 = +27%)    2 threads +123 ms [+96, +159] = +21% (+233 = +40%)
+   AAPL     1 thread   -3 ms [-9, +4]    = level   (+76 = +15%)    2 threads  -21 ms [-25, +1]   = level (+69; loaded run)
+   AA       1 thread  +15 ms [+15, +17]  = +24%    (+29 = +45%)    2 threads  +19 ms [+12, +21]  = +29%  (+30 = +46%)
+   A        1 thread  +4.6 ms [+4.4, +5.2] = +29%  (+8.0 = +51%)   2 threads  +5.3 ms [+5.0, +5.7] = +34% (+7.9 = +50%)
+   About half of the extra write time is gone everywhere; AAPL now writes as fast with the index as without. What is left on QQQ
+   (one-thread profile, ms: plain / index): stream coding 306 / 340 (pages), checkpoint replay 53 (ORCK) / 65 (all page marks and
+   checkpoint states), checkpoint section 0 / 53, read-back 153 / 164.
+ Range reads: unchanged (paired differences -0.06 to +0.07 ms on QQQ, AAPL, AA and A; e.g. QQQ one minute 7.73 ms vs 7.62).
+ Size: unchanged (index files byte-identical to the baseline: QQQ +0.74%, AAPL +0.45%, AA +0.62%, A +0.44% of the plain file).
+
+WHAT WAS SLOW (profiles on QQQ, development runs, quiet rounds unless said; the numbers that decided each change)
+ 1. Two-thread whole reads (baseline): each thread decoded the pages of its half, then replayed it. Decoding a half took 38-40 ms
+    with the other half decoding beside it, against 24 ms of CPU each; replays 31-33 ms. Pcodec's read_page_into and
+    simple_decompress do release the GIL (a Python thread ticking beside a 15 ms decode was never held up more than 5 ms), but a
+    page takes 1-50 us to decode between two holds of the GIL: decoding the 14 streams other than type and gap took 28.1 ms on two
+    threads at once against 28.7 ms on one (no gain at all), type and gap alone 13.5 ms against about 20. So two threads decoding
+    pages at once mostly wait for each other.
+ 2. Paged decoding costs more than whole streams: all 16 streams of QQQ, 3,117 pages, 46.4 ms against 41.7 ms for the version 2
+    file's standalone streams (paired, 15 rounds). About 2 ms of it is the Python loop per page (45.1-45.5 ms with every page's bytes
+    and output slice prepared beforehand), the rest Pcodec's own cost per page. Larger pages would cut it little (decode of all pages:
+    P = 2^13 50.0 ms, 2^14 46.9, 2^15 45.8, 2^16 44.0, one page per chunk 44.5; sizes 13,541,371 / 13,520,814 / 13,510,185 /
+    13,504,577 / 13,429,209 B) and make range reads slower (one second at P = 2^16: 8.22 ms against 7.19, under load), so the page
+    layout stays as it is and no bytes change.
+ 3. Writes (baseline): the page marks came from one replay call per page (82 ms on QQQ against 61 for one replay: Python per call
+    and the book rebuilt at every call), and the write's read-back read the file whole and then replayed every checkpoint segment
+    again in a separate verify pass (about 110 ms on one thread).
+ 4. The checksum of the whole file (XXH64 of every section, 6.3-7 ms on QQQ, a copy and a hash on one thread) comes before any
+    decoding, for plain and index files alike.
+
+WHAT CHANGED (all in lobpack/experimental/ordc_seek.py, ordc.c, frames.py, obf6.py; no change to what is written)
+ a. Two-thread whole reads in parts (ordc_seek._parts): one thread decodes the pages of every part in order and the other replays the
+    parts from the front as they become ready, carrying the replay state from part to part; once decoding is done, the decoding
+    thread replays parts from the back, each from its checkpoint, until the two meet. Only the checkpoints from where the front was
+    at that moment are rebuilt (1.5 ms on QQQ instead of 3 ms for all, and not beside the decoding of the first part, where it
+    halved the decoder's speed). Every part replayed from a checkpoint must end in exactly the next one, and the front must arrive
+    in exactly the checkpoint where they meet, so the result is checked as strictly as one replay from event 0. Parts are a chunk
+    each (2^18 events, a chunk's metadata read once) plus every checkpoint of the last four (short parts at the end). Part layouts
+    tried (QQQ read of the section, two threads, ms): halves 90.0, every checkpoint 77.3, 12 even parts 68.0, chunks 66.8, chunks and
+    a fine tail 65.6; AAPL 50.3 / 43.2 / 41.5 / 40.6 / 40.6. Rejected: the replaying thread decoding type and gap of its own part
+    (73.2 against 70.8 ms); one thread decoding a chunk and replaying it in turn (111.7 against 109.2 ms for whole streams then one
+    replay; decoding alone in chunks is faster, 40.8 against 49.2 ms, because the memory of the chunk before is used again, but the
+    replay in between undoes that).
+ b. The checksum of the per-order section runs on the replaying thread while the first part's pages decode (obf6.sections_later);
+    its error comes before any other, and the result is never returned without it. QQQ two threads, index vs plain: +5.70 ms
+    [+2.84, +7.68] before (run B), +1.95 [+1.59, +2.63] after (run C). One-thread reads check it first, as before.
+ c. Writes: one C call (ordc_marks) replays the table once and notes the stream positions and live orders at every page boundary and
+    the state at every checkpoint candidate (61 ms against 82 on QQQ, same results, checked equal on QQQ, AA and A); the type and
+    gap streams, whose pages are known without the replay, are coded beside it on two threads; and the read-back check is now one
+    whole read that replays from every checkpoint and compares the state with each (read_all(check=True)), so the separate verify
+    pass is gone. The C replay finds the live orders a bitmap word at a time when it saves or checks a state (was bit by bit).
+
+RAW LOGS
+
+---- run C (quoted above; the final code)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['0.99', '0.96', '0.89'], 2026-12-18T21:23:08Z
+baseline /tmp/irs/basepkg/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/index-read-speed/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events
+size  plain            13,421,149 B   31.131 bits/event   +0.00% vs plain
+size  index            13,520,814 B   31.362 bits/event   +0.74% vs plain
+size  index (base)     13,520,814 B   31.362 bits/event   +0.74% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['0.99', '0.96', '0.89'], after ['1.00', '0.96', '0.89']):
+  plain            median   105.48 ms [95% CI 105.29-105.67]; quiet rounds (1) median   105.39; vs index (base) -4.04 [-4.32, -3.73]
+  index            median   107.51 ms [95% CI 107.22-107.79]; quiet rounds (1) median   107.93; vs plain +1.98 [+1.85, +2.36]; vs index (base) -2.05 [-2.69, -1.57]
+  index (base)     median   109.54 ms [95% CI 109.25-109.93]; quiet rounds (1) median   108.82; vs plain +4.04 [+3.73, +4.32]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.00', '0.96', '0.89'], after ['1.08', '0.98', '0.90']):
+  plain            median    60.01 ms [95% CI 59.72-61.15]; quiet rounds (6) median    59.56; vs index (base) -16.76 [-19.03, -14.98] (quiet -15.72)
+  index            median    61.78 ms [95% CI 61.53-63.90]; quiet rounds (6) median    62.11; vs plain +1.95 [+1.59, +2.63] (quiet +2.31); vs index (base) -14.80 [-17.44, -13.48] (quiet -13.69)
+  index (base)     median    76.99 ms [95% CI 75.52-78.75]; quiet rounds (6) median    75.29; vs plain +16.76 [+14.98, +19.03] (quiet +15.72)
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['1.08', '0.98', '0.90'], after ['1.12', '1.00', '0.91']):
+  plain            median    788.6 ms [95% CI 776.8-790.8]; quiet rounds (1) median    784.9; vs index (base) -213.5 [-218.8, -141.3]
+  index            median    897.4 ms [95% CI 800.9-904.5]; quiet rounds (1) median    895.4; vs plain +106.6 [+24.1, +113.9]; vs index (base) -112.2 [-124.6, -100.7]
+  index (base)     median   1007.3 ms [95% CI 914.9-1020.9]; quiet rounds (1) median   1035.0; vs plain +213.5 [+141.3, +218.8]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['1.12', '1.00', '0.91'], after ['1.32', '1.05', '0.92']):
+  plain            median    586.7 ms [95% CI 563.0-588.5]; quiet rounds (2) median    553.1; vs index (base) -232.9 [-244.1, -177.6]
+  index            median    704.8 ms [95% CI 682.9-715.2]; quiet rounds (2) median    696.1; vs plain +122.9 [+96.3, +159.3]; vs index (base) -114.4 [-128.8, -91.9]
+  index (base)     median    812.6 ms [95% CI 798.5-820.7]; quiet rounds (2) median    805.5; vs plain +232.9 [+177.6, +244.1]
+range reads, 1 thread, 100 random targets each (load before ['1.32', '1.05', '0.92']):
+  1 s          index median   6.724 ms (p95 8.223), base   6.792 (p95 8.166); paired difference -0.064 ms [-0.112, +0.026]; all equal to slices
+  1 min        index median   7.732 ms (p95 9.486), base   7.618 (p95 10.232); paired difference +0.073 ms [+0.018, +0.109]; all equal to slices
+  single event index median   6.076 ms (p95 7.620), base   6.171 (p95 7.618); paired difference -0.038 ms [-0.073, +0.068]; all equal to slices
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events
+size  plain             7,520,361 B   36.317 bits/event   +0.00% vs plain
+size  index             7,553,994 B   36.480 bits/event   +0.45% vs plain
+size  index (base)      7,553,994 B   36.480 bits/event   +0.45% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.35', '1.06', '0.93'], after ['1.35', '1.06', '0.93']):
+  plain            median    65.33 ms [95% CI 64.98-65.88]; quiet rounds (1) median    69.23; vs index (base) -2.79 [-3.47, -2.01]
+  index            median    66.78 ms [95% CI 66.39-66.97]; quiet rounds (1) median    70.47; vs plain +1.25 [+0.77, +1.95]; vs index (base) -1.44 [-2.00, -1.19]
+  index (base)     median    68.21 ms [95% CI 67.78-69.09]; quiet rounds (1) median    70.98; vs plain +2.79 [+2.01, +3.47]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.35', '1.06', '0.93'], after ['1.40', '1.08', '0.94']):
+  plain            median    38.91 ms [95% CI 38.47-39.55]; quiet rounds (3) median    38.31; vs index (base) -10.10 [-10.36, -9.31]
+  index            median    38.17 ms [95% CI 37.83-39.02]; quiet rounds (3) median    38.02; vs plain -0.78 [-0.98, -0.30]; vs index (base) -10.53 [-11.32, -9.56]
+  index (base)     median    48.94 ms [95% CI 48.46-49.73]; quiet rounds (3) median    48.38; vs plain +10.10 [+9.31, +10.36]
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['1.40', '1.08', '0.94'], after ['1.41', '1.09', '0.94']):
+  plain            median    499.2 ms [95% CI 492.9-504.8]; quiet rounds (2) median    499.8; vs index (base) -75.5 [-87.7, -69.4]
+  index            median    496.5 ms [95% CI 492.0-509.4]; quiet rounds (2) median    489.1; vs plain -2.6 [-8.6, +3.7]; vs index (base) -78.2 [-84.0, -70.5]
+  index (base)     median    575.3 ms [95% CI 571.9-579.3]; quiet rounds (2) median    577.1; vs plain +75.5 [+69.4, +87.7]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['1.41', '1.09', '0.94'], after ['1.65', '1.15', '0.96']):
+  plain            median    499.7 ms [95% CI 395.5-512.1]; quiet rounds (0) median      nan; vs index (base) -69.0 [-104.0, -59.8]
+  index            median    475.3 ms [95% CI 373.8-492.0]; quiet rounds (0) median      nan; vs plain -20.7 [-25.1, +1.0]; vs index (base) -91.0 [-103.2, -58.8]
+  index (base)     median    568.0 ms [95% CI 473.1-568.7]; quiet rounds (0) median      nan; vs plain +69.0 [+59.8, +104.0]
+range reads, 1 thread, 100 random targets each (load before ['1.65', '1.15', '0.96']):
+  1 s          index median   7.605 ms (p95 9.871), base   7.669 (p95 9.674); paired difference +0.047 ms [-0.031, +0.105]; all equal to slices
+  1 min        index median   7.726 ms (p95 10.336), base   7.664 (p95 10.501); paired difference +0.019 ms [-0.017, +0.061]; all equal to slices
+  single event index median   5.569 ms (p95 7.746), base   5.560 (p95 7.744); paired difference -0.032 ms [-0.065, -0.007]; all equal to slices
+
+== 2: 394,502 events, 12 checkpoints every 32768 events
+size  plain             1,593,477 B   32.314 bits/event   +0.00% vs plain
+size  index             1,603,327 B   32.513 bits/event   +0.62% vs plain
+size  index (base)      1,603,327 B   32.513 bits/event   +0.62% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.60', '1.15', '0.97'], after ['1.60', '1.15', '0.97']):
+  plain            median     9.51 ms [95% CI 9.42-9.58]; quiet rounds (0) median      nan; vs index (base) -0.53 [-0.58, -0.45]
+  index            median    10.06 ms [95% CI 9.94-10.17]; quiet rounds (0) median      nan; vs plain +0.63 [+0.52, +0.71]; vs index (base) +0.05 [+0.00, +0.09]
+  index (base)     median    10.02 ms [95% CI 9.91-10.14]; quiet rounds (0) median      nan; vs plain +0.53 [+0.45, +0.58]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.60', '1.15', '0.97'], after ['1.60', '1.15', '0.97']):
+  plain            median     9.72 ms [95% CI 9.66-9.80]; quiet rounds (5) median     9.80; vs index (base) -0.54 [-0.60, -0.43] (quiet -0.54)
+  index            median    10.32 ms [95% CI 10.15-10.36]; quiet rounds (5) median    10.40; vs plain +0.51 [+0.48, +0.59] (quiet +0.50); vs index (base) -0.00 [-0.06, +0.04] (quiet -0.00)
+  index (base)     median    10.29 ms [95% CI 10.17-10.34]; quiet rounds (5) median    10.40; vs plain +0.54 [+0.43, +0.60] (quiet +0.54)
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.60', '1.15', '0.97'], after ['1.55', '1.15', '0.97']):
+  plain            median     63.9 ms [95% CI 63.1-74.0]; quiet rounds (3) median     63.4; vs index (base) -28.7 [-34.4, -27.8]
+  index            median     81.1 ms [95% CI 78.9-83.4]; quiet rounds (3) median     81.1; vs plain +15.2 [+14.7, +17.2]; vs index (base) -13.1 [-19.3, -11.5]
+  index (base)     median     93.0 ms [95% CI 91.0-109.3]; quiet rounds (3) median     91.8; vs plain +28.7 [+27.8, +34.4]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.55', '1.15', '0.97'], after ['1.55', '1.15', '0.97']):
+  plain            median     64.7 ms [95% CI 62.6-70.8]; quiet rounds (0) median      nan; vs index (base) -29.7 [-36.1, -26.7]
+  index            median     83.8 ms [95% CI 80.0-91.8]; quiet rounds (0) median      nan; vs plain +18.7 [+12.3, +20.6]; vs index (base) -11.0 [-17.2, -5.5]
+  index (base)     median     94.8 ms [95% CI 92.3-102.3]; quiet rounds (0) median      nan; vs plain +29.7 [+26.7, +36.1]
+range reads, 1 thread, 100 random targets each (load before ['1.55', '1.15', '0.97']):
+  1 s          index median   1.974 ms (p95 2.360), base   2.037 (p95 2.376); paired difference -0.012 ms [-0.026, +0.005]; all equal to slices
+  1 min        index median   2.096 ms (p95 6.281), base   2.090 (p95 4.865); paired difference +0.022 ms [+0.008, +0.062]; all equal to slices
+  single event index median   1.927 ms (p95 6.012), base   1.872 (p95 6.099); paired difference +0.009 ms [-0.035, +0.032]; all equal to slices
+
+== 1: 86,743 events, 2 checkpoints every 32768 events
+size  plain               394,090 B   36.346 bits/event   +0.00% vs plain
+size  index               395,816 B   36.505 bits/event   +0.44% vs plain
+size  index (base)        395,816 B   36.505 bits/event   +0.44% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.59', '1.16', '0.97'], after ['1.59', '1.16', '0.97']):
+  plain            median     2.53 ms [95% CI 2.40-4.19]; quiet rounds (0) median      nan; vs index (base) -0.33 [-1.28, -0.12]
+  index            median     2.79 ms [95% CI 2.73-2.84]; quiet rounds (0) median      nan; vs plain +0.23 [-1.44, +0.37]; vs index (base) -0.03 [-1.56, +0.04]
+  index (base)     median     2.83 ms [95% CI 2.75-4.35]; quiet rounds (0) median      nan; vs plain +0.33 [+0.12, +1.28]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.59', '1.16', '0.97'], after ['1.59', '1.16', '0.97']):
+  plain            median     2.36 ms [95% CI 2.32-2.39]; quiet rounds (0) median      nan; vs index (base) -0.37 [-0.40, -0.31]
+  index            median     2.72 ms [95% CI 2.69-2.80]; quiet rounds (0) median      nan; vs plain +0.40 [+0.31, +0.44]; vs index (base) +0.03 [-0.07, +0.09]
+  index (base)     median     2.69 ms [95% CI 2.67-2.75]; quiet rounds (0) median      nan; vs plain +0.37 [+0.31, +0.40]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.59', '1.16', '0.97'], after ['1.59', '1.16', '0.97']):
+  plain            median     15.7 ms [95% CI 15.5-16.5]; quiet rounds (0) median      nan; vs index (base) -8.0 [-8.2, -7.8]
+  index            median     20.6 ms [95% CI 20.2-21.2]; quiet rounds (0) median      nan; vs plain +4.6 [+4.4, +5.2]; vs index (base) -3.3 [-3.5, -2.6]
+  index (base)     median     23.7 ms [95% CI 23.6-24.0]; quiet rounds (0) median      nan; vs plain +8.0 [+7.8, +8.2]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.59', '1.16', '0.97'], after ['1.59', '1.16', '0.97']):
+  plain            median     15.7 ms [95% CI 15.4-16.2]; quiet rounds (1) median     15.6; vs index (base) -7.9 [-8.2, -7.8]
+  index            median     21.1 ms [95% CI 20.9-21.3]; quiet rounds (1) median     21.4; vs plain +5.3 [+5.0, +5.7]; vs index (base) -2.4 [-2.9, -2.3]
+  index (base)     median     23.6 ms [95% CI 23.2-24.1]; quiet rounds (1) median     23.8; vs plain +7.9 [+7.8, +8.2]
+range reads, 1 thread, 100 random targets each (load before ['1.59', '1.16', '0.97']):
+  1 s          index median   1.377 ms (p95 1.785), base   1.358 (p95 1.735); paired difference -0.005 ms [-0.016, +0.012]; all equal to slices
+  1 min        index median   1.349 ms (p95 1.718), base   1.356 (p95 1.751); paired difference -0.009 ms [-0.024, +0.009]; all equal to slices
+  single event index median   1.137 ms (p95 1.403), base   1.130 (p95 1.411); paired difference -0.010 ms [-0.020, +0.003]; all equal to slices
+
+load at the end ['1.59', '1.16', '0.97']
+
+---- run B (before the stream checksum moved beside decoding; QQQ and AAPL)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['0.52', '0.77', '0.79'], 2026-12-18T21:18:44Z
+baseline /tmp/irs/basepkg/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/index-read-speed/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events
+size  plain            13,421,149 B   31.131 bits/event   +0.00% vs plain
+size  index            13,520,814 B   31.362 bits/event   +0.74% vs plain
+size  index (base)     13,520,814 B   31.362 bits/event   +0.74% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['0.72', '0.80', '0.81'], after ['0.76', '0.81', '0.81']):
+  plain            median   114.32 ms [95% CI 113.81-114.69]; quiet rounds (1) median   115.59; vs index (base) -1.16 [-2.15, -0.29]
+  index            median   116.43 ms [95% CI 115.86-118.00]; quiet rounds (1) median   118.00; vs plain +2.41 [+1.78, +3.92]; vs index (base) +1.19 [+0.72, +1.86]
+  index (base)     median   115.71 ms [95% CI 114.88-116.63]; quiet rounds (1) median   115.95; vs plain +1.16 [+0.29, +2.15]
+whole read, 2 thread(s), 21 paired rounds (load before ['0.76', '0.81', '0.81'], after ['0.86', '0.83', '0.82']):
+  plain            median    67.75 ms [95% CI 66.62-71.32]; quiet rounds (4) median    67.26; vs index (base) -13.49 [-15.58, -12.21]
+  index            median    73.07 ms [95% CI 72.74-75.45]; quiet rounds (4) median    73.03; vs plain +5.70 [+2.84, +7.68]; vs index (base) -9.19 [-13.32, -7.18]
+  index (base)     median    85.62 ms [95% CI 82.20-88.93]; quiet rounds (4) median    80.72; vs plain +13.49 [+12.21, +15.58]
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['0.86', '0.83', '0.82'], after ['1.14', '0.89', '0.84']):
+  plain            median    822.1 ms [95% CI 800.0-1063.5]; quiet rounds (0) median      nan; vs index (base) -247.0 [-417.1, -205.8]
+  index            median    944.2 ms [95% CI 875.9-1085.2]; quiet rounds (0) median      nan; vs plain +100.4 [+21.7, +146.9]; vs index (base) -176.4 [-308.2, -105.3]
+  index (base)     median   1052.3 ms [95% CI 1042.3-1393.5]; quiet rounds (0) median      nan; vs plain +247.0 [+205.8, +417.1]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['1.14', '0.89', '0.84'], after ['1.62', '1.03', '0.88']):
+  plain            median    966.1 ms [95% CI 755.4-1332.8]; quiet rounds (0) median      nan; vs index (base) -281.3 [-359.1, -209.3]
+  index            median    982.2 ms [95% CI 918.9-1365.6]; quiet rounds (0) median      nan; vs plain +85.6 [-78.1, +166.4]; vs index (base) -123.7 [-359.4, -48.5]
+  index (base)     median   1084.0 ms [95% CI 1078.6-1691.8]; quiet rounds (0) median      nan; vs plain +281.3 [+209.3, +359.1]
+range reads, 1 thread, 100 random targets each (load before ['1.62', '1.03', '0.88']):
+  1 s          index median   9.544 ms (p95 11.591), base   9.465 (p95 11.354); paired difference +0.020 ms [-0.114, +0.174]; all equal to slices
+  1 min        index median   9.956 ms (p95 11.135), base   9.953 (p95 11.290); paired difference +0.078 ms [-0.067, +0.280]; all equal to slices
+  single event index median   7.457 ms (p95 9.675), base   7.413 (p95 9.085); paired difference +0.178 ms [-0.053, +0.369]; all equal to slices
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events
+size  plain             7,520,361 B   36.317 bits/event   +0.00% vs plain
+size  index             7,553,994 B   36.480 bits/event   +0.45% vs plain
+size  index (base)      7,553,994 B   36.480 bits/event   +0.45% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.52', '1.03', '0.89'], after ['1.56', '1.04', '0.89']):
+  plain            median    72.22 ms [95% CI 70.30-74.49]; quiet rounds (1) median    70.60; vs index (base) -0.93 [-1.66, +3.29]
+  index            median    73.27 ms [95% CI 72.45-76.81]; quiet rounds (1) median    71.97; vs plain +2.29 [+0.95, +3.10]; vs index (base) +1.37 [+0.84, +2.72]
+  index (base)     median    71.91 ms [95% CI 71.26-73.78]; quiet rounds (1) median    73.78; vs plain +0.93 [-3.29, +1.66]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.56', '1.04', '0.89'], after ['1.56', '1.04', '0.89']):
+  plain            median    43.82 ms [95% CI 43.14-48.93]; quiet rounds (1) median    42.63; vs index (base) -8.75 [-10.52, -6.48]
+  index            median    46.46 ms [95% CI 45.11-48.62]; quiet rounds (1) median    48.62; vs plain +1.61 [-0.54, +2.04]; vs index (base) -7.00 [-8.13, -4.52]
+  index (base)     median    53.15 ms [95% CI 51.83-55.21]; quiet rounds (1) median    53.15; vs plain +8.75 [+6.48, +10.52]
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['1.56', '1.04', '0.89'], after ['1.44', '1.04', '0.90']):
+  plain            median    538.0 ms [95% CI 529.3-548.8]; quiet rounds (1) median    508.2; vs index (base) -63.2 [-75.3, -42.3]
+  index            median    532.0 ms [95% CI 510.5-548.6]; quiet rounds (1) median    491.3; vs plain -4.2 [-25.3, +1.2]; vs index (base) -76.2 [-79.7, -69.8]
+  index (base)     median    606.1 ms [95% CI 571.4-615.0]; quiet rounds (1) median    571.4; vs plain +63.2 [+42.3, +75.3]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['1.44', '1.04', '0.90'], after ['1.52', '1.07', '0.91']):
+  plain            median    386.4 ms [95% CI 366.6-399.2]; quiet rounds (0) median      nan; vs index (base) -92.8 [-161.9, -72.8]
+  index            median    383.6 ms [95% CI 363.4-402.7]; quiet rounds (0) median      nan; vs plain -15.6 [-23.0, +48.2]; vs index (base) -108.5 [-141.2, -98.4]
+  index (base)     median    492.1 ms [95% CI 461.8-534.2]; quiet rounds (0) median      nan; vs plain +92.8 [+72.8, +161.9]
+range reads, 1 thread, 100 random targets each (load before ['1.52', '1.07', '0.91']):
+  1 s          index median   8.451 ms (p95 11.672), base   8.535 (p95 11.456); paired difference -0.016 ms [-0.140, +0.122]; all equal to slices
+  1 min        index median   7.673 ms (p95 10.683), base   7.565 (p95 10.602); paired difference -0.006 ms [-0.101, +0.085]; all equal to slices
+  single event index median   6.566 ms (p95 10.066), base   6.668 (p95 9.837); paired difference -0.027 ms [-0.142, +0.111]; all equal to slices
+
+load at the end ['1.48', '1.07', '0.91']
+
+---- run A (before the front/back schedule and the checksum move; QQQ's two-thread reads and writes disturbed by another job)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['0.54', '0.53', '0.71'], 2026-12-18T21:13:18Z
+baseline /tmp/irs/basepkg/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/index-read-speed/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events
+size  plain            13,421,149 B   31.131 bits/event   +0.00% vs plain
+size  index            13,520,814 B   31.362 bits/event   +0.74% vs plain
+size  index (base)     13,520,814 B   31.362 bits/event   +0.74% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['0.58', '0.54', '0.71'], after ['0.64', '0.55', '0.72']):
+  plain            median   117.17 ms [95% CI 116.92-118.18]; quiet rounds (7) median   117.75; vs index (base) -2.39 [-3.04, -1.60] (quiet -1.37)
+  index            median   120.57 ms [95% CI 120.11-120.74]; quiet rounds (7) median   120.40; vs plain +3.27 [+1.99, +3.91] (quiet +2.98); vs index (base) +1.01 [+0.28, +1.31] (quiet +1.17)
+  index (base)     median   119.60 ms [95% CI 119.22-119.96]; quiet rounds (7) median   119.40; vs plain +2.39 [+1.60, +3.04] (quiet +1.37)
+whole read, 2 thread(s), 21 paired rounds (load before ['0.64', '0.55', '0.72'], after ['0.83', '0.59', '0.73']):
+  plain            median    87.31 ms [95% CI 70.58-120.43]; quiet rounds (1) median    71.09; vs index (base) -11.44 [-17.29, -5.50]
+  index            median    93.34 ms [95% CI 76.12-133.13]; quiet rounds (1) median    83.58; vs plain +10.19 [+7.39, +17.12]; vs index (base) -0.20 [-6.69, +5.20]
+  index (base)     median    93.54 ms [95% CI 86.68-129.25]; quiet rounds (1) median    81.75; vs plain +11.44 [+5.50, +17.29]
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['0.83', '0.59', '0.73'], after ['0.95', '0.64', '0.74']):
+  plain            median    832.4 ms [95% CI 829.6-864.9]; quiet rounds (0) median      nan; vs index (base) -220.9 [-290.2, -198.3]
+  index            median    944.6 ms [95% CI 927.2-960.3]; quiet rounds (0) median      nan; vs plain +109.1 [+95.3, +133.7]; vs index (base) -124.8 [-143.9, -99.8]
+  index (base)     median   1071.1 ms [95% CI 1039.6-1128.8]; quiet rounds (0) median      nan; vs plain +220.9 [+198.3, +290.2]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['0.95', '0.64', '0.74'], after ['1.18', '0.71', '0.76']):
+  plain            median    672.7 ms [95% CI 630.6-825.2]; quiet rounds (2) median    621.3; vs index (base) -210.5 [-271.1, -43.3]
+  index            median    763.4 ms [95% CI 718.8-856.0]; quiet rounds (2) median    738.4; vs plain +96.3 [-68.2, +132.7]; vs index (base) -122.5 [-174.9, -88.7]
+  index (base)     median    868.6 ms [95% CI 842.2-945.5]; quiet rounds (2) median    870.2; vs plain +210.5 [+43.3, +271.1]
+range reads, 1 thread, 100 random targets each (load before ['1.18', '0.71', '0.76']):
+  1 s          index median   9.872 ms (p95 13.273), base   9.616 (p95 12.909); paired difference +0.022 ms [-0.153, +0.151]; all equal to slices
+  1 min        index median  11.108 ms (p95 13.215), base  11.128 (p95 12.912); paired difference -0.016 ms [-0.178, +0.199]; all equal to slices
+  single event index median   8.667 ms (p95 11.484), base   8.571 (p95 11.410); paired difference +0.110 ms [-0.190, +0.331]; all equal to slices
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events
+size  plain             7,520,361 B   36.317 bits/event   +0.00% vs plain
+size  index             7,553,994 B   36.480 bits/event   +0.45% vs plain
+size  index (base)      7,553,994 B   36.480 bits/event   +0.45% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.22', '0.74', '0.77'], after ['1.20', '0.74', '0.77']):
+  plain            median    70.94 ms [95% CI 70.33-71.53]; quiet rounds (6) median    70.92; vs index (base) -0.59 [-1.21, +0.08] (quiet -0.08)
+  index            median    72.52 ms [95% CI 71.81-73.45]; quiet rounds (6) median    72.22; vs plain +1.67 [+1.30, +2.30] (quiet +1.18); vs index (base) +1.05 [+0.48, +1.49] (quiet +1.25)
+  index (base)     median    71.30 ms [95% CI 70.92-71.76]; quiet rounds (6) median    70.91; vs plain +0.59 [-0.08, +1.21] (quiet +0.08)
+whole read, 2 thread(s), 21 paired rounds (load before ['1.20', '0.74', '0.77'], after ['1.20', '0.74', '0.77']):
+  plain            median    40.99 ms [95% CI 40.52-42.06]; quiet rounds (3) median    40.94; vs index (base) -8.27 [-9.50, -6.25]
+  index            median    43.13 ms [95% CI 42.64-44.27]; quiet rounds (3) median    42.14; vs plain +2.11 [+0.96, +3.26]; vs index (base) -5.84 [-6.80, -3.92]
+  index (base)     median    49.76 ms [95% CI 48.22-50.03]; quiet rounds (3) median    49.76; vs plain +8.27 [+6.25, +9.50]
+write (includes the read-back check), 1 thread(s), 7 paired rounds (load before ['1.20', '0.74', '0.77'], after ['1.16', '0.75', '0.78']):
+  plain            median    562.0 ms [95% CI 551.4-577.1]; quiet rounds (0) median      nan; vs index (base) -74.0 [-133.7, -55.6]
+  index            median    555.8 ms [95% CI 547.2-580.4]; quiet rounds (0) median      nan; vs plain -4.2 [-13.7, +2.7]; vs index (base) -78.2 [-117.7, -77.0]
+  index (base)     median    633.3 ms [95% CI 625.4-702.7]; quiet rounds (0) median      nan; vs plain +74.0 [+55.6, +133.7]
+write (includes the read-back check), 2 thread(s), 7 paired rounds (load before ['1.16', '0.75', '0.78'], after ['1.36', '0.81', '0.80']):
+  plain            median    401.7 ms [95% CI 395.5-427.5]; quiet rounds (2) median    398.6; vs index (base) -146.8 [-166.3, -129.4]
+  index            median    426.6 ms [95% CI 414.8-432.0]; quiet rounds (2) median    423.9; vs plain +19.6 [+1.0, +31.1]; vs index (base) -146.2 [-149.2, -98.3]
+  index (base)     median    556.6 ms [95% CI 524.9-574.2]; quiet rounds (2) median    517.8; vs plain +146.8 [+129.4, +166.3]
+range reads, 1 thread, 100 random targets each (load before ['1.36', '0.81', '0.80']):
+  1 s          index median   7.163 ms (p95 10.144), base   7.295 (p95 9.600); paired difference +0.036 ms [-0.032, +0.115]; all equal to slices
+  1 min        index median   8.283 ms (p95 11.691), base   8.321 (p95 11.803); paired difference +0.053 ms [-0.057, +0.135]; all equal to slices
+  single event index median   5.914 ms (p95 8.320), base   6.000 (p95 8.368); paired difference -0.049 ms [-0.067, -0.023]; all equal to slices
+
+== 2: 394,502 events, 12 checkpoints every 32768 events
+size  plain             1,593,477 B   32.314 bits/event   +0.00% vs plain
+size  index             1,603,327 B   32.513 bits/event   +0.62% vs plain
+size  index (base)      1,603,327 B   32.513 bits/event   +0.62% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.41', '0.83', '0.80'], after ['1.41', '0.83', '0.80']):
+  plain            median    11.20 ms [95% CI 11.10-11.31]; quiet rounds (8) median    11.22; vs index (base) -0.35 [-0.53, -0.25] (quiet -0.46)
+  index            median    11.77 ms [95% CI 11.62-11.89]; quiet rounds (8) median    11.69; vs plain +0.54 [+0.53, +0.65] (quiet +0.59); vs index (base) +0.19 [+0.11, +0.25] (quiet +0.10)
+  index (base)     median    11.61 ms [95% CI 11.40-11.69]; quiet rounds (8) median    11.53; vs plain +0.35 [+0.25, +0.53] (quiet +0.46)
+whole read, 2 thread(s), 21 paired rounds (load before ['1.41', '0.83', '0.80'], after ['1.41', '0.83', '0.80']):
+  plain            median    11.70 ms [95% CI 11.60-11.92]; quiet rounds (6) median    11.88; vs index (base) -0.50 [-0.59, -0.32] (quiet -0.37)
+  index            median    12.30 ms [95% CI 12.21-12.45]; quiet rounds (6) median    12.37; vs plain +0.57 [+0.48, +0.65] (quiet +0.58); vs index (base) +0.09 [-0.02, +0.18] (quiet +0.10)
+  index (base)     median    12.20 ms [95% CI 12.18-12.30]; quiet rounds (6) median    12.20; vs plain +0.50 [+0.32, +0.59] (quiet +0.37)
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.41', '0.83', '0.80'], after ['1.38', '0.83', '0.81']):
+  plain            median     76.6 ms [95% CI 72.6-82.2]; quiet rounds (1) median     72.8; vs index (base) -31.2 [-32.1, -26.7]
+  index            median     97.1 ms [95% CI 89.5-120.6]; quiet rounds (1) median     89.5; vs plain +20.3 [+16.7, +38.4]; vs index (base) -10.9 [-14.6, -3.5]
+  index (base)     median    104.8 ms [95% CI 102.0-111.7]; quiet rounds (1) median    104.8; vs plain +31.2 [+26.7, +32.1]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.38', '0.83', '0.81'], after ['1.38', '0.83', '0.81']):
+  plain            median     66.0 ms [95% CI 63.2-73.3]; quiet rounds (2) median     65.6; vs index (base) -27.7 [-37.1, -26.0]
+  index            median     76.1 ms [95% CI 73.8-79.9]; quiet rounds (2) median     75.1; vs plain +10.1 [+1.2, +14.7]; vs index (base) -19.1 [-23.1, -13.3]
+  index (base)     median     95.4 ms [95% CI 90.9-102.8]; quiet rounds (2) median     93.3; vs plain +27.7 [+26.0, +37.1]
+range reads, 1 thread, 100 random targets each (load before ['1.38', '0.83', '0.81']):
+  1 s          index median   2.099 ms (p95 2.591), base   2.052 (p95 2.677); paired difference +0.015 ms [-0.015, +0.041]; all equal to slices
+  1 min        index median   2.088 ms (p95 2.643), base   2.088 (p95 2.751); paired difference +0.005 ms [-0.008, +0.021]; all equal to slices
+  single event index median   1.839 ms (p95 2.226), base   1.842 (p95 2.184); paired difference +0.011 ms [-0.021, +0.030]; all equal to slices
+
+== 1: 86,743 events, 2 checkpoints every 32768 events
+size  plain               394,090 B   36.346 bits/event   +0.00% vs plain
+size  index               395,816 B   36.505 bits/event   +0.44% vs plain
+size  index (base)        395,816 B   36.505 bits/event   +0.44% vs plain
+      index files byte-identical to the baseline: True; plain files byte-identical to the baseline: True
+whole read, 1 thread(s), 21 paired rounds (load before ['1.38', '0.83', '0.81'], after ['1.38', '0.83', '0.81']):
+  plain            median     2.51 ms [95% CI 2.49-2.55]; quiet rounds (2) median     2.47; vs index (base) -0.37 [-0.40, -0.35]
+  index            median     2.90 ms [95% CI 2.87-2.93]; quiet rounds (2) median     3.00; vs plain +0.39 [+0.37, +0.42]; vs index (base) +0.03 [+0.00, +0.05]
+  index (base)     median     2.87 ms [95% CI 2.85-2.92]; quiet rounds (2) median     2.91; vs plain +0.37 [+0.35, +0.40]
+whole read, 2 thread(s), 21 paired rounds (load before ['1.38', '0.83', '0.81'], after ['1.38', '0.83', '0.81']):
+  plain            median     2.49 ms [95% CI 2.47-2.51]; quiet rounds (4) median     2.47; vs index (base) -0.35 [-0.36, -0.33]
+  index            median     2.88 ms [95% CI 2.85-2.93]; quiet rounds (4) median     2.89; vs plain +0.39 [+0.37, +0.40]; vs index (base) +0.04 [-0.00, +0.08]
+  index (base)     median     2.85 ms [95% CI 2.83-2.86]; quiet rounds (4) median     2.85; vs plain +0.35 [+0.33, +0.36]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.38', '0.83', '0.81'], after ['1.43', '0.85', '0.81']):
+  plain            median     18.3 ms [95% CI 18.1-20.7]; quiet rounds (0) median      nan; vs index (base) -8.1 [-8.9, -5.9]
+  index            median     22.9 ms [95% CI 22.2-23.6]; quiet rounds (0) median      nan; vs plain +4.5 [+1.3, +5.5]; vs index (base) -3.7 [-4.4, -2.6]
+  index (base)     median     26.6 ms [95% CI 26.1-27.2]; quiet rounds (0) median      nan; vs plain +8.1 [+5.9, +8.9]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.43', '0.85', '0.81'], after ['1.43', '0.85', '0.81']):
+  plain            median     21.6 ms [95% CI 18.9-24.3]; quiet rounds (0) median      nan; vs index (base) -8.8 [-11.7, -6.2]
+  index            median     24.7 ms [95% CI 23.8-27.4]; quiet rounds (0) median      nan; vs plain +4.5 [+2.3, +5.7]; vs index (base) -4.1 [-9.4, -0.5]
+  index (base)     median     28.3 ms [95% CI 27.0-36.1]; quiet rounds (0) median      nan; vs plain +8.8 [+6.2, +11.7]
+range reads, 1 thread, 100 random targets each (load before ['1.43', '0.85', '0.81']):
+  1 s          index median   1.364 ms (p95 1.824), base   1.380 (p95 1.828); paired difference -0.016 ms [-0.036, +0.010]; all equal to slices
+  1 min        index median   1.276 ms (p95 1.663), base   1.297 (p95 1.703); paired difference -0.012 ms [-0.028, +0.015]; all equal to slices
+  single event index median   1.129 ms (p95 1.431), base   1.139 (p95 1.433); paired difference +0.002 ms [-0.005, +0.011]; all equal to slices
+
+load at the end ['1.43', '0.85', '0.81']

@@ -25,8 +25,10 @@ is in [t0, t1), and `rows=(i, j)` gives rows i to j - 1; both together give the 
 The answer is always the slice of a whole read. On an `itch` table written with `lobpack.write(df, path, index=True)`
 (experimental, needs Pcodec) only the pages around the range are decoded, replaying from the nearest stored state of the book:
 on QQQ a one-minute window read in about 8 ms instead of 158 ms for the whole file (one thread). The index adds under 1% to the
-file (QQQ 0.7%, AAPL 0.5%, thin books 0.4-0.6%), because its checkpoints of the book are stored as a chain of deltas, and makes
-writes 13-54% slower (bench/results/r90_orders_seek.txt, bench/results/r93_orders_delta.txt). Other files are read whole and then cut.
+file (QQQ 0.7%, AAPL 0.5%, thin books 0.4-0.6%), because its checkpoints of the book are stored as a chain of deltas. Whole reads
+of large index files are within 3% of files without one on one and two threads (QQQ, AAPL); writes take 0-21% longer on large
+books and about 25-35% (a few ms) on small ones (bench/results/r93_orders_delta.txt, bench/results/r96_indexed_reads.txt). Other
+files are read whole and then cut.
 
 Extra columns next to a layout are kept. Every value and dtype comes back exactly.
 

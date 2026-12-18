@@ -12,6 +12,7 @@ See docs/SPEC.md (sections 10g and 10h) and docs/decisions/0008 and 0009.
 import ctypes as ct
 import math
 import struct
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -39,7 +40,11 @@ D_NEW = 8                         # orders added since the base
 D_ALL = D_GONE_BITMAP | D_GONE_GAPS | D_CHANGED | D_NEW
 V3_MARKER = (1 << 64) - 1         # at byte 24 of ORDC: readers of versions 1 and 2 take it as a stream length and reject the section
 THREADS_MIN_EVENTS = ordc.CK_MIN  # whole-file reads use two threads from this many events, as for section ORCK
+WHOLE_READ_THREADS = 2            # a whole read uses at most this many threads, also where it decodes whole streams (_chained)
+PARTS = 12                        # a whole read on two threads is cut into about this many parts (see _parts),
+TAIL_CHECKPOINTS = 4              # and at every one of its last checkpoints (see _edges)
 GAP = ordc.STREAMS.index('gap')   # one value per event: page b of this stream is events [b * PAGE_EVENTS, (b + 1) * PAGE_EVENTS)
+TYPE = ordc.STREAMS.index('type') # one value per event too
 NS = ordc.NS
 _COLS = ordc._COLS
 _HEAD = struct.Struct('<QQQQ')    # n, g, first, marker
@@ -48,6 +53,9 @@ _CKHEAD = struct.Struct('<BII')   # version, spacing, checkpoint count
 _U32 = struct.Struct('<I')
 _PC = None                        # pcodec.standalone once imported (_standalone)
 
+ordc.L.ordc_marks.restype = ct.c_int64
+ordc.L.ordc_marks.argtypes = [ct.c_int64, ct.c_uint64, ct.c_uint64, ct.c_void_p, ct.c_void_p, ct.c_int64, ct.c_int64, ct.c_void_p, ct.c_void_p,
+                              ct.c_void_p, ct.c_int64]
 ordc.L.ordc_range.restype = ct.c_int64
 ordc.L.ordc_range.argtypes = [ct.c_int64, ct.c_uint64, ct.c_uint64, ct.c_void_p, ct.c_void_p, ct.c_int64, ct.c_int64, ct.c_int64,
                               ct.c_void_p, ct.c_void_p, ct.c_void_p] + [ct.c_void_p] * 7
@@ -180,7 +188,7 @@ def _replay(head, streams, i0, i1, o0=None, start=None, expect=None, out=None, w
 
 
 def _page_states(head, streams):
-    """One replay of the whole table, stopping at every page boundary.
+    """One replay of the whole table (one C call), noting the stream positions and live orders at every page boundary.
 
     Returns
     -------
@@ -189,18 +197,21 @@ def _page_states(head, streams):
     live : int64 array
         Live orders at every boundary after the first.
     states : dict
-        Event number -> _State at every multiple of CK_GRID.
+        Event number -> _State at every multiple of CK_GRID below the last page.
     """
     n = head['n']; nb = _n_pages(n); pos = np.zeros((nb + 1, NS), np.int64); live = np.zeros(max(nb - 1, 0), np.int64)
-    pos[nb] = [len(x) for x in streams]; states = {}; prev = None
-    for b in range(1, nb):
-        i = b * PAGE_EVENTS
-        st = _replay(head, streams, i - PAGE_EVENTS, i, o0=i, start=prev.to_c() if prev is not None else None, want_state=True)
-        pos[b] = st.pos; live[b - 1] = len(st.ref)
-        if i % CK_GRID == 0:
-            states[i] = st
-        prev = st
-    return pos, live, states
+    pos[nb] = [len(x) for x in streams]; nck = max(nb - 1, 0) * PAGE_EVENTS // CK_GRID; cks = (ordc._CK * max(nck, 1))()
+    cnt = np.array([len(x) for x in streams], np.int64); ptr = _pointers(streams)
+    try:
+        rc = ordc.L.ordc_marks(n, head['g'], head['first'], ptr.ctypes.data, cnt.ctypes.data, PAGE_EVENTS, CK_GRID,
+                               pos.ctypes.data, live.ctypes.data, ct.addressof(cks), nck)
+        if rc < 0:
+            raise ValueError('bad event')
+        pos[nb] = cnt
+        return pos, live, {(j + 1) * CK_GRID: _State.from_c(cks[j]) for j in range(nck)}
+    finally:
+        for j in range(nck):
+            ordc.L.ordc_ck_free(ct.addressof(cks[j]))
 
 
 # ------------------------------------------------------------------------------------------------ writing
@@ -514,23 +525,35 @@ def encode(head, s, threads=1):
     """
     from pcodec import wrapped
     n = head['n']; streams = [np.ascontiguousarray(s[k], np.uint64) for k in ordc.STREAMS]
-    pos, live, states = _page_states(head, streams)
+    fc = wrapped.FileCompressor(); hdr = fc.write_header(); one = lambda k, pos_k: _encode_stream(streams[k], pos_k, fc)
+    per_event = np.minimum(np.arange(_n_pages(n) + 1, dtype=np.int64) * PAGE_EVENTS, n)      # pages of the type and gap streams
+    if threads > 1 and n > 100_000:
+        # The type and gap streams hold one value per event, so their pages are known before the replay that finds the other
+        # streams' pages; they are the slowest to code, so they start first and run beside that replay (the C replay and Pcodec
+        # release the GIL), then the checkpoints and the other streams, largest first.
+        with ThreadPoolExecutor(min(threads, 4)) as ex:
+            early = {k: ex.submit(one, k, per_event) for k in (GAP, TYPE)}
+            pos, live, states = _page_states(head, streams)
+            fck = ex.submit(_checkpoints, live, states)
+            rest = {k: ex.submit(one, k, pos[:, k]) for k in sorted(set(range(NS)) - set(early), key=lambda k: -len(streams[k]))}
+            coded = [(early.get(k) or rest[k]).result() for k in range(NS)]; ck = fck.result()
+    else:
+        pos, live, states = _page_states(head, streams)
+        coded = [one(k, pos[:, k]) for k in range(NS)]; ck = _checkpoints(live, states)
     ts = np.uint64(head['first']) + np.cumsum(_uz(streams[GAP])).view(np.uint64) if n else np.zeros(0, np.uint64)
     page_ts = ts[::PAGE_EVENTS]; ts_sorted = _never_decrease(ts); del ts      # the times themselves: gaps wrap around 2^64
-    fc = wrapped.FileCompressor(); hdr = fc.write_header()
-    one = lambda k: _encode_stream(streams[k], pos[:, k], fc)
-    if threads > 1 and n > 100_000:
-        with ThreadPoolExecutor(min(threads, 4)) as ex:
-            coded = list(ex.map(one, range(NS)))
-    else:
-        coded = [one(k) for k in range(NS)]
     table = _seek_table(page_ts, pos, [c[1] for c in coded], [c[2] for c in coded])
     payload = (_HEAD.pack(n, head['g'], head['first'], V3_MARKER) + _GRID.pack(PAGE_EVENTS, CHUNK_EVENTS, ts_sorted, len(hdr)) + hdr
                + struct.pack('<Q', len(table)) + table + b''.join(c[0] for c in coded))
+    return payload, ck
+
+
+def _checkpoints(live, states):
+    """section ORSK for the states at the spacing the book's mean depth calls for, or b'' (no page boundary, or no state)"""
     if not len(live):
-        return payload, b''
+        return b''
     k = _spacing(float(live.mean())); keep = {i: st for i, st in states.items() if i % k == 0}
-    return payload, (_checkpoint_section(k, keep) if keep else b'')
+    return _checkpoint_section(k, keep) if keep else b''
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -723,6 +746,17 @@ class Checkpoints:
         for j in range(len(self)):
             chain = self._chain(j, chain); yield self._state(j, chain.orders())
 
+    def states_at(self, js):
+        """checkpoints js (increasing) as _States, applying each delta of the chains they need once"""
+        want = set(js); need = {int(self.full[j]) for j in js}; out, chain = [], None
+        for j in range(max(js) + 1 if js else 0):
+            if int(self.full[j]) not in need:
+                continue      # a chain none of js lies on
+            chain = self._chain(j, chain)
+            if j in want:
+                out.append(self._state(j, chain.orders()))
+        return out
+
     def before(self, i):
         """index of the last checkpoint at or before event i, or -1 (replay from the start)"""
         return min(i // self.spacing, len(self)) - 1
@@ -738,25 +772,140 @@ def open_index(payload, ckb=None):
     return pg, (Checkpoints(ckb, pg) if ckb else None)
 
 
-def read_all(payload, ckb=None, threads=1):
+def _edges(ck, n, parts):
+    """Where a whole read on two threads cuts [0, n): pieces of about equal length (every chunk, or about `parts` pieces when there
+    are more than twice as many chunks) starting at checkpoints on chunk boundaries where there are enough of those (a chunk's
+    metadata is then read once), and every one of the last TAIL_CHECKPOINTS checkpoints, so that the parts left to replay once
+    the decoding thread is done are short (bench/results/r96_indexed_reads.txt).
+    Returns (edges, js): edges[0] = 0, edges[-1] = n and edges[s] = ck.event(js[s - 1]) in between."""
+    m = len(ck); every = list(range(m)); aligned = [j for j in every if ck.event(j) % CHUNK_EVENTS == 0]
+    pool = aligned if 2 * len(aligned) >= min(parts - 1, m) else every; at = np.array([ck.event(j) for j in pool])
+    if len(pool) <= 2 * parts:
+        js = set(pool)      # parts of equal length, a chunk each (QQQ, AAPL)
+    else:
+        js = {pool[int(np.argmin(np.abs(at - n * s / parts)))] for s in range(1, parts)}
+    js = sorted(js | set(range(max(m - TAIL_CHECKPOINTS, 0), m)))
+    return [0] + [ck.event(j) for j in js] + [n], js
+
+
+def _chained(pg, out, expect, threads=1):
+    """One replay of every event, from decoded whole streams (on up to `threads` threads), cut at the events of expect, where the
+    replay must be in exactly the state expect[e]; the state is carried from one part to the next."""
+    head = pg.head; n = head['n']; streams = pg.all_streams(threads); edges = sorted(set(expect) | {0, n}); prev = None
+    for s in range(len(edges) - 1):
+        b0, b1 = edges[s] // PAGE_EVENTS, _n_pages(edges[s + 1]); base = pg.pos[b0]; e = expect.get(edges[s + 1]); more = s + 2 < len(edges)
+        prev = _replay(head, [x[pg.pos[b0, k]:pg.pos[b1, k]] for k, x in enumerate(streams)], edges[s], edges[s + 1], o0=0,
+                       start=prev.to_c(base=base) if prev is not None else None, expect=e.to_c(base=base) if e is not None else None,
+                       out=out, want_state=more)
+        if more:
+            prev.pos = prev.pos + base      # positions in the whole streams, not in this part's window
+
+
+def _same_state(a, b):
+    """two _States equal in every field (positions in the whole streams)"""
+    return (np.array_equal(a.pos, b.pos) and int(a.ts) == int(b.ts) and int(a.prev_ref) == int(b.prev_ref) and int(a.prev_match) == int(b.prev_match)
+            and np.array_equal(a.last_px, b.last_px) and all(np.array_equal(x, y) for x, y in ((a.ref, b.ref), (a.shares, b.shares), (a.price, b.price))))
+
+
+def _parts(pg, out, edges, ck, js, check=False, checksum=None):
+    """A whole read on two threads, in parts: events [edges[s], edges[s + 1]), every edge but the last a page boundary and edge s
+    (0 < s) the event of checkpoint js[s - 1].
+
+    One thread decodes the pages of every part in order, while the other replays the parts as they become ready, from the front,
+    carrying the replay state from one part to the next. Once every page is decoded, the decoding thread replays parts from the
+    back, each from its checkpoint, until the two meet. A part replayed from a checkpoint must end in exactly the next checkpoint
+    (or at the streams' ends), and the front's state must equal the checkpoint where they meet, so the result is checked as
+    strictly as one replay from event 0; with check=True the front's state is also compared with every checkpoint it passes (the
+    write's read-back check). Only the checkpoints from where the front was when decoding ended are rebuilt (less work than all of
+    them, and not beside the decoding of the first part).
+
+    Pcodec and the C replay release the GIL, but most pages decode in 1-20 us between two holds of the GIL, so two threads decoding
+    pages at once mostly wait for each other (QQQ: no faster than one thread for all streams but type and gap); keeping all page
+    decoding on one thread avoids that (bench/results/r96_indexed_reads.txt). The replaying thread runs checksum (the section's
+    checksum check) while it waits for the first part's pages; its error comes first.
+    """
+    head = pg.head; m = len(edges) - 1; wins = [None] * m; ready = [threading.Event() for _ in range(m)]
+    lock = threading.Lock(); ends = [0, m]; stored = {}      # parts [0, ends[0]) taken by the front, [ends[1], m) by the back
+    if check:
+        stored.update(zip(range(1, m), ck.states_at(js)))
+    def bad():
+        raise ValueError('damaged streams or checkpoint: the replay does not reach a checkpoint exactly')
+    def front():
+        if checksum is not None:
+            checksum()
+        prev = None
+        while True:
+            with lock:
+                if ends[0] >= ends[1]:
+                    break
+                s = ends[0]; ends[0] += 1
+            ready[s].wait()
+            if wins[s] is None:      # its pages failed to decode: the decoding thread raises
+                return
+            b0 = edges[s] // PAGE_EVENTS; base = pg.pos[b0]
+            prev = _replay(head, wins[s], edges[s], edges[s + 1], o0=0, start=prev.to_c(base=base) if prev is not None else None,
+                           out=out, want_state=s + 1 < m); wins[s] = None
+            if prev is not None:
+                prev.pos = prev.pos + base      # positions in the whole streams, not in this part's window
+                if check and not _same_state(prev, stored[s + 1]):
+                    bad()
+        with lock:
+            meet = ends[1]
+        if 0 < meet < m and not _same_state(prev, stored[meet]):      # the back started from that checkpoint
+            bad()
+    def back():
+        try:
+            for s in range(m):
+                wins[s] = pg.window(edges[s] // PAGE_EVENTS, _n_pages(edges[s + 1])); ready[s].set()
+        finally:
+            for e in ready:
+                e.set()
+        with lock:
+            first = max(ends[0], 1)
+        need = [e for e in range(first, m) if e not in stored]
+        stored.update(zip(need, ck.states_at([js[e - 1] for e in need])))
+        while True:
+            with lock:
+                if ends[1] - 1 < max(ends[0], 1):
+                    return
+                ends[1] -= 1; s = ends[1]
+            b0 = edges[s] // PAGE_EVENTS; base = pg.pos[b0]
+            _replay(head, wins[s], edges[s], edges[s + 1], o0=0, start=stored[s].to_c(base=base),
+                    expect=stored[s + 1].to_c(base=base) if s + 1 < m else None, out=out); wins[s] = None
+    with ThreadPoolExecutor(2) as ex:
+        fb, ff = ex.submit(back), ex.submit(front)
+        try:
+            ff.result()      # the checksum's error, or the front's
+        finally:
+            fb.result() if ff.exception() is None else fb.exception()      # wait for the back either way; its error after the front's
+
+
+def read_all(payload, ckb=None, threads=1, check=False, checksum=None):
     """Every event of a layout version 3 section, as seven columns.
 
-    With two threads and a checkpoint, the file is split at the checkpoint nearest the middle and each thread decodes the pages
-    of its half and replays it, so page decoding overlaps too. The first half must end in exactly the checkpoint's state, or the
-    section is reported as damaged.
+    On one thread, one replay (_chained). With two threads or more and checkpoints, two threads read it in parts that start at
+    checkpoints (_parts), checked as strictly as one replay from event 0. With check=True (the write's read-back check) every
+    checkpoint is also checked against the replay. checksum, if given, checks the section's bytes (it raises ValueError) and is
+    always run, its error first: on two threads beside the decoding, otherwise before it.
     """
-    pg = Paged(payload); head = pg.head; n = head['n']; out = _columns(n)
-    ck = Checkpoints(ckb, pg) if ckb and threads > 1 and n >= THREADS_MIN_EVENTS else None
-    if ck is None or not len(ck):
-        _replay(head, pg.all_streams(threads), 0, n, out=out)
+    if checksum is not None and threads < 2:
+        checksum(); checksum = None
+    try:
+        pg = Paged(payload); n = pg.head['n']; out = _columns(n)
+        ck = Checkpoints(ckb, pg) if ckb and (check or threads > 1 and n >= THREADS_MIN_EVENTS) else None
+        if ck is not None and len(ck) and threads > 1:
+            edges, js = ([0] + [ck.event(j) for j in range(len(ck))] + [n], list(range(len(ck)))) if check else _edges(ck, n, PARTS)
+            _parts(pg, out, edges, ck, js, check, checksum)
+            return out
+        if checksum is not None:
+            checksum()
+        _chained(pg, out, {ck.event(j): st for j, st in enumerate(ck.states())} if check and ck is not None else {},
+                 min(threads, WHOLE_READ_THREADS))
         return out
-    j = min(max(int(round(n / 2 / ck.spacing)) - 1, 0), len(ck) - 1); mid = ck.event(j); bm = mid // PAGE_EVENTS; st = ck.state(j)
-    first = lambda: _replay(head, pg.window(0, bm), 0, mid, out=out, expect=st.to_c())
-    second = lambda: _replay(head, pg.window(bm, _n_pages(n)), mid, n, o0=0, start=st.to_c(base=pg.pos[bm]), out=out)
-    with ThreadPoolExecutor(2) as ex:      # Pcodec and ctypes release the GIL, so the halves run at once
-        a = ex.submit(first); b = ex.submit(second)
-        a.result(); b.result()
-    return out
+    except ValueError:
+        if checksum is not None:
+            checksum()      # a section that fails its checksum is reported as that, whatever else went wrong
+        raise
 
 
 def event_range(pg, start=None, end=None, signed=False):
@@ -801,13 +950,6 @@ def read_range(pg, ck, i, j):
 
 def verify(payload, ckb, threads=1):
     """Replay every segment between checkpoints from the checkpoint read back from the file, and check that it ends in exactly the
-    next one (the write's read-back check; the events themselves are checked by a whole read). Raises ValueError otherwise."""
-    if not ckb:
-        return
-    pg = Paged(payload); head = pg.head; n = head['n']; ck = Checkpoints(ckb, pg); streams = pg.all_streams(threads)
-    states = [None] + [st.to_c() for st in ck.states()]
-    edges = [0] + [ck.event(j) for j in range(len(ck))] + [n]
-    seg = lambda s: _replay(head, streams, edges[s], edges[s + 1], o0=edges[s + 1], start=states[s],
-                            expect=states[s + 1] if s + 1 < len(states) else None)
-    with ThreadPoolExecutor(max(1, min(threads, 2))) as ex:
-        list(ex.map(seg, range(len(edges) - 1)))
+    next one. Raises ValueError otherwise. (write() does this as part of its whole read: read_all(check=True).)"""
+    if ckb:
+        read_all(payload, ckb, threads, check=True)

@@ -284,8 +284,9 @@ versions 1 and 2 and must name any other version in their error.
 
 To read events [i, j): take the last checkpoint at or before i (or the empty book at event 0; a delta is rebuilt from the last
 full checkpoint before it and every delta after that one), decode pages from its page to
-the page of event j - 1 of every stream, replay from the checkpoint and keep events from i on. A reader using two threads for
-a whole read may split it at the checkpoint nearest n / 2 and must check that the first half ends in exactly that checkpoint's
-state, as for section ORCK. `write` checks every checkpoint this way before it returns, each rebuilt from the bytes written, so
-every delta is checked against the replay too. A range read cannot check the
+the page of event j - 1 of every stream, replay from the checkpoint and keep events from i on. A reader may read a whole section
+in parts that start at checkpoints (to use several threads) and must then check, for every checkpoint a part starts from, that
+the replay up to it ends in exactly that checkpoint's state, as for section ORCK; checkpoints no part starts from need not be
+read. `write` reads the file back this way before it returns with every checkpoint an edge, each rebuilt from the bytes written,
+so every checkpoint, and so every delta, is checked against the replay too. A range read cannot check the
 checkpoint it starts from against the events before it; section checksums guard the bytes.

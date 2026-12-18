@@ -324,11 +324,14 @@ def _itch_version(meta):
                          % (v, ', '.join(map(str, ITCH_VERSIONS))))
     return v
 
-def _read_itch(payload, meta, ck=None, seek=None):
+def _read_itch(payload, meta, ck=None, seek=None, check=False, checksum=None):
+    """checksum: the section's checksum check, if not run yet (it raises ValueError for a damaged section)"""
     if _itch_version(meta) == 3:
         from .experimental import ordc_seek
-        e = ordc_seek.read_all(payload, seek, _threads())
+        e = ordc_seek.read_all(payload, seek, _threads(), check, checksum)
         return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
+    if checksum is not None: checksum()
+    payload = bytes(payload)      # the version 1 and 2 readers take bytes
     ordc, ordc_c = _ordc(); n, g, first = struct.unpack_from('<QQQ', payload, 0); o = 24; s = {}
     if meta.get('coder', 'lobpack') == 'pcodec':
         try:
@@ -506,30 +509,28 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     if meta['layout'] in ('levels', 'snapshots'): out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
     elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + extra + secs + [ms])
     else: out = _container(secs + [ms])
-    _check_back(out, c, names, meta['layout'], body, dict(extra).get(b'ORSK'))
+    _check_back(out, c, names, meta['layout'], dict(extra).get(b'ORSK'))
     if path is not None:
         tmp = str(path) + '.part'
         with open(tmp, 'wb') as f: f.write(out)
         os.replace(tmp, path)
     return out
 
-def _check_back(out, c, names, layout, body=None, checkpoints=None):
+def _check_back(out, c, names, layout, checkpoints=None):
     """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
     through the same code as read(), so the check never holds a whole decoded table (a third less peak memory). checkpoints:
-    section ORSK of an indexed itch file, checked against its section ORDC (body) without parsing the file again."""
+    section ORSK of an indexed itch file, whose every checkpoint is then checked during the read (no second pass over the file)."""
     def same(k, a, b):
         if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
             raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
     if layout not in ('levels', 'snapshots'):
-        back = read(out)
-        for k in names: same(k, np.asarray(c[k]), back[k])
-        del back
-        if checkpoints:      # an indexed itch file: every checkpoint must be the state its segment's replay ends in
-            from .experimental import ordc_seek
-            try:
-                ordc_seek.verify(body, checkpoints, _threads())
+        if checkpoints:
+            try:      # a whole read that replays from every checkpoint and checks each one against the replay before it
+                back = _read(out, None, check=True)
             except ValueError:
                 raise RuntimeError('internal error: a replay checkpoint does not read back exactly; nothing written') from None
+        else: back = read(out)
+        for k in names: same(k, np.asarray(c[k]), back[k])
         return
     secs = obf6.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in obf6._index(out, True)[0]]
     core = [k for k in names if k in LEVELS]; r0 = m0 = 0
@@ -594,8 +595,15 @@ def read(src, columns=None, start=None, end=None, rows=None):
     except Exception as e:                                      # anything else from the decoders means the bytes are wrong
         raise ValueError('damaged file (%s: %s)' % (type(e).__name__, e)) from e
 
-def _read(buf, columns):
-    secs = obf6.sections(buf)
+def _read(buf, columns, check=False):
+    """check: also check every replay checkpoint of an itch file with an index against the replay (write's read-back check)"""
+    secs, later = obf6.sections_later(buf, True, (b'ORDC',))      # an index file's reader checks the streams' checksum beside decoding
+    try:
+        return _read_secs(buf, secs, later, columns, check)
+    finally:
+        for f in later.values(): f()      # checks no reader took (a read of other columns only); its error comes first
+
+def _read_secs(buf, secs, later, columns, check):
     meta = _meta_of(secs)
     if meta is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
     if not isinstance(meta, dict) or meta.get('schema') != SCHEMA: raise ValueError('not a DataFrame file (written by lobpack.write)')
@@ -606,7 +614,7 @@ def _read(buf, columns):
     out = {}
     core = LEVELS if meta['layout'] in ('levels', 'snapshots') else ITCH if meta['layout'] == 'itch' else ()
     if core and (want is None or want & set(core)):          # the codec decodes its columns together
-        out.update(_read_levels(buf, meta, want, secs) if core is LEVELS else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK'), secs.get(b'ORSK')))
+        out.update(_read_levels(buf, meta, want, secs) if core is LEVELS else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK'), secs.get(b'ORSK'), check, later.pop(b'ORDC', None)))
     if b'COLS' in secs:
         ext = set(meta['extra']) if want is None else want & set(meta['extra'])
         if ext:

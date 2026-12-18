@@ -298,14 +298,30 @@ def _index(buf,verify=True):
     return e,hl+8,o
 def sections(buf,verify=True):
     """The tagged sections after the last block, as {tag: payload}."""
-    e,o0,o=_index(buf,verify);out={}
+    return sections_later(buf,verify)[0]
+def sections_later(buf,verify=True,later=()):
+    """sections(), except that the sections tagged in later are neither copied (their payload is a memoryview of buf) nor checked:
+    returns ({tag: payload}, {tag: check}), where check() raises ValueError if that section fails its checksum. A reader can then
+    run the check beside decoding the section, as long as it runs it before it returns anything (the decoders reject damage
+    without crashing, but only the checksum tells a damaged section from a good one)."""
+    e,o0,o=_index(buf,verify);out={};checks={}
     while o<len(buf):
         if o+20>len(buf): raise ValueError('damaged file: a section runs past the end')
         tag=bytes(buf[o:o+4]);ln=struct.unpack_from('<Q',buf,o+4)[0]
         if o+20+ln>len(buf): raise ValueError('damaged file: a section runs past the end')
-        if verify and struct.unpack_from('<Q',buf,o+12+ln)[0]!=_xxh(buf[o:o+12+ln]): raise ValueError('damaged file: section %r fails its checksum'%tag)
-        out[tag]=bytes(buf[o+12:o+12+ln]);o+=20+ln
-    return out
+        if tag in later:
+            out[tag]=memoryview(buf)[o+12:o+12+ln]
+            if verify: checks[tag]=_section_check(buf,o,ln,tag)
+        else:
+            if verify and struct.unpack_from('<Q',buf,o+12+ln)[0]!=_xxh(buf[o:o+12+ln]): raise ValueError('damaged file: section %r fails its checksum'%tag)
+            out[tag]=bytes(buf[o+12:o+12+ln])
+        o+=20+ln
+    return out,checks
+def _section_check(buf,o,ln,tag):
+    def check():      # hashes the section where it lies in buf: no copy (ctypes releases the GIL during the hash)
+        a=np.frombuffer(buf,np.uint8)
+        if struct.unpack_from('<Q',buf,o+12+ln)[0]!=L.obf6_xxh(a.ctypes.data+o,l_(12+ln)): raise ValueError('damaged file: section %r fails its checksum'%tag)
+    return check
 def extra_section(cols):
     """A section holding named whole-number columns (one value per message, or any other length): append its bytes to what write() returned.
     Each column is stored as differences, so a column that counts up by one costs nothing; pass np.cumsum(x) for a column x that is small noise."""

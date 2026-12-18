@@ -479,6 +479,56 @@ def test_itch_delta_checkpoints_rebuild_every_state_exactly(monkeypatch):
         sizes[every] = len(obf6.sections(b)[b'ORSK'])
     assert sizes[32] < sizes[3] < sizes[2] < sizes[1]      # deltas are smaller than full checkpoints on this book
 
+def test_itch_whole_reads_in_parts_check_every_edge(monkeypatch):
+    """a whole read on two threads replays parts from the front, carrying the state, and from the back, each from a checkpoint;
+    a checkpoint that differs from the replay in any way is damage wherever the back starts from it (never a wrong answer), and
+    the write's read-back check compares every checkpoint with the replay"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    S = _small_grid(monkeypatch); monkeypatch.setattr(S, 'CK_SPACING', ((1_000_000, 256),)); monkeypatch.setattr(S, 'CK_FULL_EVERY', 4)
+    t = _itch_small(); b = lobpack.write(t, index=True); secs = obf6.sections(b); ck, truth = _truth_states(S, b)
+    as_t = lambda r: {k: v.astype(t[k].dtype) for k, v in r.items()}
+    real_replay = S._replay; took = []
+    def slow_front(*a, **k):      # the front waits a little per part, so the back replays most parts
+        if k.get('want_state'): __import__('time').sleep(0.002)
+        if k.get('expect') is not None or (k.get('start') is not None and not k.get('want_state')): took.append(a[2])
+        return real_replay(*a, **k)
+    for slow in (False, True):
+        monkeypatch.setattr(S, '_replay', slow_front if slow else real_replay)
+        for th in (1, 2, 3, 8):
+            _same(as_t(S.read_all(secs[b'ORDC'], secs[b'ORSK'], th)), t); _same(as_t(S.read_all(secs[b'ORDC'], secs[b'ORSK'], th, check=True)), t)
+    assert took      # the back did replay parts from checkpoints
+    caught = {False: 0, True: 0}
+    for j in range(len(ck)):
+        for how in ('shares', 'drop', 'ts'):
+            st = truth[j]; ref, sh, px, ts = st.ref, st.shares.copy(), st.price, st.ts
+            if how == 'shares' and len(sh): sh[len(sh) // 2] += 1
+            elif how == 'drop' and len(ref): ref, sh, px = ref[1:], sh[1:], px[1:]
+            else: ts = ts + 1
+            bad = {ck.event(i): x for i, x in enumerate(truth)}; bad[ck.event(j)] = S._State(st.pos, ts, st.prev_ref, st.prev_match, st.last_px, ref, sh, px)
+            orsk = S._checkpoint_section(ck.spacing, bad)
+            for th in (1, 2):
+                with pytest.raises(ValueError): S.read_all(secs[b'ORDC'], orsk, th, check=True)
+            for slow in (False, True):
+                monkeypatch.setattr(S, '_replay', slow_front if slow else real_replay)
+                for th in (2, 3):
+                    try: _same(as_t(S.read_all(secs[b'ORDC'], orsk, th)), t)      # a damaged checkpoint the read did not start from
+                    except ValueError: caught[slow] += 1
+            monkeypatch.setattr(S, '_replay', real_replay)
+    assert caught[True] > len(ck)      # with a slow front the back starts from most checkpoints, and finds the damaged ones
+    at = b.index(b'ORDC') + 12; rng = np.random.default_rng(96)      # the streams' checksum runs beside their decoding: still checked
+    for th in ('1', '2', '3'):
+        monkeypatch.setenv('LOBPACK_THREADS', th)
+        for _ in range(20):
+            bad = bytearray(b); i = at + int(rng.integers(0, len(secs[b'ORDC']))); bad[i] ^= 1 << int(rng.integers(8))
+            with pytest.raises(ValueError, match='checksum'): lobpack.read(bytes(bad))
+    real = S._checkpoint_section
+    def off_by_one(k, states):      # a writer bug: the last checkpoint's time is wrong
+        x = dict(states); i = max(x); st = x[i]
+        x[i] = S._State(st.pos, st.ts + 1, st.prev_ref, st.prev_match, st.last_px, st.ref, st.shares, st.price)
+        return real(k, x)
+    monkeypatch.setattr(S, '_checkpoint_section', off_by_one)
+    with pytest.raises(RuntimeError, match='checkpoint'): lobpack.write(t, index=True)
+
 def test_itch_delta_body_edge_cases():
     """deltas round-trip when the book empties, fills from empty, loses one order or nearly all (bitmap and gap list), and when
     shares go up or down; a state whose survivors are not a prefix in base order is refused (the writer stores it in full)"""

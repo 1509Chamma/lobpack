@@ -30,19 +30,27 @@ def samples():
 
 def small_grid():
     """pages of 128 events and checkpoints every 256, a full one every 4, so the 3,000-event sample has 24 pages and 11 checkpoints
-    (3 full, 8 deltas) to damage"""
+    (3 full, 8 deltas) to damage, and whole reads on several threads start parts at them"""
     from lobpack.experimental import ordc_seek as S
     S.PAGE_EVENTS, S.CHUNK_EVENTS, S.PAGES_PER_CHUNK, S.CK_GRID, S.CK_SPACING = 128, 512, 4, 256, ((1_000_000, 256),)
-    S.CK_FULL_EVERY = 4
+    S.CK_FULL_EVERY = 4; S.THREADS_MIN_EVENTS = 1000      # whole reads on two threads read in parts from checkpoints
+
+def _whole_read_on(b, threads):
+    """a whole read with LOBPACK_THREADS set to threads (whole reads of index files start parts at checkpoints)"""
+    was = os.environ.get('LOBPACK_THREADS'); os.environ['LOBPACK_THREADS'] = str(threads)
+    try: lobpack.read(b)
+    finally:
+        if was is None: os.environ.pop('LOBPACK_THREADS')
+        else: os.environ['LOBPACK_THREADS'] = was
 
 def read_some(b, r):
-    """a whole read, then for files with a seek table a row range and a time range (the parts a range read touches). Each read
-    is tried even when an earlier one refused the file, since the range paths decode and replay differently; a ValueError is
-    raised after all of them if any refused it, and any other error at once."""
+    """a whole read, then for files with a seek table a whole read on 1 to 3 threads, a row range and a time range (the parts a
+    range read touches). Each read is tried even when an earlier one refused the file, since the range paths decode and replay
+    differently; a ValueError is raised after all of them if any refused it, and any other error at once."""
     reads = [lambda: lobpack.read(b)]
     if b'ORSK' in b:
         i = r.randrange(3001); t = 14_000_000_000_000 + r.randrange(22 * 10**12); rows = (i, i + r.randrange(1500)); span = r.randrange(10**12)
-        reads += [lambda: lobpack.read(b, rows=rows), lambda: lobpack.read(b, start=t, end=t + span)]
+        reads += [lambda: _whole_read_on(b, r.choice((1, 2, 3))), lambda: lobpack.read(b, rows=rows), lambda: lobpack.read(b, start=t, end=t + span)]
     refused = None
     for one in reads:
         try: one()

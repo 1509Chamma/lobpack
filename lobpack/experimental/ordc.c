@@ -224,9 +224,26 @@ done:
    ranks depend only on that order). A reader with two threads replays [0, i0) and [i0, n) at once; the first half must end at exactly
    the checkpoint's stream positions and live count, so a checkpoint that does not match the file is reported as damage. */
 typedef struct { int64_t pos[NS]; uint64_t ts, prev_ref, prev_match, last_px[256]; int64_t L; uint64_t *ref; int32_t *shares; uint32_t *price; } ck_t;
+/* Marks for the writer of the index (ordc_marks): stream positions and live counts at every page boundary, and the full state at
+   every multiple of K, all in one replay instead of one replay call per page. */
+typedef struct { int64_t P, K, nck, next; int64_t *pos, *live; ck_t *cks; } mk_t;
+/* the state into c: the live orders in arrival order (increasing sequence number), found a bitmap word at a time */
+static int ck_fill(ck_t *c, const int64_t *pos, uint64_t ts, uint64_t prev_ref, uint64_t prev_match, const uint64_t *last_px, int64_t live,
+                   int64_t seq, const bm_t *f, const ord_t *o, const int32_t *slot) {
+    for (int k = 0; k < NS; k++) c->pos[k] = pos[k];
+    c->ts = ts; c->prev_ref = prev_ref; c->prev_match = prev_match; memcpy(c->last_px, last_px, sizeof c->last_px);
+    c->ref = malloc(8 * (live + 1)); c->shares = malloc(4 * (live + 1)); c->price = malloc(4 * (live + 1)); c->L = 0;
+    if (!c->ref || !c->shares || !c->price) return -1;
+    int64_t Lc = 0;
+    for (int64_t w = 0; w <= (seq >> 6); w++) for (uint64_t x = f->w[w]; x; x &= x - 1) {
+        int64_t s2 = (w << 6) + lp_ctz64(x); if (s2 < 1 || s2 > seq || Lc >= live) return -1;
+        const ord_t *q = &o[slot[s2]]; c->ref[Lc] = q->ref; c->shares[Lc] = q->shares; c->price[Lc] = q->price; Lc++; }
+    c->L = Lc; return Lc == live ? 0 : -1;
+}
 /* all = 1: every event is written (o0 <= i0); a constant at each call, so the whole-file replay has no per-event test */
 LP_INLINE int64_t seg_body(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt,
-                        const cols_t *cols, int64_t o0, const int all, int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect) {
+                        const cols_t *cols, int64_t o0, const int all, int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect,
+                        mk_t *mk) {
     int64_t pos[NS] = {0}; int rc = 0; if (i0 < 0 || i1 > n || i0 > i1) return -1; if (ck) for (int k = 0; k < NS; k++) { if (ck->pos[k] < 0 || ck->pos[k] > cnt[k]) return -1; pos[k] = ck->pos[k]; }
     if (ck && (ck->L < 0 || ck->L > n)) return -1;
 #define GET(k, v) do { if (pos[k] >= cnt[k]) { rc = -1; goto done; } (v) = S[k][pos[k]++]; } while (0)
@@ -241,6 +258,9 @@ LP_INLINE int64_t seg_body(int64_t n, uint64_t g, uint64_t first, const uint64_t
         for (int64_t j = 0; j < ck->L; j++) { if (used == cap) { cap *= 2; o = realloc(o, cap * sizeof(ord_t)); fr = realloc(fr, cap * sizeof(int32_t)); }
             seq++; slot[seq] = (int32_t)used; o[used++] = (ord_t){ck->ref[j], ck->shares[j], ck->price[j]}; bm_set(&f, seq); live++; } }   /* unsigned: damaged input wraps instead of overflowing */
     for (int64_t i = i0; i < i1; i++) {
+        if (mk && i == mk->next) {      /* a page boundary (never event i0): positions and live count, and the state every K events */
+            int64_t b = i / mk->P; for (int k = 0; k < NS; k++) mk->pos[b * NS + k] = pos[k]; mk->live[b - 1] = live; mk->next += mk->P;
+            if (i % mk->K == 0 && i / mk->K - 1 < mk->nck && ck_fill(&mk->cks[i / mk->K - 1], pos, ts, prev_ref, prev_match, last_px, live, seq, &f, o, slot)) { rc = -1; goto done; } }
         uint64_t u, v; ev_t xe; ev_t *x = &xe; x->ref = x->new_ref = 0; x->shares = x->price = 0; x->side = 0;      /* a local: the compiler keeps it in registers */
         GET(S_TYPE, u); if (u > 6) { rc = -1; goto done; } x->type = TYPES[u];
         GET(S_GAP, u); ts += (uint64_t)uz(u); x->ts = ts;
@@ -273,16 +293,13 @@ LP_INLINE int64_t seg_body(int64_t n, uint64_t g, uint64_t first, const uint64_t
         }
         PUTC(i);
     }
-    if (ck_out) { for (int k = 0; k < NS; k++) ck_out->pos[k] = pos[k]; ck_out->ts = ts; ck_out->prev_ref = prev_ref; ck_out->prev_match = prev_match;
-        memcpy(ck_out->last_px, last_px, sizeof last_px); int64_t Lc = 0;
-        ck_out->ref = malloc(8 * (live + 1)); ck_out->shares = malloc(4 * (live + 1)); ck_out->price = malloc(4 * (live + 1));
-        for (int64_t s2 = 1; s2 <= seq; s2++) if (f.w[s2 >> 6] >> (s2 & 63) & 1) { ord_t *q2 = &o[slot[s2]]; ck_out->ref[Lc] = q2->ref; ck_out->shares[Lc] = q2->shares; ck_out->price[Lc] = q2->price; Lc++; }
-        ck_out->L = Lc; }
+    if (ck_out && ck_fill(ck_out, pos, ts, prev_ref, prev_match, last_px, live, seq, &f, o, slot)) rc = -1;
     if (ck_expect) { for (int k = 0; k < NS; k++) if (pos[k] != ck_expect->pos[k]) rc = -1;
         if (live != ck_expect->L || ts != ck_expect->ts || prev_ref != ck_expect->prev_ref || prev_match != ck_expect->prev_match) rc = -1;
         if (memcmp(last_px, ck_expect->last_px, sizeof last_px)) rc = -1;
         if (!rc) { int64_t j = 0;      /* the live orders themselves, in arrival order: a checkpoint that differs in any way is damage */
-            for (int64_t s2 = 1; s2 <= seq && !rc; s2++) if (f.w[s2 >> 6] >> (s2 & 63) & 1) { ord_t *q2 = &o[slot[s2]];
+            for (int64_t w = 0; w <= (seq >> 6) && !rc; w++) for (uint64_t x = f.w[w]; x && !rc; x &= x - 1) {      /* a bitmap word at a time */
+                int64_t s2 = (w << 6) + lp_ctz64(x); if (s2 < 1 || s2 > seq) { rc = -1; break; } ord_t *q2 = &o[slot[s2]];
                 if (j >= ck_expect->L || q2->ref != ck_expect->ref[j] || q2->shares != ck_expect->shares[j] || q2->price != ck_expect->price[j]) rc = -1; j++; }
             if (j != ck_expect->L) rc = -1; } }
     if (i1 == n) { for (int k = 0; k < NS; k++) if (pos[k] != cnt[k]) { rc = -1; break; } }
@@ -291,8 +308,18 @@ done:
 }
 static int64_t seg_core(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, const cols_t *cols, int64_t o0,
                         int64_t i0, int64_t i1, const ck_t *ck, ck_t *ck_out, const ck_t *ck_expect) {
-    return o0 <= i0 ? seg_body(n, g, first, S, cnt, cols, o0, 1, i0, i1, ck, ck_out, ck_expect)
-                    : seg_body(n, g, first, S, cnt, cols, o0, 0, i0, i1, ck, ck_out, ck_expect);
+    return o0 <= i0 ? seg_body(n, g, first, S, cnt, cols, o0, 1, i0, i1, ck, ck_out, ck_expect, NULL)
+                    : seg_body(n, g, first, S, cnt, cols, o0, 0, i0, i1, ck, ck_out, ck_expect, NULL);
+}
+/* One replay of the whole table for the writer of the index: pos ((n - 1) / P + 1 rows of NS) gets the stream positions at every page
+   boundary after the first (row b for event b P), live the live orders there (entry b - 1), and cks[j] for j < nck the state at
+   event (j + 1) K (K a multiple of P; free each with ordc_ck_free, also after a failure). Returns 0, or -1 for damaged streams. */
+LP_EXPORT int64_t ordc_marks(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, int64_t P, int64_t K,
+                   int64_t *pos, int64_t *live, ck_t *cks, int64_t nck) {
+    if (P < 1 || K < P || K % P) return -1;
+    for (int64_t j = 0; j < nck; j++) { cks[j].ref = NULL; cks[j].shares = NULL; cks[j].price = NULL; cks[j].L = 0; }
+    mk_t mk = {P, K, nck, P, pos, live, cks}; cols_t c = {0};
+    return seg_body(n, g, first, S, cnt, &c, n, 0, 0, n, NULL, NULL, NULL, &mk);
 }
 LP_EXPORT int64_t ordc_inverse(int64_t n, uint64_t g, uint64_t first, const uint64_t **S, const int64_t *cnt, ev_t *out) {
     return inv_core(n, g, first, S, cnt, out, NULL);
