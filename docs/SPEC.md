@@ -2,7 +2,7 @@
 
 Everything is little-endian. "Bit stream" means bits appended from the least significant bit of each byte upward; a value of w bits
 occupies w consecutive bit positions, low bit first. The reference code is obf/obf6.c (reader `obf6_scan`, writer `enc6`) and obf/obf6.py.
-This layout changed often during development (see HISTORY.md). From 0.23.0 on, every file written in a stable layout stays readable by later versions: a change means a new version tag, never a new meaning for an old one (see README, compatibility promise).
+This layout changed often during development (see bench/HISTORY.md). From 0.23.0 on, every file written in a stable layout stays readable by later versions: a change means a new version tag, never a new meaning for an old one (see README, compatibility promise).
 
 ## 1. What is stored
 A sequence of **messages**. Each message has a receive time (ns), an exchange time (us), and a list of **rows**: side, price (whole
@@ -133,7 +133,7 @@ other_lines; XTR1 holds one column, heartbeat_line (the line number of each hear
 listing order of every side in ORD1. A line is an update line, a heartbeat line or a kept line, told apart by line number.
 
 ## 10c. Sections KL32 and KLB1 (Kraken level3, kraken.py)
-A Kraken level3 file has no blocks ("OBF6", u32 0, the index checksum) and the sections KL32 (KL31 in files of round 16, which
+A Kraken level3 file has no blocks ("OBF6", u32 0, the index checksum) and the sections KL32 (KL31 in early files, which
 lack the qty_ref column and are still read), optionally KLB1, META and LIN1. Quantities are given through a move-to-front list of
 the last 4,096 distinct ones: qty_ref is 0 for a new quantity (then the next value of qty) or 1 + its place in the list.
 A column is coded in one of three ways, whichever is smallest: 7-bit groups then Huffman; high part Huffman and low bits raw; or
@@ -147,7 +147,7 @@ the book for the CRC32 keeps each level's orders in arrival order, moves an orde
 carries a new timestamp, is cut to the subscribed depth after every message, and the CRC32 is over the digits of price and
 quantity (no point, no leading zeros) of every order of the ten best ask levels, then of the ten best bid levels.
 
-## 10d. Whole recordings since round 22 (schema lob1, obf/lob.py)
+## 10d. Whole recordings (schema lob1, obf/lob.py)
 META holds "schema": "lob1", "venue" (a registered Feed's name), "model" ("levels" or "orders"), "lines" (the recording's line
 count), "text_lines", and whatever the venue's configure() returned (at least symbol, price_decimals, size_decimals).
 Every line of the recording is one of three things, told apart by line number: kept as text (LIN1 holds their numbers and the

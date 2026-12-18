@@ -52,7 +52,7 @@ static inline int64_t bm_kth_newest(bm_t *b, int64_t k, int64_t top) { /* the k-
     if (k < 1) return -1;
     int64_t w = top >> 6; uint64_t x = b->w[w] & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1));
 #if defined(__BMI2__) && !defined(__znver1__) && !defined(__znver2__)
-    if (w >= 1) {      /* round 67: the two newest words at once, picked without a branch (they hold the order in 84% of lookups) */
+    if (w >= 1) {      /* the two newest words at once, picked without a branch (they hold the order in 84% of lookups) */
         uint64_t x1 = b->w[w - 1]; int64_t c0 = __builtin_popcountll(x), c1 = c0 + __builtin_popcountll(x1);
         if (k <= c1) { int64_t i = k > c0; uint64_t y = i ? x1 : x; int64_t kk = k - (i ? c0 : 0);
             return ((w - i) << 6) + __builtin_ctzll(_pdep_u64(1ULL << (__builtin_popcountll(y) - kk), y)); }
@@ -76,7 +76,7 @@ static inline int64_t bm_kth_newest(bm_t *b, int64_t k, int64_t top) { /* the k-
 
 /* ---- hash table ref -> slot */
 typedef struct { uint64_t cap, mask, cnt; uint64_t *key; int32_t *val; } ht_t;   /* val -1 = empty */
-/* Round 68: the table grows with the live orders instead of being sized for every order of the file; on QQQ it stays a few
+/* The table grows with the live orders instead of being sized for every order of the file; on QQQ it stays a few
    hundred KB (in cache) instead of 96 MB. Same lookups, same answers. */
 static void ht_init(ht_t *h, int64_t n) { (void)n; uint64_t c = 1024; h->cap = c; h->mask = c - 1; h->cnt = 0; h->key = malloc(c * 8); h->val = malloc(c * 4); memset(h->val, 0xff, c * 4); }
 static inline uint64_t hs(uint64_t k) { k ^= k >> 33; k *= 0xff51afd7ed558ccdULL; k ^= k >> 33; return k; }
@@ -107,7 +107,7 @@ typedef struct { uint64_t ref; int32_t shares; uint32_t price; } ord_t;   /* per
 
 int64_t ordc_transform(const ev_t *e, int64_t n, uint64_t g, uint64_t **S, int64_t *cnt) {
     for (int k = 0; k < NS; k++) cnt[k] = 0;
-    int TIX[256]; for (int i = 0; i < 256; i++) TIX[i] = -1; for (int i = 0; TYPES[i]; i++) TIX[(uint8_t)TYPES[i]] = i;      /* round 68: no strchr per event */
+    int TIX[256]; for (int i = 0; i < 256; i++) TIX[i] = -1; for (int i = 0; TYPES[i]; i++) TIX[(uint8_t)TYPES[i]] = i;      /* no strchr per event */
 #define DIVG(v) (g == 1 ? (v) : (v) / g)
     bm_t f; bm_init(&f, n + 2); ht_t h; ht_init(&h, n); ord_t *o = malloc((n + 1) * sizeof(ord_t));
     int64_t seq = 0, live = 0; int64_t last_px[256]; int has_px[256] = {0}; int64_t prev_ref = 0, prev_match = 0, prev_ts = n ? (int64_t)e[0].ts : 0;
@@ -196,8 +196,8 @@ done:
     free(f.w); free(f.c); free(o); free(fr); free(slot); return rc;
 }
 #define PUTC(k) do { cols->ts[k] = x->ts; cols->ref[k] = x->ref; cols->new_ref[k] = x->new_ref; cols->shares[k] = x->shares; cols->price[k] = x->price; cols->type[k] = x->type; cols->side[k] = x->side; } while (0)
-/* straight into the seven columns (round 65): no event buffer */
-/* Checkpoints (round 65): the replay state at event i0 = stream positions, running sums and the live orders in arrival order (their
+/* straight into the seven columns: no event buffer */
+/* Checkpoints: the replay state at event i0 = stream positions, running sums and the live orders in arrival order (their
    ranks depend only on that order). A reader with two threads replays [0, i0) and [i0, n) at once; the first half must end at exactly
    the checkpoint's stream positions and live count, so a checkpoint that does not match the file is reported as damage. */
 typedef struct { int64_t pos[NS]; uint64_t ts, prev_ref, prev_match, last_px[256]; int64_t L; uint64_t *ref; int32_t *shares; uint32_t *price; } ck_t;

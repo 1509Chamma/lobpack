@@ -89,10 +89,10 @@ layout is experimental and has no such promise yet. The project is still at 0.x,
 The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs
 0.25.0 or later to read it, while 0.25.0 reads every older file.
 
-Files packed since round 22
+Files packed in the lob1 schema
 carry `"schema": "lob1"` in their META section. Files packed before (Bybit and Coinbase from rounds 14 and 15 on, Kraken from round
-16 on) still unpack through obf.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks written since round 11 read
-with obf.obf6. HISTORY.md says what changed when.
+16 on) still unpack through obf.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
+with obf.obf6. bench/HISTORY.md says what changed when.
 
 ## Messy folders
 `pack-dir` skips files it cannot read or does not know (empty, not JSON, trades), saying which. A .zst that ends in the middle of a
@@ -151,17 +151,17 @@ drift by 30% within an hour, so only numbers measured in the same run compare. P
   for a shuffle); for larger sides it fades into a shuffle (3% against 2% beyond 64 rows).
 
 ## Files
-In this package: SPEC.md the format, field by field; HISTORY.md how it got here, round by round, including everything that failed;
+In this package: SPEC.md the format, field by field; bench/HISTORY.md how it got here, step by step, including everything that failed;
 obf/lob.py the Feed interface and the two codecs; obf/venues/ the three built-in venues; obf/obf6.c and obf6.py the price-level block
-format in C and its Python side; obf/columns.py the column coders; obf/legacy/ readers for files packed before round 22;
+format in C and its Python side; obf/columns.py the column coders; obf/legacy/ readers for files packed before the lob1 schema;
 obf/__main__.py the command line; obf/tests/ small stored files and test_all.py.
-The measuring scripts quoted in this README and in HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
+The measuring scripts quoted in this README and in bench/HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
 working folder they were run from, not in this package.
 
 ## A second exchange (Bybit ETHUSDT perpetual, top 50 levels every 20 ms, one hour of 17 Dec 2026, 1.55 million rows)
 | | bits per row | read, one row per update | read, as written |
 |---|---|---|---|
-| OBF6 (round 11, before the two options above) | 19.54 | | |
+| OBF6 (before the two options above) | 19.54 | | |
 | OBF6 | 15.40 | 10.0 ns | 9.5 ns |
 | Pcodec 1.1.0 | 18.60 as written, 19.67 one row per update | 13.0 ns | 5.6 ns |
 | the recording (zstd JSON lines) | 46.2 | | |

@@ -319,7 +319,7 @@ def _columns(buf):
     lens=struct.unpack_from('<%dI'%k,s,4);o=4+4*k;C=[]
     for ln in lens: C.append(s[o:o+ln]);o+=ln
     if o!=len(s): raise ValueError('damaged section')
-    if not v2: C=C[:11]+[None]+C[11:]          # files of round 16 (KL31) had no move-to-front column
+    if not v2: C=C[:11]+[None]+C[11:]          # early files (KL31) had no move-to-front column
     choice=C[0][0];c1,p=_dec(C[0],1);c2,_=_dec(C[0],p);c1=_uz(c1);c2=_uz(c2);M=len(c1)
     if choice in (0,3): R=np.cumsum(c1);lat=c2 if choice==0 else np.cumsum(c2);MT=R-lat
     else: MT=np.cumsum(c1);lat=c2 if choice==1 else np.cumsum(c2);R=MT+lat

@@ -18,7 +18,7 @@ def gcd_of(e):
     m = np.isin(e['type'], np.frombuffer(b'AFCU', np.uint8)); v = e['price'][m].astype(np.int64)
     if not len(v): return 1
     g = 0
-    for i in range(0, len(v), 4096):      # round 68: stop as soon as the gcd reaches 1 (usual for share prices); same answer
+    for i in range(0, len(v), 4096):      # stop as soon as the gcd reaches 1 (usual for share prices); same answer
         g = int(np.gcd(g, np.gcd.reduce(v[i:i + 4096])))
         if g == 1: break
     return g
@@ -109,7 +109,7 @@ def read_v1(payload, n):
     if rc < 0: raise ValueError('damaged streams')
     return out
 
-# ---- checkpoints for a two-thread replay (round 65): the state half way through, so two threads can replay the halves at once
+# ---- checkpoints for a two-thread replay: the state half way through, so two threads can replay the halves at once
 class _CK(ct.Structure):
     _fields_ = [('pos', ct.c_int64 * NS), ('ts', ct.c_uint64), ('prev_ref', ct.c_uint64), ('prev_match', ct.c_uint64), ('last_px', ct.c_uint64 * 256),
                 ('L', ct.c_int64), ('ref', ct.c_void_p), ('shares', ct.c_void_p), ('price', ct.c_void_p)]

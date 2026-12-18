@@ -240,4 +240,4 @@
 
 ## Earlier
 
-Rounds 1 to 21 of development are described in `docs/HISTORY.md`.
+Early development (before version 0.1) is described in `bench/HISTORY.md`.

@@ -48,7 +48,7 @@ _META_CACHE = {}
 def _meta_of(secs):
     """the description dict, or None if the file has none (a fresh copy each call: callers may change it)"""
     if b'MTZ1' in secs:
-        z = bytes(secs[b'MTZ1']); hit = _META_CACHE.get(z)        # round 75: the same description bytes give the same dict
+        z = bytes(secs[b'MTZ1']); hit = _META_CACHE.get(z)        # the same description bytes give the same dict
         if hit is not None: return json.loads(hit)
         import zstandard as _zs
         try:
@@ -160,7 +160,7 @@ def _write_levels(c, extra):
     isb = c['side'] == 1
     R = c['ts_recv'][st].astype(np.int64); EX = c['ts_exch'][st].astype(np.int64)
     # rows already in book order (each message: bids best first, then asks best first) need neither sort below; strictly ordered
-    # sides cannot hold the same price twice, so the duplicate check is implied too. One linear pass decides (round 64: the two
+    # sides cannot hold the same price twice, so the duplicate check is implied too. One linear pass decides (the two
     # sorts were about a fifth of the write time).
     if len(Pu) > 1:
         same = msg[1:] == msg[:-1]; b0, b1 = isb[:-1], isb[1:]; d = Pu[1:] - Pu[:-1]
@@ -189,7 +189,7 @@ def _write_levels(c, extra):
 def _read_levels(buf, meta, want=None, secs=None, win=None):
     """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible.
     win=(start, end, m0): only the blocks starting in [start, end), whose first message is message m0 of the file (write's read-back
-    check, round 81); out['_msgs'] then says how many messages they hold."""
+    check); out['_msgs'] then says how many messages they hold."""
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
     if secs is None: secs = obf6.sections(buf)
     dt = meta['dtypes']; out = {}; t0, t1, m0 = win if win else (None, None, 0)
@@ -198,7 +198,7 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
         rep = lambda v: np.repeat(v, cnt)
         f = obf6.read(buf, start=t0, end=t1, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
         sidev = np.where(side, 1, -1); rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
-    else:      # round 75: the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
+    else:      # the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
         g = obf6.read(buf, start=t0, end=t1, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
         rep = lambda v: np.repeat(v, cnt)
         P = g['price']; Q = g['size']; rrow = g['recv_ns']; exu = g['msg_exch_us']; exrow = g['exch_us']
@@ -242,13 +242,13 @@ def _write_itch_body(c, coder):
     ordc, ordc_c = _ordc(); e = np.zeros(len(c['ts']), ordc.EV)
     for k in ITCH: e[k] = c[k]
     hd, s = ordc_c.transform(e); del e
-    pool = ThreadPoolExecutor(2) if _threads() > 1 and hd['n'] > 100_000 else None      # round 68: the checkpoint and the streams are
+    pool = ThreadPoolExecutor(2) if _threads() > 1 and hd['n'] > 100_000 else None      # the checkpoint and the streams are
     try:                                                                                # coded on two threads (Pcodec and our C code release the GIL)
         fck = pool.submit(ordc_c.checkpoint, hd, s) if pool else None
         if coder is None:                                       # pcodec when installed; on small tables (its per-stream overhead) the smaller of the two
-            try: import pcodec; coder = 'pcodec' if hd['n'] > 15_000 else None      # round 76: was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
+            try: import pcodec; coder = 'pcodec' if hd['n'] > 15_000 else None      # was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
             except ImportError: coder = 'obf'
-        if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes (round 76)
+        if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes
             cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'obf')]
             out = cand[1] if len(cand[1][0]) < 0.99 * len(cand[0][0]) else cand[0]
         else: out = _write_itch_streams(ordc, hd, s, c, coder, pool)
@@ -292,7 +292,7 @@ def _read_itch(payload, meta, ck=None):
             with ThreadPoolExecutor(w) as ex: s = dict(ex.map(one, sorted(parts, key=lambda q: -q[3])))
         else: s = dict(map(one, parts))
     else:
-        e = None if (ck and _threads() > 1) else ordc_c.read_v1(payload, n)            # one C call for the whole section (round 64); None where a piece needs the Python path
+        e = None if (ck and _threads() > 1) else ordc_c.read_v1(payload, n)            # one C call for the whole section; None where a piece needs the Python path
         if e is not None: return {k: e[k].astype(meta['dtypes'][k], copy=False) for k in ITCH}
         for k in ordc.STREAMS: s[k], o = ordc_c.dec(payload, o)
     if ck and _threads() > 1: e = ordc_c.inverse_cols_parallel(dict(n=n, g=g, first=first), s, ck)      # two threads from the checkpoint
@@ -324,7 +324,7 @@ def write(df, path=None, layout='auto', coder=None):
         q, d, kd = _as_ints(c[k]); ints[k] = q; kinds[k] = [d, kd, str(c[k].dtype)]
     meta.update(schema=SCHEMA, rows=n, order=names, extra=kinds)
     secs = [(b'COLS', _pack_generic(ints))] if ints else []
-    ck = meta.pop('_ck', b''); ms = _meta_section(meta)      # ORCK: the replay checkpoint (round 65), read only by readers with two threads
+    ck = meta.pop('_ck', b''); ms = _meta_section(meta)      # ORCK: the replay checkpoint, read only by readers with two threads
     if meta['layout'] == 'levels': out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
     elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + ([(b'ORCK', ck)] if ck else []) + secs + [ms])
     else: out = _container(secs + [ms])
@@ -337,7 +337,7 @@ def write(df, path=None, layout='auto', coder=None):
 
 def _check_back(out, c, names, layout):
     """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
-    through the same code as read(), so the check never holds a whole decoded table (round 81: a third less peak memory)."""
+    through the same code as read(), so the check never holds a whole decoded table (a third less peak memory)."""
     def same(k, a, b):
         if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
             raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)

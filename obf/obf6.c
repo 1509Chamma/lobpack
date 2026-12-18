@@ -67,7 +67,7 @@ static int hp_grow(HP2**T,int*b,i64 gb){ int nb=*b+1; HP2*N=calloc((size_t)1<<nb
 #define FAILE {free(H);free(ST);free(HP);free(QK);free(PK);free(DK);free(ID);return -1;}
 long enc6(int TM,int mode,long M,const u32*nb,const u32*na,const i64*P,const i64*Q,u8**s,long*ls,u8**bits,long*lb){
   long n=0; for(long m=0;m<M;m++)n+=nb[m]+na[m]; const int refs=mode&1,slot=(mode>>1)&1,undo=(mode>>2)&1; long SLw[2*SLOTS],SLw2[2*SLOTS];
-  /* round 79: the three tables hold distinct sizes, prices and (size, price) pairs, which on the development hours fill at most a
+  /* the three tables hold distinct sizes, prices and (size, price) pairs, which on the development hours fill at most a
      third of a table sized for every row (1-10% for sizes and prices). They start small, stay in cache, and double at half full. */
   int bH=12,bS=12,bP=12; long cH=0,cS=0,cP=0;
   HE*H=calloc((size_t)1<<bH,sizeof(HE)),*ST=calloc((size_t)1<<bS,sizeof(HE)); HP2*HP=calloc((size_t)1<<bP,sizeof(HP2));
@@ -76,7 +76,7 @@ long enc6(int TM,int mode,long M,const u32*nb,const u32*na,const i64*P,const i64
   int Lr[128]; for(int i=0;i<128;i++)Lr[i]=6*256;
   long used=0,k=0; int NP=(refs||slot)?3:1; long c[9]; W w[4];
   for(int pass=0;pass<NP;pass++){
-    /* round 78: the three tables are cleared once; later passes tell their own entries from older ones by an offset (gb) added to
+    /* the three tables are cleared once; later passes tell their own entries from older ones by an offset (gb) added to
        every row number, so a stale entry counts as empty. The lookups find the same rows as with cleared tables. */
     const i64 gb=(i64)pass*(n+2); cH=cS=cP=0; memset(SLw,0,sizeof SLw); memset(SLw2,0,sizeof SLw2);
     for(int i=0;i<4;i++){w[i].p=bits[i];w[i].a=0;w[i].n=0;} memset(c,0,sizeof c); long j=0; k=0; i64 fp[2]={0,0}; long cp[2][256]; memset(cp,0,sizeof cp); long cr[128]; memset(cr,0,sizeof cr); used=0;
@@ -100,7 +100,7 @@ long enc6(int TM,int mode,long M,const u32*nb,const u32*na,const i64*P,const i64
 #define SDX(t2_) do{ long tq_=(t2_); unsigned __int128 z=(unsigned __int128)QK[k-tq_]*PK[k-tq_]; if(z>>62)break; if((z>a?z-a:a-z)>tol)break; \
               i64 f=(i64)(((u64)z+(u64)(p/2))/(u64)p),cc=q-f; if(cc>=-CW&&cc<=CW){id=1088;sdrow=(int)(tq_-1);corr=zz8(cc);} }while(0)
             long t2=1;
-            { const __m256d vad=_mm256_set1_pd(ad),vtd=_mm256_set1_pd(td),sgn=_mm256_set1_pd(-0.0);      /* round 77: the double test four rows at a time, */
+            { const __m256d vad=_mm256_set1_pd(ad),vtd=_mm256_set1_pd(td),sgn=_mm256_set1_pd(-0.0);      /* the double test four rows at a time, */
               for(;t2+3<=lim&&id<0;t2+=4){ __m256d df=_mm256_andnot_pd(sgn,_mm256_sub_pd(_mm256_loadu_pd(DK+k-t2-3),vad));   /* nearest row first, as before */
                 int mk=_mm256_movemask_pd(_mm256_cmp_pd(df,vtd,_CMP_NGT_UQ));
                 while(mk&&id<0){ int b=31-__builtin_clz((unsigned)mk); mk&=~(1<<b); SDX(t2+3-b); } } }
@@ -339,7 +339,7 @@ long obf6_scan(const u8*buf,long len,i64*restrict recv,i64*restrict exch,u8*rest
   { const u8*dc=x[14]; long ndc=raw[14]/2; if(ndc>255)FAIL(-5); for(int i=0;i<256;i++)SETE(i,64+1); for(long i=0;i<ndc;i++)SETE(i,dc[2*i]|(dc[2*i+1]<<8));
     const u8*sy=x[10],*bz=x[19],*es=x[13]; u64 pz=0; long ei=0,nesc=raw[13];
     for(long i=0;i<ndc;i++){ int id_=dc[2*i]|(dc[2*i+1]<<8); nslot|=(id_>=1216&&id_<=1344); } for(long i=0;i+1<nesc;i+=2){ int id_=es[i]|(es[i+1]<<8); nslot|=(id_>=1216&&id_<=1344); }
-    if(0&&nslot&&!((h.BS>>16)&1)){ merged=1;      /* the one-pass slot reader (slot_run_m): measured 0.3 to 1.3 ns a row slower than the two passes below (round 63), kept for reference */ if(raw[12]!=raw[15])FAIL(-7); memset(SLV,0,4*SLOTS*8); DOLK[0]=REFK[0]=0xffffffffu; }
+    if(0&&nslot&&!((h.BS>>16)&1)){ merged=1;      /* the one-pass slot reader (slot_run_m): measured 0.3 to 1.3 ns a row slower than the two passes below, kept for reference */ if(raw[12]!=raw[15])FAIL(-7); memset(SLV,0,4*SLOTS*8); DOLK[0]=REFK[0]=0xffffffffu; }
     else if(nslot){
       for(long k=0;k<nk;){ if(pz>8ull*raw[19])FAIL(-6); long ke=nk-k<1024?nk:k+1024; k=size_run2(sy,bz,k,ke,&pz,E,V,KD); if(k<ke){ if(ei+2>nesc)FAIL(-6); SE sv=E[254]; SETE(254,es[ei]|(es[ei+1]<<8)); ei+=2; u8 one=254; size_run2(&one,bz,0,1,&pz,E,V+k,KD+k); E[254]=sv; k++; } }
       if(pz>8ull*raw[19]||raw[12]!=raw[15])FAIL(-7); memset(SLV,0,4*SLOTS*8); DOLK[0]=REFK[0]=0xffffffffu; }

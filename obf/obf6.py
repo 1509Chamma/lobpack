@@ -63,7 +63,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
     nbk=len(cut)-1;kind=[(False,) if slot is False else ('undo',) if slot is True else (False,'undo')]*nbk;done={}
     pool=ThreadPoolExecutor(_threads()) if _threads()>1 else None
     sub=(lambda f,*x:pool.submit(f,*x)) if pool else (lambda f,*x:_Done(f(*x)))
-    if slot is None and nbk>=2:      # round 67: a 10% prefix of each group's first block, encoded both ways, settles the kind for that group of 6 blocks
+    if slot is None and nbk>=2:      # a 10% prefix of each group's first block, encoded both ways, settles the kind for that group of 6 blocks
         def pre(i,sl):                # where it is clear-cut; the full encode in the slower kind is then skipped. On a prefix the slot kinds look
             e=cut[i]+(cut[i+1]-cut[i])//10;m=slice(cut[i],e);j=slice(J[cut[i]],J[e])      # worse than on the whole block (their tables start empty),
             return len(encode_block(T[m],ex[m],nb[m],na[m],P[j],q[j],level,digits,refs,sl,step)[0])      # so 'undo only' is safe, 'plain only' needs a wide margin
@@ -218,7 +218,7 @@ def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=Fals
         got=L.obf6_scan(b0+o,ln,f8(rv,8,r0) if flat else None,f8(ex,8,r0) if flat else None,f8(sd,1,r0) if flat else None,P.ctypes.data+4*r0,q.ctypes.data+8*r0,f8(rvm,8,m0),f8(exm,8,m0),f8(nbm,4,m0),f8(nam,4,m0))
         if got!=r: raise ValueError('bad block')
     out=dict(recv_ns=rv,exch_us=ex,side=sd,price=P,size=q) if flat else dict(recv_ns=rvm,exch_us=exm,n_bids=nbm,n_asks=nam,price=P,size=q)
-    if flat and counts: out.update(msg_recv_ns=rvm,msg_exch_us=exm,n_bids=nbm,n_asks=nam)      # round 75: rows and per-message columns from one pass
+    if flat and counts: out.update(msg_recv_ns=rvm,msg_exch_us=exm,n_bids=nbm,n_asks=nam)      # rows and per-message columns from one pass
     if threads==1 or len(sel)<2:
         for a in sel: one(a)
     else:

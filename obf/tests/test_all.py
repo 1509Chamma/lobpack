@@ -136,7 +136,7 @@ def test_itch_checkpoint_two_threads(monkeypatch):
             for k in t: assert np.array_equal(back[k], t[k]) and back[k].dtype == t[k].dtype
 
 def test_level_writer_prefix_choice_matches_both_ways():
-    # round 67: the writer settles each group's kind from a 10% prefix; where it is clear-cut, the file must equal the one the
+    # the writer settles each group's kind from a 10% prefix; where it is clear-cut, the file must equal the one the
     # old rule (every block encoded both ways, the slot kinds kept if more than 3% smaller) would have written
     from obf import obf6
     rng = np.random.default_rng(7); M = 30000; T = np.cumsum(rng.integers(1, 150_000_000, M)).astype(np.int64) + 10**18
@@ -153,7 +153,7 @@ def test_level_writer_prefix_choice_matches_both_ways():
     r = obf6.read(auto); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q)
 
 def test_description_cache_hands_out_copies():
-    # round 75: the parsed file description is cached; changing what meta() returns must not change later reads
+    # the parsed file description is cached; changing what meta() returns must not change later reads
     from obf import frames
     n = 50; c = dict(ts_recv=np.arange(n, dtype=np.int64) * 1000 + 10**18, ts_exch=np.arange(n, dtype=np.int64) * 1000 + 10**18 - 5000,
                      msg=np.arange(n, dtype=np.int64), side=np.where(np.arange(n) % 2 == 0, 1, -1).astype(np.int8),
