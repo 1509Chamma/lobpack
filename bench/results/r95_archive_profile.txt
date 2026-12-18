@@ -1,0 +1,108 @@
+Round 95 (18 Dec 2026): is an optional "archive profile" (adaptive arithmetic coding of the price and size streams, slower
+reads, for cold storage) worth adding? DEV data only (OOS_PLAN.md): the eight price-level hours in bench/data/held
+(harness.tables, cached by r94's prep.py: prices and sizes divided by their common divisor, as obf.write does).
+Prototype, scripts and raw outputs: bench/proto/r95/ (HYPOTHESES.md written before measuring; arc.c the coder; run.py the
+driver; combine.py -> tables.txt; res_<hour>_b2.json fast, _b3 mixing, _b130 price-only, _b2_c60 60 s blocks; arc_v1..v5.c
+the intermediate versions; arc_dry*.c / arc_cnt.c the timing-decomposition builds).
+
+The prototype (C, gcc -O3 -march=native, one thread, called through ctypes)
+- One adaptive binary range coder per stream (LZMA-style 32-bit range with carry, 16-bit probabilities), two streams per
+  block (price, size). Bit models: probability + count, rate 1/(n+1.5) down to 1/256; each decision has a fine and a coarse
+  context; "fast" uses the fine one seeded from the coarse one on first use (integer only, deterministic); "mix" adds a
+  2-input logistic mixer (float) selected by decision type and the fine context's count.
+- Prices: r94's book walk exactly (better than best? / new price in the gap before this level? / is it this level? /
+  removed flag; contexts rank, levels walked, gap size, level age, level size, spread), offsets by lobpack's bin code
+  through an 8-level adaptive tree + bypass low bits. Book = 3-level bitset over tick offsets from a per-block per-side
+  base (32 B header), level state in a dense index.
+- Sizes (kept rows), an escape chain built from r91's ingredients: index among the level's last 3 distinct sizes; cancel
+  of one of the level's last 4 added orders; rank among the last 64 distinct sizes; [Coinbase] same size as an earlier
+  kept row (distance); [present levels] sign + the change as one of the last 64 order sizes / an earlier order size;
+  whole dollars and same-dollar-value as one of the last 256 rows (lobpack's rules); digits (trailing zeros, bit length,
+  2 adaptive mantissa bits, bypass rest). The writer tries 4 chain variants per block and keeps the smallest (1 byte per
+  block); Coinbase blocks all chose "everything on", Bybit blocks all chose "no copy-distance, no same-dollar".
+- Times, counts, offsets stay lobpack's: their bytes are taken from obf6.write(..., stats=st) on the same arrays
+  (archive file = lobpack file - lobpack price streams - lobpack size streams + the two adaptive streams + 37 B header per
+  block + 8 B block length). Every block of all 8 hours decodes back exactly (prices and sizes), each block on its own.
+
+A. Whole file, bytes per hour (fast = no mixing; ideal = r91+r94 idealised estimate, only for the two hours r91 covered)
+hour            rows  lobpack B  archive B  change     mix price-only   ideal
+by_BTC_09    1919729    3223259    2856914  -11.4%  -11.7%      -8.7%  -14.5%
+by_BTC_21    1597046    2754280    2439344  -11.4%  -11.7%      -8.2%       -
+by_ETH_10    1435862    2616823    2372577   -9.3%   -9.8%      -4.0%       -
+by_ETH_21    1846431    3220944    2981172   -7.4%   -7.9%      -3.8%       -
+cb_BTC_09    1470555    3973397    3287488  -17.3%  -17.8%     -12.5%       -
+cb_BTC_21    1423583    3740228    3099443  -17.1%  -17.7%     -12.2%       -
+cb_ETH_09    1393128    3247799    2958304   -8.9%   -9.1%      -4.0%   -9.5%
+cb_ETH_21    1442706    3542699    3234675   -8.7%   -8.9%      -3.6%       -
+(price-only = adaptive prices, sizes left in lobpack's coding.) A general-purpose post-pass does nothing: xz -9e on the
+lobpack file of by_BTC_09 / cb_ETH_09 is +0.01% / +0.01%.
+
+B. Streams: real bytes against lobpack and against the idealised estimates (fast coder)
+hour         lp price  arc price  change lp b/row arc b/row r94 ideal |    lp size   arc size  change  r91 ideal vs ideal
+by_BTC_09     1275133     994401  -22.0%     5.31     4.14     4.13 |    1265852    1179969   -6.8%    1089900   +8.3%
+by_BTC_21     1063424     838213  -21.2%     5.33     4.20     4.18 |    1066289     976294   -8.4%          -       -
+by_ETH_10      765779     659720  -13.8%     4.27     3.68     3.65 |    1198593    1060136  -11.6%          -       -
+by_ETH_21      957442     834833  -12.8%     4.15     3.62     3.60 |    1587842    1470409   -7.4%          -       -
+cb_BTC_09     1988765    1492675  -24.9%    10.82     8.12     8.13 |    1619515    1429426  -11.7%          -       -
+cb_BTC_21     1922302    1467288  -23.7%    10.80     8.25     8.25 |    1456246    1270205  -12.8%          -       -
+cb_ETH_09     1050157     918797  -12.5%     6.03     5.28     5.26 |    1834157    1675752   -8.6%    1663600   +0.7%
+cb_ETH_21     1063369     937181  -11.9%     5.90     5.20     5.18 |    2112778    1930672   -8.6%          -       -
+Prices: the real coder lands within -0.1%..+0.8% of r94's ideal code length (range-coder overhead is negligible; the
+binary contexts with seeding match r94's float back-off counts). Sizes: within 0.7% of r91's mixture on Coinbase ETH,
+8.3% above it on Bybit BTC (r91's gain there came from mixing many exact-value models; my escape chain is one path).
+Mixing (2-input logistic) adds only 0.2-0.6% of the file (table A, "mix") at 1.7-2.7x the decode time: not worth it.
+
+C. Speed, ns per row, one thread. Archive: best of 3 per block (mix best of 2), summed over the hour. lobpack: obf6.read of
+the same hour's file in the same process, best of 3 (so both under the same load; another agent was using the machine,
+load average 0.8-1.7 on 2 cores, so absolute numbers carry maybe +-30% noise; repeated runs of one block varied 250-311).
+hour       dec fast enc fast  dec mix dec price enc select   lp read slowdown(dec fast / lp read)
+by_BTC_09       311      314      529      146      1522       8.8      36x
+by_BTC_21       326      341      557      147      1426       8.7      37x
+by_ETH_10       250      276      511      116      1210       9.4      26x
+by_ETH_21       280      286      511      109      1270       9.3      30x
+cb_BTC_09       673      798     1189      430      2949       6.8      99x
+cb_BTC_21       601      693     1212      415      2656       6.7      90x
+cb_ETH_09       440      531      718      213      1975       7.7      57x
+cb_ETH_21       394      495     1050      190      1788       7.9      50x
+("dec price" = price-only variant, excluding lobpack's size decode; "enc select" = writing with the 4 trial encodes.)
+Where the time goes (block 0, isolated runs): binary decisions per row 19.2 (by_BTC_09), 22.8 (cb_ETH_09), 36.2
+(cb_BTC_09, 11.7 levels walked per row in the deep Coinbase book); bypass bits 1.5 / 6.4 / 5.7 per row. With the coder
+switched off (model bookkeeping only: walk, level state, MTF lists, chains) the encoder takes 84-107 ns/row on by_BTC_09,
+of which the two 64-entry recency lists are ~23 ns; the coding itself is ~150 ns/row, i.e. ~7 ns per binary decision
+(each decision's outcome selects the next context, so mispredicted branches serialize the decoder). A branchless bit
+decode did not help (270 vs 250 ns/row). Against the scoreboard: lobpack hot read 8.2-9.9 ns/row, cold read at 100 MB/s
+36.4 ns/row (cb_ETH_09); the archive decode (440 ns/row on cb_ETH_09) is ~12x slower even than lobpack's cold read, and with
+0.21 B/row saved on cb_ETH_09 it only reads faster than lobpack when the link is below ~0.5 MB/s (0.21 B / 432 ns).
+Memory: one block of cb_BTC_09 (the widest price range, 4.8M ticks on the bid side) peaks at 95 MB RSS including the test
+harness's input and output arrays (44 MB for by_BTC_09 / cb_ETH_09).
+
+D. Blocks
+Blocks stay independent by construction: every model, the book and the recency lists start empty at each 600 s block,
+and every block above was decoded alone. Shorter blocks cost more warm-up: with 60 s blocks the two adaptive streams are
++2.4% (by_BTC_09) and +3.4% (cb_ETH_09) bigger than with 600 s blocks. (r94 found carrying the book across blocks gains
+nothing for prices, r91 0.6% / -0.3% for sizes; not re-measured here.)
+
+Hypotheses (HYPOTHESES.md)
+H1 held: prices within 0.8% of r94's ideal (target: within 3%), keeping all of the 12-25% price saving.
+H2 partly held: sizes -6.8..-11.6% on Bybit (predicted 4-10%); Coinbase ETH -8.6% (predicted 0-5%: better, thanks to
+   lobpack's dollar/same-dollar rules inside the adaptive chain); 8.3% short of r91's mixture on Bybit BTC.
+H3 held / beaten: whole file -7.4..-11.4% on Bybit (predicted 5-9%), -8.7..-17.3% on Coinbase (predicted 3-7%); against the
+   idealised estimates 11.4% vs 14.5% (by_BTC_09) and 8.9% vs 9.5% (cb_ETH_09).
+H4 held: independent blocks, exact; reset cost visible only at much shorter blocks (+2-3% at 60 s).
+H5 rejected (worse): decode 250-670 ns/row, 26-99x lobpack's read in the same process (predicted 60-150 ns, 6-15x).
+H6 (decision rule: worth it if >= 8% smaller at <= 10x hot-read cost): size condition met on 6 of 8 hours, speed
+   condition missed by 3-10x. Price-only meets neither on 4 hours (-3.6..-4.0%) and is 12-63x slower.
+
+Recommendation: no archive profile in the format now. The saving is real and large (7-17% of the file, all of it
+measured on real bytes that decode exactly), but the reader becomes 26-99x slower, a second codec with a book replay in
+the reader has to be specified, fuzzed and maintained, and on any link faster than ~0.5 MB/s it reads slower than lobpack.
+It is a storage-cost feature only. Keep the prototype as the measured floor for the paper ("an adaptive coder with a
+replayed book would save a further 7-17%, at 30-100x the read cost") and revisit if users store years of cold data.
+A production version would need: (1) a faster price walk for deep books (code the number of levels skipped directly, or
+walk in bigger steps; Coinbase BTC spends 36 decisions per row); (2) fewer decisions per value (trees sized to their
+alphabets, bypass bins as in CABAC) and branch-light decoding; target <= 100 ns/row to meet the H6 rule's 10x; (3) a
+cost-based choice of size option per row instead of 4 trial encodes per block (encode is 1.2-3 us/row now); (4) integer-
+only models (the fast path already is; the float mixer would be dropped); (5) bounded memory for wide price ranges (the
+dense per-tick index is 4 B per tick of range per side); (6) a spec, corrupt-input hardening and fuzzing of the walk and
+range decoder; (7) OOS confirmation, since every number here is development data; (8) parallel decode across blocks (they
+are independent), which divides wall time but not CPU.

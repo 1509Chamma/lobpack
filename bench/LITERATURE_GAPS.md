@@ -91,6 +91,12 @@ save 9.5% of the file on Coinbase ETH and 14.5% on Bybit BTC; static per-block t
 rank code for prices would save about 10% of price bits on sparse books but loses on dense ones, and makes the reader replay the
 book; six price tables split by row position and whether the previous row was a removal save 2-3% of price bits on Bybit.
 
+**Tested with a real coder (results/r95_archive_profile.txt).** A C adaptive binary range coder for prices (the book walk) and
+sizes, decoding all eight development hours exactly block by block, makes files 7.4-11.4% smaller on Bybit and 8.7-17.3% on
+Coinbase, close to the idealised estimates (prices within 0.8%; sizes within 0.7% on Coinbase ETH, 8.3% above on Bybit BTC),
+but decodes at 250-670 ns a row against 6.7-9.4 for today's reader: 26-99 times slower. Mixing models adds only 0.2-0.6% for
+twice the time. Decision for now: no archive profile; the static per-block versions of the same contexts are the practical path.
+
 ### 4. The entropy floor of timestamps (high fit, testable, low-medium effort)
 
 Timestamps are the largest part of both formats' output (about 44% in itchpress; 21.4 of 32.7 bits an event on QQQ here,
