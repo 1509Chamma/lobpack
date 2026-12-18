@@ -48,6 +48,6 @@ The time gap is now about 60% of the file, as it was on Kraken, so it is the nex
 
 C benchmark of `ordc_inverse_cols` on QQQ (best of 7): 30.6 ns/event before; selecting the k-th newest live order in a
 word with `pdep` (BMI2): 25.5. A portable byte-by-byte select was slower than the original bit-clearing loop
-(35-36 ns), so builds without BMI2 keep the loop. Through `obf.read`, single-threaded, paired: QQQ 54.2 -> 48.0, AA 50.1 -> 44.4,
+(35-36 ns), so builds without BMI2 keep the loop. Through `lobpack.read`, single-threaded, paired: QQQ 54.2 -> 48.0, AA 50.1 -> 44.4,
 A 42.8 -> 37.4 ns/event (results/r54_itch_read_paired.json). UBSan fuzzing of this change found a rank above 2^63 passing
 the bounds check as a negative number; fixed (now rejected).

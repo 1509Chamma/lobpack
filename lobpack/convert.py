@@ -1,10 +1,10 @@
 """Converters from common files into this format, so a table can be tried without writing any code.
 
-from_file(path, kind=None, rename=None, layout='auto')   Parquet, CSV or Arrow IPC (Feather) -> bytes of an obf file
+from_file(path, kind=None, rename=None, layout='auto')   Parquet, CSV or Arrow IPC (Feather) -> bytes of an lobpack file
 from_lobster(path)                                      a LOBSTER message file -> bytes (layout 'columns')
 
 Columns are renamed with rename={'old': 'new'}; to have a table stored with the price-level codec, name its columns
-ts_recv, ts_exch, msg, side, price, size (see obf.frames). Text columns are not supported yet: drop them or map them
+ts_recv, ts_exch, msg, side, price, size (see lobpack.frames). Text columns are not supported yet: drop them or map them
 to numbers first.
 
 LOBSTER message files (lobsterdata.com) have six columns and no header: time in seconds after midnight with up to nine

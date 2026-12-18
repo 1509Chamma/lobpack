@@ -3,7 +3,7 @@ reads every format once, in a rotating order (round-robin), so that drift in the
 Reports the median ns per row with a 95% bootstrap confidence interval of the median (2,000 resamples).
 Every decode is checked once against the reference before timing (harness.same)."""
 import sys, os, time, json, platform, subprocess, resource
-os.environ.setdefault("OBF_THREADS", "1")      # R1 is single-threaded: obf readers and writers use one thread
+os.environ.setdefault("LOBPACK_THREADS", "1")      # R1 is single-threaded: lobpack readers and writers use one thread
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
 

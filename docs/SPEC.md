@@ -1,7 +1,7 @@
 # OBF6 file format (prototype, 17 Dec 2026)
 
 Everything is little-endian. "Bit stream" means bits appended from the least significant bit of each byte upward; a value of w bits
-occupies w consecutive bit positions, low bit first. The reference code is obf/obf6.c (reader `obf6_scan`, writer `enc6`) and obf/obf6.py.
+occupies w consecutive bit positions, low bit first. The reference code is lobpack/obf6.c (reader `obf6_scan`, writer `enc6`) and lobpack/obf6.py.
 This layout changed often during development (see bench/HISTORY.md). From 0.23.0 on, every file written in a stable layout stays readable by later versions: a change means a new version tag, never a new meaning for an old one (see README, compatibility promise).
 
 ## 1. What is stored
@@ -147,7 +147,7 @@ the book for the CRC32 keeps each level's orders in arrival order, moves an orde
 carries a new timestamp, is cut to the subscribed depth after every message, and the CRC32 is over the digits of price and
 quantity (no point, no leading zeros) of every order of the ten best ask levels, then of the ten best bid levels.
 
-## 10d. Whole recordings (schema lob1, obf/lob.py)
+## 10d. Whole recordings (schema lob1, lobpack/lob.py)
 META holds "schema": "lob1", "venue" (a registered Feed's name), "model" ("levels" or "orders"), "lines" (the recording's line
 count), "text_lines", and whatever the venue's configure() returned (at least symbol, price_decimals, size_decimals).
 Every line of the recording is one of three things, told apart by line number: kept as text (LIN1 holds their numbers and the
@@ -167,9 +167,9 @@ The book used for checksums applies events as section 10c says, with the venue's
 Every length and count against the block; every bit position against the end of its stream; Huffman code lengths (they must fill
 the code space); a reference, copy or slot must point at an earlier kept row. The reference reader does, and fuzz6.c tests it.
 
-## 10e. DataFrame files (obf.write, schema frame1)
+## 10e. DataFrame files (lobpack.write, schema frame1)
 
-A file written by `obf.write` is an OBF6 container (levels layout: the OBF6 blocks of the price-level codec; other layouts:
+A file written by `lobpack.write` is an OBF6 container (levels layout: the OBF6 blocks of the price-level codec; other layouts:
 no blocks) followed by sections: COLS (columns stored by themselves), ORDC (the experimental per-order codec, itch layout),
 XTR1 (extra per-message columns of the levels layout) and the file description.
 

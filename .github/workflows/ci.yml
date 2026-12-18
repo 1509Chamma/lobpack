@@ -20,12 +20,12 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Build and install (portable flags, no -march=native)
         env:
-          OBF_CFLAGS: "-O3"
+          LOBPACK_CFLAGS: "-O3"
         run: python -m pip install ".[test]"
       - name: Tests
         # run outside the checkout, so the installed package (with its compiled part) is tested, not the source folder
         working-directory: ${{ runner.temp }}
-        run: python -m pytest -q --pyargs obf.tests
+        run: python -m pytest -q --pyargs lobpack.tests
   fuzz:
     name: fuzz damaged files under AddressSanitizer
     runs-on: ubuntu-latest
@@ -36,7 +36,7 @@ jobs:
           python-version: "3.12"
       - name: Build with AddressSanitizer
         env:
-          OBF_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer"
+          LOBPACK_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer"
         run: python -m pip install ".[test]"
       - name: Fuzz
         run: LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0 python tools/fuzz_files.py --rounds 3000

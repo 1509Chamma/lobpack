@@ -1,11 +1,11 @@
-"""obf.lob: one interface for limit order book recordings, and the two codecs behind it.
+"""lobpack.lob: one interface for limit order book recordings, and the two codecs behind it.
 
 A venue is a subclass of LevelFeed (the feed sends price levels: "the size at price p is now q") or OrderFeed (the feed sends
 single orders: "order X was added, changed or deleted"). The subclass only says how one line of its recording becomes a message
 and back again. Storage, the check that every line comes back exactly, the starting book, loading as arrays and the command line
 are shared, so adding a venue means writing those few methods and nothing else.
 
-    from obf import lob
+    from lobpack import lob
     data = lob.pack(text)            # the venue is recognised from the first lines
     text = lob.unpack(data)          # the same bytes back
     arrays = lob.load(data)          # numbers for analysis, without making text
@@ -473,7 +473,7 @@ def pack(text, venue=None, after=None):
     return out
 
 def unpack(buf):
-    """The recording's text, byte for byte. Files packed before the Feed interface are read by obf.legacy. A damaged file raises ValueError."""
+    """The recording's text, byte for byte. Files packed before the Feed interface are read by lobpack.legacy. A damaged file raises ValueError."""
     try:
         feed, meta = _feed_of(buf)
         if feed is None:

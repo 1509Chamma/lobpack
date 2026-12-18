@@ -75,8 +75,8 @@ entropy bound, so the paper can say how close the timestamp stream is to the flo
 
 Status (round 66, dev data): measured. Under adaptive models that include their learning cost (iid bins, previous gap,
 event type and previous type, two previous gaps, and an online mix of five), the best model codes QQQ gaps in 20.04 bits an
-event and AA in 20.84, against 20.43 and 21.29 in obf 0.27.0 and 20.23 (QQQ) in itchpress. The raw low bits are uniform.
-So obf sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
+event and AA in 20.84, against 20.43 and 21.29 in lobpack 0.27.0 and 20.23 (QQQ) in itchpress. The raw low bits are uniform.
+So lobpack sits within 0.39-0.45 bits of every model tested; on a small stock (A, 87k events) the richer models lose to their
 own learning cost. Cross-stock context in a whole-day file is still untested. See results/r66_timestamp_floor.txt.
 
 ### 5. Choosing encodings for serially correlated blocks by exact cost (medium fit, testable, low effort)

@@ -69,7 +69,7 @@ def meta(src):
     """the description of a file written by write(), as a dict"""
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     m = _meta_of(obf6.sections(buf))
-    if m is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
+    if m is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
     return m
 
 def _as_ints(v):
@@ -100,7 +100,7 @@ def _zz(x): x = np.asarray(x, np.int64); return ((x << 1) ^ (x >> 63)).astype(np
 def _uz(u): u = np.asarray(u, np.uint64); return (u >> np.uint64(1)).astype(np.int64) ^ -(u & np.uint64(1)).astype(np.int64)
 
 def _int_col(v):
-    """one whole-number column: the smaller of its values and its differences, zigzag coded, then the OBF whole-number coder"""
+    """one whole-number column: the smaller of its values and its differences, zigzag coded, then the whole-number coder"""
     v = np.asarray(v, np.int64)
     a = enc(_zz(v)); b = enc(_zz(np.diff(v, prepend=np.int64(0)))) if len(v) else a
     return (b'\0' + a) if len(a) <= len(b) else (b'\1' + b)
@@ -238,7 +238,7 @@ def _write_itch(c, coder=None):
 
 def _write_itch_body(c, coder):
     """coder 'pcodec' (version 2, default when the pcodec package is installed: 5 to 6% smaller and slightly faster to read)
-    or 'obf' (version 1: the whole-number coder of this package, no extra dependency)"""
+    or 'lobpack' (version 1: the whole-number coder of this package, no extra dependency)"""
     ordc, ordc_c = _ordc(); e = np.zeros(len(c['ts']), ordc.EV)
     for k in ITCH: e[k] = c[k]
     hd, s = ordc_c.transform(e); del e
@@ -247,9 +247,9 @@ def _write_itch_body(c, coder):
         fck = pool.submit(ordc_c.checkpoint, hd, s) if pool else None
         if coder is None:                                       # pcodec when installed; on small tables (its per-stream overhead) the smaller of the two
             try: import pcodec; coder = 'pcodec' if hd['n'] > 15_000 else None      # was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
-            except ImportError: coder = 'obf'
+            except ImportError: coder = 'lobpack'
         if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes
-            cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'obf')]
+            cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'lobpack')]
             out = cand[1] if len(cand[1][0]) < 0.99 * len(cand[0][0]) else cand[0]
         else: out = _write_itch_streams(ordc, hd, s, c, coder, pool)
         ck = fck.result() if fck else ordc_c.checkpoint(hd, s)       # b'' for short tables
@@ -270,7 +270,7 @@ def _write_itch_streams(ordc, hd, s, c, coder, pool=None):
 
 def _read_itch(payload, meta, ck=None):
     ordc, ordc_c = _ordc(); n, g, first = struct.unpack_from('<QQQ', payload, 0); o = 24; s = {}
-    if meta.get('coder', 'obf') == 'pcodec':
+    if meta.get('coder', 'lobpack') == 'pcodec':
         try:
             from pcodec import standalone
         except ImportError:
@@ -372,8 +372,8 @@ def read(src, columns=None):
 def _read(buf, columns):
     secs = obf6.sections(buf)
     meta = _meta_of(secs)
-    if meta is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
-    if not isinstance(meta, dict) or meta.get('schema') != SCHEMA: raise ValueError('not a DataFrame file (written by obf.write)')
+    if meta is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
+    if not isinstance(meta, dict) or meta.get('schema') != SCHEMA: raise ValueError('not a DataFrame file (written by lobpack.write)')
     want = None if columns is None else set(columns)
     if want is not None and want - set(meta['order']): raise NoSuchColumn('no such column: %s' % ', '.join(sorted(want - set(meta['order']))))
     out = {}
@@ -401,7 +401,7 @@ def schema(src):
     """{column: numpy dtype string} of a file written by write(), without decoding any data"""
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
     meta = _meta_of(obf6.sections(buf))
-    if meta is None: raise ValueError('not a DataFrame file (written by obf.write): no description section')
+    if meta is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
     dt = dict(meta.get('dtypes', {}))
     for k, (d, kd, t) in meta['extra'].items(): dt[k] = t
     return {k: dt[k] for k in meta['order']}
@@ -426,4 +426,4 @@ def scan_polars(path):
             df = pl.DataFrame({k: v[i:i + step] for k, v in data.items()})
             if predicate is not None: df = df.filter(predicate)
             yield df.select(cols)
-    return register_io_source(source, schema=pl_schema, explain_name='obf', explain_detail=str(path))
+    return register_io_source(source, schema=pl_schema, explain_name='lobpack', explain_detail=str(path))

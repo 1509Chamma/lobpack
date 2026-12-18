@@ -15,9 +15,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pypa/cibuildwheel@v2
         env:
-          OBF_CFLAGS: "-O3"                       # portable wheels: no -march=native
+          LOBPACK_CFLAGS: "-O3"                       # portable wheels: no -march=native
           CIBW_TEST_EXTRAS: test
-          CIBW_TEST_COMMAND: python -m pytest -q --pyargs obf.tests
+          CIBW_TEST_COMMAND: python -m pytest -q --pyargs lobpack.tests
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}

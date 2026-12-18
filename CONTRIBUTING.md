@@ -5,28 +5,28 @@ Thank you for helping. This project stores people's market data, so correctness 
 ## Getting set up
 
 ```bash
-git clone <this repository> && cd obf-format
-python -m pip install -e ".[test]"          # builds the C parts with -O3 -march=native (set OBF_CFLAGS to change)
-python -m pytest -q --pyargs obf.tests
+git clone <this repository> && cd lobpack
+python -m pip install -e ".[test]"          # builds the C parts with -O3 -march=native (set LOBPACK_CFLAGS to change)
+python -m pytest -q --pyargs lobpack.tests
 python tools/fuzz_files.py --rounds 1000    # damaged files must give an error, never a crash
 ```
 
 ## Adding a venue
 
-A venue turns one line of a recorded feed into messages and back. Subclass `obf.LevelFeed` (price levels) or `obf.OrderFeed` (individual orders), implement `sniff`, `configure`, `parse` and `render`, and decorate the class with `@obf.register`. The test `test_a_new_venue_needs_only_the_four_methods` in `obf/tests/test_all.py` is a complete example in about fifteen lines. Every line that does not come back byte for byte is kept as text automatically, so a venue can start simple.
+A venue turns one line of a recorded feed into messages and back. Subclass `lobpack.LevelFeed` (price levels) or `lobpack.OrderFeed` (individual orders), implement `sniff`, `configure`, `parse` and `render`, and decorate the class with `@lobpack.register`. The test `test_a_new_venue_needs_only_the_four_methods` in `lobpack/tests/test_all.py` is a complete example in about fifteen lines. Every line that does not come back byte for byte is kept as text automatically, so a venue can start simple.
 
 Please add a small sample recording (a few hundred lines, from data you are allowed to share) and a round-trip test.
 
 ## Adding a table layout
 
-Table layouts live in `obf/frames.py`. A new layout needs a writer, a reader, a round-trip test, and a section in `docs/SPEC.md`.
+Table layouts live in `lobpack/frames.py`. A new layout needs a writer, a reader, a round-trip test, and a section in `docs/SPEC.md`.
 
 ## Stable and experimental
 
 | Part | Status |
 |---|---|
-| Raw recordings (`obf pack`, venues), the price-level layout, the column layout | **stable**: files written now will be read by every later version |
-| The per-order ITCH layout (`obf.experimental.ordc`) and `scan_polars` | **experimental**: they work and are tested, but their layout or API may still change |
+| Raw recordings (`lobpack pack`, venues), the price-level layout, the column layout | **stable**: files written now will be read by every later version |
+| The per-order ITCH layout (`lobpack.experimental.ordc`) and `scan_polars` | **experimental**: they work and are tested, but their layout or API may still change |
 
 An experimental part becomes stable when its layout is written into `docs/SPEC.md`, a second implementation or independent review has checked the spec, and it has been fuzzed in CI for at least one release.
 
@@ -35,7 +35,7 @@ An experimental part becomes stable when its layout is written into `docs/SPEC.m
 Any change to what is written to disk needs all of these:
 
 - a new version tag in the file (a new section or block tag, or a new `schema` value in META);
-- a reader for every older version, kept in `obf/legacy/` if necessary;
+- a reader for every older version, kept in `lobpack/legacy/` if necessary;
 - an entry in `docs/SPEC.md` and `CHANGELOG.md`.
 
 Old files must keep reading. See `docs/RELEASING.md`.

@@ -6,7 +6,7 @@ runs in its own fresh Python process, so peak memory is not polluted by earlier 
 
 Peak memory = ru_maxrss after the first call minus ru_maxrss once the input (or the file bytes) is loaded.
 That is the extra resident memory the call needed at its peak, input excluded. Writes are timed as the
-median of REPS runs after that first call; ours includes its built-in read-back check (obf.write always does it).
+median of REPS runs after that first call; ours includes its built-in read-back check (lobpack.write always does it).
 
 Usage: python3 write_mem.py            (prepares inputs, runs everything, writes results/W_<time>.json)
        python3 write_mem.py one FMT DATA MODE REPS   (internal: one subprocess)
@@ -38,11 +38,11 @@ def prepare():
         np.savez(f, **cols)
 
 def adapters(kind):
-    import harness as H, obf
+    import harness as H, lobpack
     tab = 'flat' if kind == 'levels' else 'events'
     lay = 'levels' if kind == 'levels' else 'itch'
-    def ours_w(c): return obf.write(c, layout=lay)
-    def ours_r(b): return obf.read(b)
+    def ours_w(c): return lobpack.write(c, layout=lay)
+    def ours_r(b): return lobpack.read(b)
     out = {'ours': (ours_w, ours_r)}
     for name, (w, r) in {'parquet-zstd3': H.parquet('zstd', 3), 'arrow-lz4': H.arrow_ipc('lz4'), 'pcodec-l12': H.pcodec_cols(12)}.items():
         out[name] = ((lambda w: lambda c: w({tab: c}))(w), (lambda r: lambda b: r(b)[tab])(r))
@@ -73,7 +73,7 @@ def main():
     import platform, pyarrow, pcodec
     man = dict(cpu=open('/proc/cpuinfo').read().split('model name')[1].split('\n')[0].strip(': '), cores=os.cpu_count(),
                python=platform.python_version(), numpy=np.__version__, pyarrow=pyarrow.__version__, pcodec=getattr(pcodec, '__version__', '?'),
-               obf_cflags=os.environ.get('OBF_CFLAGS', '-O3 -march=native'), time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+               obf_cflags=os.environ.get('LOBPACK_CFLAGS', '-O3 -march=native'), time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                note='peak_extra_mb = ru_maxrss after the first call minus ru_maxrss after loading the input; fresh process per cell')
     env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE) + os.pathsep + HERE)
     res = {}

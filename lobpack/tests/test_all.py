@@ -1,7 +1,7 @@
-"""python -m pytest --pyargs obf.tests   (or: python -m obf.tests.test_all)"""
+"""python -m pytest --pyargs lobpack.tests   (or: python -m lobpack.tests.test_all)"""
 import os, re, numpy as np
-import obf
-from obf import obf6, lob
+import lobpack
+from lobpack import obf6, lob
 HERE = os.path.dirname(os.path.abspath(__file__))
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
@@ -16,19 +16,19 @@ def test_feed_order_and_heartbeats():
     assert (m['recv_ns'] == x['recv_ns']).all() and ((m['n_bids'] + m['n_asks']) == x['changes']).all() and all((hb[k] == x['hb_' + k]).all() for k in hb)
 
 def test_files_from_before_the_interface_still_unpack():
-    assert obf.unpack(rd('bybit_400.obf6')) == rd('bybit_400.jsonl')
-    assert obf.unpack(rd('coinbase_320.obf6')) == rd('coinbase_320.jsonl')
-    for v in ('a', 'b', 'a2', 'b2'): assert obf.unpack(rd('kraken_%s.obf6' % v)) == rd('kraken_%s.jsonl' % v[0])
+    assert lobpack.unpack(rd('bybit_400.obf6')) == rd('bybit_400.jsonl')
+    assert lobpack.unpack(rd('coinbase_320.obf6')) == rd('coinbase_320.jsonl')
+    for v in ('a', 'b', 'a2', 'b2'): assert lobpack.unpack(rd('kraken_%s.obf6' % v)) == rd('kraken_%s.jsonl' % v[0])
 
 def test_every_venue_round_trip_and_load():
     for name, src in (('bybit', 'bybit_400.jsonl'), ('coinbase', 'coinbase_320.jsonl'), ('kraken', 'kraken_a.jsonl')):
-        t = rd(src); A = obf.pack(t); m = obf.meta(A)
-        assert m['venue'] == name and obf.unpack(A) == t
-        d = obf.load(A); assert d['venue'] == name and len(d['recv_ns']) > 0
-    a = rd('kraken_a.jsonl'); b = rd('kraken_b.jsonl'); A = obf.pack(a); B = obf.pack(b, after=A)
-    assert obf.unpack(B) == b and obf.meta(B)['checksums_stored'] < obf.meta(obf.pack(b))['checksums_stored']
+        t = rd(src); A = lobpack.pack(t); m = lobpack.meta(A)
+        assert m['venue'] == name and lobpack.unpack(A) == t
+        d = lobpack.load(A); assert d['venue'] == name and len(d['recv_ns']) > 0
+    a = rd('kraken_a.jsonl'); b = rd('kraken_b.jsonl'); A = lobpack.pack(a); B = lobpack.pack(b, after=A)
+    assert lobpack.unpack(B) == b and lobpack.meta(B)['checksums_stored'] < lobpack.meta(lobpack.pack(b))['checksums_stored']
 
-class Csv(obf.LevelFeed):
+class Csv(lobpack.LevelFeed):
     """a made-up venue: lines 'recv_ns,exch_ns,B|S,price,size;...' with prices and sizes in whole units"""
     name = 'toy-csv'
     @classmethod
@@ -39,20 +39,20 @@ class Csv(obf.LevelFeed):
         m = re.match(rb'TOY,(\d+),(\d+),(.*)\n\Z', line)
         if not m: return None
         rows = [(r[0:1] == b'B', int(r.split(b':')[1]), int(r.split(b':')[2])) for r in m.group(3).split(b';')]
-        return obf.LevelMessage(int(m.group(1)), int(m.group(2)), rows)
+        return lobpack.LevelMessage(int(m.group(1)), int(m.group(2)), rows)
     def render(self, it):
         return b'TOY,%d,%d,%s\n' % (it.recv_ns, it.exch_ns, b';'.join(b'%s:%d:%d' % (b'B' if b else b'S', p, q) for b, p, q in it.rows))
 
 def test_a_new_venue_needs_only_the_four_methods():
-    if 'toy-csv' not in obf.REGISTRY: obf.register(Csv)
+    if 'toy-csv' not in lobpack.REGISTRY: lobpack.register(Csv)
     t = b''.join(b'TOY,%d,%d,B:%d:%d;S:%d:%d\n' % (1000 + 10 * i, 990 + 10 * i, 100 - i % 3, i + 1, 101 + i % 2, 0 if i % 5 == 0 else 7) for i in range(300)) + b'a line of another shape\n'
-    A = obf.pack(t); assert obf.unpack(A) == t and obf.meta(A)['venue'] == 'toy-csv' and obf.meta(A)['text_lines'] == 1
-    d = obf.load(A); assert len(d['recv_ns']) == 300 and d['price'][0] == 100
+    A = lobpack.pack(t); assert lobpack.unpack(A) == t and lobpack.meta(A)['venue'] == 'toy-csv' and lobpack.meta(A)['text_lines'] == 1
+    d = lobpack.load(A); assert len(d['recv_ns']) == 300 and d['price'][0] == 100
 
 def test_damage():
     for f in ('kraken_b2.obf6', 'coinbase_320.obf6'):
         b = bytearray(rd(f)); b[len(b) // 2] ^= 1
-        try: obf.unpack(bytes(b)); assert False
+        try: lobpack.unpack(bytes(b)); assert False
         except ValueError: pass
 
 if __name__ == '__main__':
@@ -61,84 +61,84 @@ if __name__ == '__main__':
 
 def test_frames_roundtrip():
     """DataFrame layer: levels layout, generic columns, extra columns and the fallback all come back exactly"""
-    import numpy as np, pandas as pd, obf
+    import numpy as np, pandas as pd, lobpack
     rng = np.random.default_rng(1); n = 500; msg = np.repeat(np.arange(100), 5)
     df = pd.DataFrame(dict(ts_recv=1_700_000_000_000_000_000 + msg * 1000, ts_exch=1_700_000_000_000_000_000 + msg * 1000 - 7000, msg=msg,
                            side=np.tile(np.array([1, 1, -1, -1, -1], np.int8), 100), price=np.round(100 + np.tile([0.0, -0.01, 0.02, 0.03, 0.05], 100), 2),
                            size=np.round(rng.uniform(0, 5, n), 4), note=rng.integers(0, 9, n)))
-    b = obf.write(df); assert obf.read_pandas(b).equals(df)
+    b = lobpack.write(df); assert lobpack.read_pandas(b).equals(df)
     g = pd.DataFrame(dict(x=rng.normal(size=50), y=np.arange(50, dtype=np.uint8), z=np.tile([True, False], 25)))
-    assert obf.read_pandas(obf.write(g)).equals(g)
+    assert lobpack.read_pandas(lobpack.write(g)).equals(g)
     try:
         import polars as pl
-        assert obf.read_polars(obf.write(pl.from_pandas(df))).equals(pl.from_pandas(df))
+        assert lobpack.read_polars(lobpack.write(pl.from_pandas(df))).equals(pl.from_pandas(df))
     except ImportError:
         pass
 
 
 def test_itch_layout_experimental():
     """the experimental per-order codec: 3,000 Nasdaq ITCH events (stock A, 30 Jan 2019) round-trip exactly, and damage is caught"""
-    import os, numpy as np, obf
+    import os, numpy as np, lobpack
     e = np.load(os.path.join(os.path.dirname(__file__), 'itch_A_3000.npy'))
     t = {k: e[k] for k in e.dtype.names}
-    b = obf.write(t); back = obf.read(b)
+    b = lobpack.write(t); back = lobpack.read(b)
     assert all(np.array_equal(back[k], t[k]) and back[k].dtype == t[k].dtype for k in t)
     bad = bytearray(b); bad[len(b) // 2] ^= 0x40
     try:
-        obf.read(bytes(bad)); assert False, 'damage not detected'
+        lobpack.read(bytes(bad)); assert False, 'damage not detected'
     except ValueError:
         pass
 
 
 def test_golden_files_still_read():
     """the compatibility promise: files written by 0.23.0 in stable layouts read back to the same content in every later version"""
-    import os, json, hashlib, numpy as np, obf
+    import os, json, hashlib, numpy as np, lobpack
     G = os.path.join(os.path.dirname(__file__), 'golden'); man = json.load(open(os.path.join(G, 'MANIFEST.json')))
     for name, m in man['files'].items():
         b = open(os.path.join(G, name), 'rb').read()
         if m['kind'] == 'recording':
-            out = obf.unpack(b); out = out.encode() if isinstance(out, str) else out
+            out = lobpack.unpack(b); out = out.encode() if isinstance(out, str) else out
             assert hashlib.sha256(out).hexdigest() == m['sha256_of_unpacked'], name
         else:
-            d = obf.read(b)
+            d = lobpack.read(b)
             h = hashlib.sha256(b''.join(k.encode() + str(np.asarray(v).dtype).encode() + np.ascontiguousarray(v).tobytes() for k, v in d.items())).hexdigest()
             assert h == m['sha256_of_values'], name
 
 
 def test_itch_both_coders_read():
     """itch layout: version 1 (own coder) and version 2 (Pcodec, if installed) both round-trip"""
-    import os, json, numpy as np, obf
+    import os, json, numpy as np, lobpack
     e = np.load(os.path.join(os.path.dirname(__file__), 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
-    coders = ['obf']
+    coders = ['lobpack']
     try:
         import pcodec  # noqa: F401
         coders.append('pcodec')
     except ImportError:
         pass
     for c in coders:
-        b = obf.write(t, coder=c); m = obf.frames.meta(b); assert b'MTZ1' in obf.obf6.sections(b) and b'META' not in obf.obf6.sections(b)
+        b = lobpack.write(t, coder=c); m = lobpack.frames.meta(b); assert b'MTZ1' in lobpack.obf6.sections(b) and b'META' not in lobpack.obf6.sections(b)
         assert m['coder'] == c and m['version'] == (2 if c == 'pcodec' else 1)
-        back = obf.read(b); assert all(np.array_equal(back[k], t[k]) for k in t)
+        back = lobpack.read(b); assert all(np.array_equal(back[k], t[k]) for k in t)
 
 def test_itch_checkpoint_two_threads(monkeypatch):
     """a replay checkpoint (section ORCK) gives the same table with one or two threads, and old-style reads ignore it"""
     import os
-    from obf.experimental import ordc
-    from obf import obf6
-    e = np.load(os.path.join(os.path.dirname(obf.__file__), 'tests', 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    from lobpack.experimental import ordc
+    from lobpack import obf6
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
     monkeypatch.setattr(ordc, 'CK_MIN', 1000)
-    for coder in ('obf', 'pcodec'):
-        try: b = obf.write(t, layout='itch', coder=coder)
+    for coder in ('lobpack', 'pcodec'):
+        try: b = lobpack.write(t, layout='itch', coder=coder)
         except ImportError: continue
         assert b'ORCK' in obf6.sections(b)
         for th in ('1', '2'):
-            monkeypatch.setenv('OBF_THREADS', th); back = obf.read(b)
+            monkeypatch.setenv('LOBPACK_THREADS', th); back = lobpack.read(b)
             for k in t: assert np.array_equal(back[k], t[k]) and back[k].dtype == t[k].dtype
 
 def test_level_writer_prefix_choice_matches_both_ways():
     # the writer settles each group's kind from a 10% prefix; where it is clear-cut, the file must equal the one the
     # old rule (every block encoded both ways, the slot kinds kept if more than 3% smaller) would have written
-    from obf import obf6
+    from lobpack import obf6
     rng = np.random.default_rng(7); M = 30000; T = np.cumsum(rng.integers(1, 150_000_000, M)).astype(np.int64) + 10**18
     ex = T // 1000 - 5; nb = np.ones(M, np.int64); na = np.ones(M, np.int64)
     bid = 10_000 - rng.integers(0, 3, M); ask = bid + 1 + rng.integers(0, 3, M); P = np.column_stack([bid, ask]).ravel()
@@ -154,7 +154,7 @@ def test_level_writer_prefix_choice_matches_both_ways():
 
 def test_description_cache_hands_out_copies():
     # the parsed file description is cached; changing what meta() returns must not change later reads
-    from obf import frames
+    from lobpack import frames
     n = 50; c = dict(ts_recv=np.arange(n, dtype=np.int64) * 1000 + 10**18, ts_exch=np.arange(n, dtype=np.int64) * 1000 + 10**18 - 5000,
                      msg=np.arange(n, dtype=np.int64), side=np.where(np.arange(n) % 2 == 0, 1, -1).astype(np.int8),
                      price=10_000 + (np.arange(n) % 2) * np.where(np.arange(n) % 2 == 0, -1, 1), size=np.arange(1, n + 1, dtype=np.int64))

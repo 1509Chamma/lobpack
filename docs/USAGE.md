@@ -1,23 +1,23 @@
-# obf: compact, lossless storage for limit order book data (prototype, 18 Dec 2026)
+# lobpack: compact, lossless storage for limit order book data (prototype, 18 Dec 2026)
 
 ## Tables (pandas and Polars)
 
 ```python
-import obf
-obf.write(df, "book.obf")                  # a pandas or Polars DataFrame; read back and compared before it is written
-df = obf.read_pandas("book.obf")            # or obf.read_polars(...), or obf.read(...) for numpy arrays
-lf = obf.scan_polars("book.obf")            # lazy: only the columns a query uses are decoded
+import lobpack
+lobpack.write(df, "book.lobpack")                  # a pandas or Polars DataFrame; read back and compared before it is written
+df = lobpack.read_pandas("book.lobpack")            # or lobpack.read_polars(...), or lobpack.read(...) for numpy arrays
+lf = lobpack.scan_polars("book.lobpack")            # lazy: only the columns a query uses are decoded
 ```
 
 ```
-obf convert book.parquet book.obf --rename time=ts_recv          # also CSV, Arrow, and --from lobster
+lobpack convert book.parquet book.lobpack --rename time=ts_recv          # also CSV, Arrow, and --from lobster
 ```
 
 | Layout | Columns | Status |
 |---|---|---|
 | `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | stable |
 | `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
-| `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install obf-orderbook[itch]` (Pcodec as the stream coder) |
+| `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install lobpack[itch]` (Pcodec as the stream coder) |
 
 Extra columns next to a layout are kept. Every value and dtype comes back exactly. On a held-out Coinbase ETH-USD hour
 (1,393,128 level updates) the `levels` file is 19.6 bits a row; the same table written by pandas `to_parquet` (zstd) is 48.2.
@@ -26,9 +26,9 @@ Extra columns next to a layout are kept. Every value and dtype comes back exactl
 
 ## Quick start
     pip install .                                   # in the folder with pyproject.toml; builds the C part for this machine
-    obf pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
-    obf unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
-One file is `obf pack FILE`, `obf unpack FILE.obf6` and `obf info FILE.obf6`. Packing checks that the file unpacks to the same
+    lobpack pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
+    lobpack unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
+One file is `lobpack pack FILE`, `lobpack unpack FILE.obf6` and `lobpack info FILE.obf6`. Packing checks that the file unpacks to the same
 text before it writes anything, and nothing is ever overwritten or deleted. Keep your raw files until you trust it.
 
 | your recordings | as recorded (zstd JSON) | packed | what the packed file keeps |
@@ -39,25 +39,25 @@ text before it writes anything, and nothing is ever overwritten or deleted. Keep
 | Kraken level3 SOL/USD, 4 hours | 4.7 to 6.3 MB an hour | 36 to 46% (36% when packed after the hour before) | every order event; checksums recomputed |
 Licence: MIT (see LICENSE).
 
-The C part uses AVX2 and BMI2 when the processor has them (x86-64 since about 2015) and plain C otherwise: `OBF_CFLAGS="-O3
+The C part uses AVX2 and BMI2 when the processor has them (x86-64 since about 2015) and plain C otherwise: `LOBPACK_CFLAGS="-O3
 -march=x86-64" pip install .` builds the plain path, which reads about 35% slower (11.0 against 8.2 ns a row on Bybit, 8.2
 against 6.0 on Coinbase) and writes byte-identical files. ARM should take the same plain path but has not been tried.
 
 ## One interface for any order book feed
-Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `obf.LevelFeed`; a
-per-order feed (each line says "order X was added, changed or deleted") subclasses `obf.OrderFeed`. The class says how one line of
+Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `lobpack.LevelFeed`; a
+per-order feed (each line says "order X was added, changed or deleted") subclasses `lobpack.OrderFeed`. The class says how one line of
 the recording becomes a message and back, and nothing else: storing it, checking that every line comes back exactly, the starting
 book for per-order feeds, loading as arrays and the command line are shared.
 
-    import re, obf
-    @obf.register
-    class MyVenue(obf.LevelFeed):
+    import re, lobpack
+    @lobpack.register
+    class MyVenue(lobpack.LevelFeed):
         name = 'myvenue'
         @classmethod
         def sniff(cls, head):  return b'"venue":"my"' in head            # does a recording look like this venue?
         @classmethod
         def configure(cls, lines): return dict(symbol='X', price_decimals=2, size_decimals=8)   # what writing it back needs
-        def parse(self, line):  ...   # one line -> obf.LevelMessage(recv_ns, exch_ns, [(is_bid, price, size), ...]) or None
+        def parse(self, line):  ...   # one line -> lobpack.LevelMessage(recv_ns, exch_ns, [(is_bid, price, size), ...]) or None
         def render(self, msg):  ...   # the line again, byte for byte
 
 Prices and sizes are whole numbers in units of the feed's last decimal. `parse` may be loose: while packing, every line is
@@ -65,12 +65,12 @@ parsed and rendered again, and a line whose rendering differs from the original 
 adapter costs space, never data. Optional parts: `msg_fields` (extra whole numbers per message, such as sequence numbers),
 `records` (other structured lines, such as heartbeats), `refs` (for feeds where orders come and go at the same prices). A per-order
 feed also gives `id_size`, `id_to_bytes` and `id_from_bytes`, and may give `depth`, `order_token` and `checksum` so the feed's own
-check values are recomputed from the book instead of stored. The three built-in venues are obf/venues/coinbase.py, bybit.py and
-kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in fifteen lines. `obf venues` lists what is installed.
+check values are recomputed from the book instead of stored. The three built-in venues are lobpack/venues/coinbase.py, bybit.py and
+kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in fifteen lines. `lobpack venues` lists what is installed.
 
 ## Loading for research
-    import obf
-    d = obf.load(open('10.obf6', 'rb').read())
+    import lobpack
+    d = lobpack.load(open('10.obf6', 'rb').read())
     prices = d['price'] * d['price_scale']              # in the feed's own units (dollars), the same for every venue
 Price-level venues give per message `recv_ns`, `exch_ns`, `n_bids`, `n_asks` and per row `side`, `price`, `size` (bids best
 first then asks best first; `load(data, feed_order=True)` gives the feed's own listing order where the file keeps it), plus the
@@ -80,23 +80,23 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 
 ## Which files read with which version
 **Threads.** Writing price levels, and reading per-order files over 4 MB, use every core by default. Set the environment
-variable `OBF_THREADS=1` for single-threaded work (the benchmark does), or any other number to cap it.
+variable `LOBPACK_THREADS=1` for single-threaded work (the benchmark does), or any other number to cap it.
 
 **Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
 `"schema": "lob1"`, and the `levels` and `columns` table layouts) will be read by every later version. New layout versions may
-appear; older ones keep reading, and the golden files in `obf/tests/golden/` are read and checked on every release. The `itch`
+appear; older ones keep reading, and the golden files in `lobpack/tests/golden/` are read and checked on every release. The `itch`
 layout is experimental and has no such promise yet. The project is still at 0.x, so keep your raw recordings as well until 1.0.
 The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs
 0.25.0 or later to read it, while 0.25.0 reads every older file.
 
 Files packed in the lob1 schema
 carry `"schema": "lob1"` in their META section. Files packed before (Bybit and Coinbase from rounds 14 and 15 on, Kraken from round
-16 on) still unpack through obf.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
-with obf.obf6. bench/HISTORY.md says what changed when.
+16 on) still unpack through lobpack.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
+with lobpack.obf6. bench/HISTORY.md says what changed when.
 
 ## Messy folders
 `pack-dir` skips files it cannot read or does not know (empty, not JSON, trades), saying which. A .zst that ends in the middle of a
-frame (a recorder stopped mid-write) is packed from the part that can be read, with a line in capitals saying so; `obf pack` on its
+frame (a recorder stopped mid-write) is packed from the part that can be read, with a line in capitals saying so; `lobpack pack` on its
 own refuses such a file. Kraken hours are packed after the hour before only when both are the same symbol and the earlier one ends
 within a minute of the later one's start, so a missing hour or a second symbol in the folder never chains the wrong files.
 A full Coinbase day (22 hours, 123 MB recorded) packs in 79 s with a peak of 1.5 GB of memory.
@@ -106,7 +106,7 @@ A full Coinbase day (22 hours, 123 MB recorded) packs in 79 s with a peak of 1.5
 Stores every level-2 update of a feed (price, size, side, receive and exchange time), plus heartbeats and, if asked, the order in
 which the feed listed the rows. Read compatibility as in the promise above; keep your raw files until 1.0.
 
-    from obf import obf6                       # after pip install . (the C part is built then; no outside C library)
+    from lobpack import obf6                       # after pip install . (the C part is built then; no outside C library)
     nb, na, price, size, order = obf6.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
     data = obf6.write(recv_ns, exch_us, nb, na, price, size)       # bytes
     cols = obf6.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
@@ -152,9 +152,9 @@ drift by 30% within an hour, so only numbers measured in the same run compare. P
 
 ## Files
 In this package: SPEC.md the format, field by field; bench/HISTORY.md how it got here, step by step, including everything that failed;
-obf/lob.py the Feed interface and the two codecs; obf/venues/ the three built-in venues; obf/obf6.c and obf6.py the price-level block
-format in C and its Python side; obf/columns.py the column coders; obf/legacy/ readers for files packed before the lob1 schema;
-obf/__main__.py the command line; obf/tests/ small stored files and test_all.py.
+lobpack/lob.py the Feed interface and the two codecs; lobpack/venues/ the three built-in venues; lobpack/obf6.c and obf6.py the price-level block
+format in C and its Python side; lobpack/columns.py the column coders; lobpack/legacy/ readers for files packed before the lob1 schema;
+lobpack/__main__.py the command line; lobpack/tests/ small stored files and test_all.py.
 The measuring scripts quoted in this README and in bench/HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
 working folder they were run from, not in this package.
 
@@ -180,17 +180,17 @@ reader's work on this feed.
 | BTCUSDT 14 Dec 03h | 1,371,515 | 14.97 | 16.50 | 9% | 9.7 / 6.3 ns | 11.3 / 14.0 ns |
 
 ## Tests
-    python -m pytest --pyargs obf.tests       # after pip install . (pip install pytest first); or python -m obf.tests.test_all
+    python -m pytest --pyargs lobpack.tests       # after pip install . (pip install pytest first); or python -m lobpack.tests.test_all
 Every stored file must read back to its expected content, the converters must rebuild the stored recordings byte for byte and
 pack them to the same bytes again, and a damaged Kraken file must raise ValueError.
 
 ## Command line
-    obf pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
-    obf pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
-    obf unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-    obf info 10.obf6
-    obf pack-dir IN OUT  /  obf unpack-dir IN OUT [--plain]
-It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m obf` does the same.
+    lobpack pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
+    lobpack pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
+    lobpack unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
+    lobpack info 10.obf6
+    lobpack pack-dir IN OUT  /  lobpack unpack-dir IN OUT [--plain]
+It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m lobpack` does the same.
 
 ## Kraken's per-order feed, byte for byte
 Kraken level3 lists single orders (add, delete, modify) with a random 16-character order id and a CRC32 of the book per message.
@@ -204,7 +204,7 @@ known about the order costs a flag; and the CRC32 is recomputed from the book th
 | another day, 172,447 events, no snapshot | 5.55 MB | 4.46 MB | 2.53 MB, 46% | |
 | another day, 193,504 events | 6.26 MB | 5.02 MB | 2.74 MB, 44% | |
 The checksum can only be recomputed once the whole book is known: from a snapshot line, or from the book at the end of the hour
-before (`obf pack 05.jsonl.zst --after 04.obf6`, which writes that book, 4,261 orders = 87 KB, at the head of the new
+before (`lobpack pack 05.jsonl.zst --after 04.obf6`, which writes that book, 4,261 orders = 87 KB, at the head of the new
 file so it still unpacks alone). With it all 135,582 checksums of hour 05 were recomputed and none stored. What is left in that
 file is mostly the two nanosecond timestamps of each message (about 44 bits a message, near their floor; nearly half the file) and
 the random order ids (80 bits each, about a quarter), then quantities, references to earlier orders and the starting book.
@@ -213,10 +213,10 @@ the random order ids (80 bits each, about a quarter), then quantities, reference
 All 22 recorded hours of 22 Nov 2026 (1,334,679 lines, 19,675,372 rows, 816 MB of text): 123.2 MB as recorded (zstd JSON),
 61.7 MB in this format, 50.0% (hour by hour 48.1 to 51.2%), every hour unpacked and compared by SHA-256. That is 25.07 bits a
 row all in, of which the feed's listing order is 3.4 and the heartbeats 0.15. Hour 10 alone: 8.39 MB recorded, 6.67 MB with
-zstd -19, 4.45 MB here without price references. `obf pack-dir` packed the day in 79 s (one process, peak memory 1.5 GB).
+zstd -19, 4.45 MB here without price references. `lobpack pack-dir` packed the day in 79 s (one process, peak memory 1.5 GB).
 
 ## A Bybit recording, byte for byte
-`obf.pack(text)` turns a recorded Bybit order book hour (JSON lines) into one file and `obf.unpack(file)` gives the same
+`lobpack.pack(text)` turns a recorded Bybit order book hour (JSON lines) into one file and `lobpack.unpack(file)` gives the same
 bytes back (pack checks this itself). Besides the updates the file
 holds Bybit's `u`, `seq` and `cts`, the snapshot flag, and any line that is not a book update (the pongs) as text.
 | recording | as recorded (zstd JSON) | zstd -19 of the text | OBF6 | of the recording |

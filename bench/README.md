@@ -5,7 +5,7 @@
 ## Public data (Nasdaq ITCH): rerun it yourself
 
 ```bash
-pip install "obf-orderbook[test]" pyarrow pcodec
+pip install "lobpack[test]" pyarrow pcodec
 mkdir -p data/itch/ev && cd data/itch
 curl -O "https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/01302019.NASDAQ_ITCH50.gz"      # about 4.8 GB
 gcc -O3 -o itch ../../itch/itch.c
@@ -37,11 +37,11 @@ The held-out Coinbase, Bybit and Kraken hours (`data/held/*.zst`) are the mainta
 ## Which adapter the paper reports (from round 46)
 
 For price-level tables the paper reports `ours-frames`: the content written as one flat table through
-`obf.write` (as users write it), which stores prices and sizes in their smallest common unit. The older
+`lobpack.write` (as users write it), which stores prices and sizes in their smallest common unit. The older
 `ours-obf6` adapter calls the codec directly without that step; on Bybit BTC (prices in steps of 10 in the
 stored column) it is about 1.9 bits a row larger, elsewhere within 0.003. Rerun with
 `ONLY=ours-frames,ours-obf6,pcodec-l12 python3 harness.py <hours>`; results/r46_frames.txt has the run.
-For ITCH tables the paper reports `ours-itch-frames` (whole files from `obf.write(layout='itch')`, header included,
+For ITCH tables the paper reports `ours-itch-frames` (whole files from `lobpack.write(layout='itch')`, header included,
 about 380 bytes of it fixed). Vortex (`vortex-data`) and DuckDB's own database file run at their defaults if those
 packages are installed (`pip install vortex-data duckdb`); results/r49_levels.txt and r49_itch.txt have the run.
 
@@ -56,7 +56,7 @@ huge-page numpy buffer (bench/proto/frames_r57_hugebuf_trial.py) cut faults to ~
 ## Reusable-buffer reader (round 58): no measurable gain, not shipped
 
 A `Reader` that kept the file bytes (read into one reused buffer; an mmap version was slower cold) and the Pcodec stream
-buffer between reads, and could write columns into caller arrays (`read(out=...)`), was compared with plain `obf.read` in
+buffer between reads, and could write columns into caller arrays (`read(out=...)`), was compared with plain `lobpack.read` in
 interleaved pairs, 30 each (results/r58_reader_paired.jsonl). QQQ hot: saving -0.7 ns/event, 95% CI -2.0 to 1.0; cold: 0.6,
 CI -0.8 to 1.7. Coinbase ETH hot: 0.0, CI -0.2 to 0.0; cold: 0.4, CI -0.4 to 1.1. In a loop of reads the memory allocator
 already reuses pages (2 faults per read), so there was nothing left to save; the 43,000-fault reads seen in round 57 did not
@@ -64,15 +64,15 @@ reproduce in these runs. The trial code is in bench/proto/frames_r58_reader_tria
 
 ## Formats built for market data: Aura and itchpress (round 60, 18 Dec 2026, dev data only)
 
-- `itch/subset.c` cuts each chosen stock's directory and book messages out of the ITCH day, byte for byte (`<locate>.itch`) and with the tracking number and F-message MPID blanked (`<locate>.m.itch`, the fields obf keeps).
+- `itch/subset.c` cuts each chosen stock's directory and book messages out of the ITCH day, byte for byte (`<locate>.itch`) and with the tracking number and F-message MPID blanked (`<locate>.m.itch`, the fields lobpack keeps).
 - `itchpress_cmp.py` runs itchpress 0.1.0 (github.com/ArkaKhorchidian/itchpress, commit 008c747, `cargo build --release`) on both, checks the round trip by SHA-256 and times its decode (command-line tool, one thread).
-- `aura_cmp.py` runs Aura 1.0 (github.com/curvefit/aura, commit b5756a4, `pip install .` into its own venv) on the eight hours (grouped order-book writer) and the 11 stocks (plain table), checks every value, and times reads paired against obf with bootstrap intervals. Run it with the Aura venv's Python.
-- Results: `results/r60_itchpress_*.json`, `results/r60_aura_20261218T113016.json`. Summary: Aura is 6-12% smaller on the four Bybit hours and writes 4-7x faster; obf is 2-5% smaller on three Coinbase hours (level on the fourth), reads the same tables 30-40% faster, and is 12-92% smaller than Aura on Nasdaq orders. itchpress is within 3% of obf on size either way and decodes about 16x slower on QQQ.
+- `aura_cmp.py` runs Aura 1.0 (github.com/curvefit/aura, commit b5756a4, `pip install .` into its own venv) on the eight hours (grouped order-book writer) and the 11 stocks (plain table), checks every value, and times reads paired against lobpack with bootstrap intervals. Run it with the Aura venv's Python.
+- Results: `results/r60_itchpress_*.json`, `results/r60_aura_20261218T113016.json`. Summary: Aura is 6-12% smaller on the four Bybit hours and writes 4-7x faster; lobpack is 2-5% smaller on three Coinbase hours (level on the fourth), reads the same tables 30-40% faster, and is 12-92% smaller than Aura on Nasdaq orders. itchpress is within 3% of lobpack on size either way and decodes about 16x slower on QQQ.
 
 ## Round 61 (18 Dec 2026, dev data): where the Bybit gap to Aura came from
 
 - `proto/breakdown.py` splits our price-level files into times, counts, prices and sizes; `proto/size_ctx.py` and `proto/size_state.py` estimate size costs under Aura-style predictors; `proto/r61/` holds the writer-only prototypes and the price estimates.
-- The gap was in sizes: on Bybit a level's size often flickers back to the value it had just before (38% of rows on ETH 10h). Version 0.26 adds that as a size kind ("back to the size before"). Result (`results/r61_aura_levels.json`): Aura is now 1.3-3.4% smaller on Bybit (was 6-12%), obf 4.0-7.4% smaller on Coinbase, obf reads faster on all eight hours. The kind costs 0.5-2 ns a row where used (`results/r61_undo_speed.txt`).
+- The gap was in sizes: on Bybit a level's size often flickers back to the value it had just before (38% of rows on ETH 10h). Version 0.26 adds that as a size kind ("back to the size before"). Result (`results/r61_aura_levels.json`): Aura is now 1.3-3.4% smaller on Bybit (was 6-12%), lobpack 4.0-7.4% smaller on Coinbase, lobpack reads faster on all eight hours. The kind costs 0.5-2 ns a row where used (`results/r61_undo_speed.txt`).
 - Remembering up to 8 earlier sizes per price instead of 1 saves only 0.1 bits a row more on Bybit ETH: not shipped.
 - Negative results, prices: steps in a per-block table of the prices that occur (Aura's ladder) and steps predicted from the previous message's levels (Aura's mode 3) both gave nothing on these hours. A separate price-symbol table per run length is estimated at -0.15 to -0.24 bits a row on Bybit: next candidate.
 - Fuzzing the new reader under UBSan found signed overflow in time and size arithmetic on damaged blocks (also present in 0.25.3); fixed by wrapping arithmetic.
@@ -87,11 +87,11 @@ reproduce in these runs. The trial code is in bench/proto/frames_r58_reader_tria
 ## Round 63 (18 Dec 2026, dev data): the slot reader and a fairer timing method
 
 - The reader of blocks that use the slot / "back to the size before" kinds now runs in two passes (symbols first, values second); the one-pass reader was 0.3 to 1.3 ns a row slower (`results/r63_twopass_speed.txt`). Shipped as 0.26.2.
-- `timing.py` now times formats round-robin. Timing each format's runs back to back had put obf 20% behind Pcodec on price levels in one session; round-robin and paired runs put it level or ahead on three of four hours (behind on Bybit ETH 10h).
+- `timing.py` now times formats round-robin. Timing each format's runs back to back had put lobpack 20% behind Pcodec on price levels in one session; round-robin and paired runs put it level or ahead on three of four hours (behind on Bybit ETH 10h).
 
 ## Round 64 (18 Dec 2026, dev data): small-file reads and write speed (0.26.3)
 
-- `ordc_read_v1` (obf/experimental/ordc.c) decodes a whole small per-order section in one C call; zstd pieces go through a Python callback. ABR-A (106 events): 68 instead of 163 us in paired runs; faster at every stock size; fuzzed with 9,000 damaged sections under ASan/UBSan.
+- `ordc_read_v1` (lobpack/experimental/ordc.c) decodes a whole small per-order section in one C call; zstd pieces go through a Python callback. ABR-A (106 events): 68 instead of 163 us in paired runs; faster at every stock size; fuzzed with 9,000 damaged sections under ASan/UBSan.
 - Writer: a double-precision first test in the same-dollar search (exact 128-bit test only for survivors) and skipping both sorts for rows already in book order. Byte-identical; Coinbase hours write in 0.8-0.9 s instead of 1.6-2.1 s; peak write memory about halved (`results/W_20261218T132630.json`).
 
 ## Round 65 (18 Dec 2026, dev data): faster per-order replay, and a two-thread checkpoint (0.26.4, 0.27.0)
@@ -104,7 +104,7 @@ reproduce in these runs. The trial code is in bench/proto/frames_r58_reader_tria
 
 Timestamps are about two thirds of a per-order file. Round 66 coded the inter-event gaps of QQQ, AA and A under explicit adaptive
 models (scripts in proto/r66, results in results/r66_timestamp_floor.txt). The best, an online mix of five context models, needs
-20.04 bits an event on QQQ and 20.84 on AA, against 20.43 and 21.29 in obf; itchpress spends 20.23 on QQQ. The low bits of each gap
+20.04 bits an event on QQQ and 20.84 on AA, against 20.43 and 21.29 in lobpack; itchpress spends 20.23 on QQQ. The low bits of each gap
 are uniform noise. The gain left (0.39-0.45 bits, about 1.3% of the file) is under the round's 0.5-bit bar and would cost tens of ns
 an event to read, so nothing shipped. The public-data converter was not attempted: Tardis refused the download (account transfer
 limit) and the IEX history endpoint was refused by this machine's network.
@@ -174,7 +174,7 @@ smaller file, so the idea is dropped. Details: results/r73_split_prices.txt.
 
 ## Round 75 (18 Dec 2026, dev data): faster reads of small price-level files (0.27.4)
 
-obf.read parsed and checked the file's sections three times, decompressed the file description on every read and built the per-row
+lobpack.read parsed and checked the file's sections three times, decompressed the file description on every read and built the per-row
 times and sides in Python. Now the sections are read once, the description is cached by its bytes, and the C reader writes the
 per-row columns itself. A 100-message file reads in 55-76 us instead of 100-122, and a whole hour 7-11% faster, with identical output.
 The two-table read was already 1.5-3.7 times faster than Aura's on small files. Details: results/r75_small_reads.txt.

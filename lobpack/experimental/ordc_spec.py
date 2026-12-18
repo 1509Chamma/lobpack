@@ -1,7 +1,7 @@
 """Reference (slow, Python) book-aware codec for per-order event tables (ITCH layout, see bench/itch/itch.c).
 
 transform(events) -> dict of non-negative integer streams; inverse(streams) -> the identical events. The streams are then
-coded with the OBF whole-number coder (obf.columns.enc). This file is the executable spec; a C version comes later.
+coded with the whole-number coder (lobpack.columns.enc). This file is the executable spec; a C version comes later.
 An event on an order the decoder does not know (placed before the file starts) is escaped: which = 0 and its ref is stored
 in full, so any table round-trips, not only whole days.
 """

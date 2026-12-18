@@ -6,7 +6,7 @@ def _lib():
     here=os.path.dirname(os.path.abspath(__file__))
     for name in [os.path.join(here,'libobf6.so')]+sorted(glob.glob(os.path.join(here,'_libobf6*.so')))+sorted(glob.glob(os.path.join(here,'_libobf6*.pyd'))):
         if os.path.exists(name): return ct.CDLL(name)
-    raise ImportError('the C part of obf is not built: run "pip install ." in the project folder, or gcc -O3 -march=native -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
+    raise ImportError('the C part of lobpack is not built: run "pip install ." in the project folder, or gcc -O3 -march=native -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
 L=_lib();L.cenc3.restype=ct.c_long;L.enc6.restype=ct.c_long;L.packw.restype=ct.c_long;L.huf_enc.restype=ct.c_long;L.cenc1.restype=ct.c_long;L.obf6_block.restype=ct.c_long;L.obf6_block.argtypes=[ct.c_void_p,ct.c_long]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_long;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_long]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_long;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_long;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_long];L.huf_dec_pub.restype=ct.c_long;L.huf_dec_n.restype=ct.c_long;L.perm_enc.restype=ct.c_long;L.perm_dec.restype=ct.c_long
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_long
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
@@ -22,7 +22,7 @@ def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=
     TM=12 if digits else 4
     M,n=len(T),len(P);nb=np.ascontiguousarray(nb,np.uint32);na=np.ascontiguousarray(na,np.uint32);S=[np.zeros(2*n+600,np.uint8) for _ in range(9)];ls=(l_*9)();Bt=[np.zeros(n*9+64,np.uint8) for _ in range(4)];lb=(l_*4)();P=np.ascontiguousarray(P,np.int64);q=np.ascontiguousarray(q,np.int64)
     used=L.enc6(TM,int(bool(refs))|(2 if slot else 0)|(4 if slot=='undo' else 0),l_(M),p_(nb),p_(na),p_(P),p_(q),(ct.c_void_p*9)(*[x.ctypes.data for x in S]),ls,(ct.c_void_p*4)(*[x.ctypes.data for x in Bt]),lb)
-    if used<0: raise MemoryError('obf: out of memory while encoding a block')
+    if used<0: raise MemoryError('lobpack: out of memory while encoding a block')
     us=T//1000;ns=T-us*1000;scale=1000 if not (us%1000).any() and not (ex%1000).any() else 1
     drv=np.diff(us,prepend=us[0])//scale;bd=int(drv[1:].min()) if M>1 else 0;drv[0]=bd;lat=(us-ex)//scale;bl=int(lat.min());g=drv-bd;l=lat-bl
     if (g>>20).max()>=2**32 or (l>>20).max()>=2**32: raise ValueError('time gaps too large')
@@ -51,7 +51,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
     None = per block, only where it saves more than 3%; True = always; False = never.
     step: the exchange time as its step from the previous message instead of its distance from the receive time. None = per block, whichever is smaller."""
     T=np.asarray(T,np.int64);ex=np.asarray(ex,np.int64);nb=np.asarray(nb,np.int64);na=np.asarray(na,np.int64);P=np.asarray(P,np.int64);q=np.asarray(q,np.int64)
-    if len(P)>1 and not _ordered:      # _ordered: the caller has already checked this (obf.write does, in one pass of its own)
+    if len(P)>1 and not _ordered:      # _ordered: the caller has already checked this (lobpack.write does, in one pass of its own)
         J0=np.r_[0,np.cumsum(nb+na)][:-1];st=np.zeros(len(P)+1,bool);st[J0]=True;st[J0+nb]=True;bid=np.zeros(len(P)+1,np.int8);np.add.at(bid,J0,1);np.add.at(bid,J0+nb,-1);bid=np.cumsum(bid)[:len(P)]>0
         d=np.diff(P);ok=st[1:len(P)]|np.where(bid[1:],d<0,d>0)
         if not ok.all(): raise ValueError('inside each message, bids must be strictly best-first, then asks strictly best-first')
@@ -102,8 +102,8 @@ class _Done:
     def __init__(s,v): s.v=v
     def result(s): return s.v
 def _threads():
-    """threads the writers and readers may use: OBF_THREADS if set (1 = single-threaded), else every core"""
-    try: return max(1,int(os.environ['OBF_THREADS']))
+    """threads the writers and readers may use: LOBPACK_THREADS if set (1 = single-threaded), else every core"""
+    try: return max(1,int(os.environ.get('LOBPACK_THREADS') or os.environ['OBF_THREADS']))      # OBF_THREADS: the name before 0.28
     except (KeyError,ValueError): return os.cpu_count() or 1
 HB_COLS=('recv_ns','time_us','sequence','last_trade_id')
 def _xxh(b): return L.obf6_xxh(bytes(b),l_(len(b)))

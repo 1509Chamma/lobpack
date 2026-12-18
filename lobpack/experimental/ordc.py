@@ -46,7 +46,7 @@ def inverse_cols(head, s):
         raise ValueError('damaged streams')
     return out
 
-# ---- fast whole-number stream decoder: same format as obf.columns.dec, the hot loops in C
+# ---- fast whole-number stream decoder: same format as lobpack.columns.dec, the hot loops in C
 import numpy as _np
 from ..legacy import kraken as _k
 L.ws_unvar.restype = ct.c_int64; L.ws_bins.restype = ct.c_int64; L.ws_shift.restype = ct.c_int64

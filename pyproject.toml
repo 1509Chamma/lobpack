@@ -3,8 +3,8 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "obf-orderbook"
-version = "0.27.9"
+name = "lobpack"
+version = "0.28.0"
 description = "Compact, fast, lossless storage for limit order book data: raw feed recordings and pandas/Polars tables"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -21,12 +21,12 @@ itch = ["pcodec>=1.0"]
 test = ["pytest>=7", "pandas>=2.0", "polars>=1.0", "pcodec>=1.0"]
 
 [project.scripts]
-obf = "obf.__main__:cli"
+lobpack = "lobpack.__main__:cli"
 
 [tool.setuptools]
-packages = ["obf", "obf.venues", "obf.legacy", "obf.experimental", "obf.tests"]
+packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental", "lobpack.tests"]
 
 [tool.setuptools.package-data]
-"obf" = ["obf6.c"]
-"obf.experimental" = ["ordc.c"]
-"obf.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]
+"lobpack" = ["obf6.c"]
+"lobpack.experimental" = ["ordc.c"]
+"lobpack.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]

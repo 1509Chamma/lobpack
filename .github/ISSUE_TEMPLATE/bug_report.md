@@ -8,4 +8,4 @@ about: Something reads or writes wrongly, or crashes
 
 **How to reproduce** (smallest file or code you can share; for a crash on a damaged file please use the private report in SECURITY.md instead)
 
-**Versions**: `python -c "import obf, sys; print(obf.__version__, sys.version)"`, OS and CPU
+**Versions**: `python -c "import lobpack, sys; print(lobpack.__version__, sys.version)"`, OS and CPU

@@ -1,18 +1,18 @@
 """Damage valid files at random and read them: every read must either succeed or raise ValueError, never crash.
 Run it under a build with AddressSanitizer (see .github/workflows/ci.yml) to catch invalid memory access as well."""
 import argparse, os, random, struct, numpy as np
-import obf
-from obf import obf6
+import lobpack
+from lobpack import obf6
 
 def samples():
     rng = np.random.default_rng(0); msg = np.repeat(np.arange(200), 4)
     lv = dict(ts_recv=10**18 + msg * 997, ts_exch=10**18 + msg * 997 - 5000, msg=msg, side=np.tile(np.array([1, 1, -1, -1], np.int8), 200),
               price=np.round(100 + np.tile([0.0, -0.01, 0.01, 0.02], 200), 2), size=np.round(rng.uniform(0, 3, 800), 3))
     gen = dict(a=rng.integers(-5, 5, 500), b=rng.normal(size=500))
-    e = np.load(os.path.join(os.path.dirname(obf.__file__), 'tests', 'itch_A_3000.npy'))
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy'))
     t = {k: e[k] for k in e.dtype.names}
-    out = [obf.write(lv), obf.write(gen), obf.write(t, coder='obf')]
-    try: out.append(obf.write(t, coder='pcodec'))
+    out = [lobpack.write(lv), lobpack.write(gen), lobpack.write(t, coder='lobpack')]
+    try: out.append(lobpack.write(t, coder='pcodec'))
     except ImportError: pass
     return out
 
@@ -44,7 +44,7 @@ def main():
     for i in range(a.rounds):
         if a.reseal:
             b = damage_and_reseal(r.choice(files), r)
-            try: obf.read(b); ok += 1
+            try: lobpack.read(b); ok += 1
             except ValueError: bad += 1
             continue
         b = bytearray(r.choice(files))
@@ -54,7 +54,7 @@ def main():
             if how < 0.6: b[r.randrange(len(b))] ^= 1 << r.randrange(8)
             elif how < 0.8: del b[r.randrange(len(b)):]
             else: b[r.randrange(len(b))] = r.randrange(256)
-        try: obf.read(bytes(b)); ok += 1
+        try: lobpack.read(bytes(b)); ok += 1
         except ValueError: bad += 1
     print(f"{a.rounds} damaged files{' (checksums recomputed)' if a.reseal else ''}: {bad} rejected with an error, {ok} read (no crash)")
 

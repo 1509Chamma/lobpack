@@ -14,8 +14,8 @@ Per-order books (Kraken level3): messages (recv_ns, ts_ns, is_snapshot, first_ev
 import sys, io, hashlib, json, os
 import numpy as np, zstandard as zs, pyarrow as pa, pyarrow.parquet as pq, pyarrow.ipc as ipc
 from pcodec import standalone, ChunkConfig
-import obf
-from obf import obf6
+import lobpack
+from lobpack import obf6
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('OBF_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
@@ -29,7 +29,7 @@ def same(ref, got):
 # ---- reference tables
 def tables(name):
     raw = zs.ZstdDecompressor().stream_reader(open(f'{H}/{name}.zst', 'rb')).read()
-    d = obf.load(obf.pack(raw))
+    d = lobpack.load(lobpack.pack(raw))
     if d['model'] == 'levels':
         msgs = dict(recv_ns=d['recv_ns'], exch_ns=d['exch_ns'], n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64))
         rows = dict(price=d['price'], size=d['size'])
@@ -161,7 +161,7 @@ def ours_noverify():
 
 def ours_ordc():
     """book-aware per-order codec (bench/proto/ordc.py, Python reference) for ITCH event tables"""
-    from obf.experimental import ordc_spec as ordc
+    from lobpack.experimental import ordc_spec as ordc
     def w(t):
         c = t['events']; e = np.zeros(len(c['ts']), ordc.EV)
         for k in ordc.EV.names: e[k] = c[k]
@@ -171,11 +171,11 @@ def ours_ordc():
     return w, r
 
 def ours_ordc_c():
-    """book-aware per-order codec, C transform (bench/proto/ordc.c) + OBF whole-number coder per stream; same bytes as ours-ordc"""
+    """book-aware per-order codec, C transform (bench/proto/ordc.c) + whole-number coder per stream; same bytes as ours-ordc"""
     import struct
-    from obf.experimental import ordc as ordc_c
-    from obf.experimental import ordc_spec as ordc
-    from obf import columns
+    from lobpack.experimental import ordc as ordc_c
+    from lobpack.experimental import ordc_spec as ordc
+    from lobpack import columns
     def w(t):
         c = t['events']; e = np.zeros(len(c['ts']), ordc.EV)
         for k in ordc.EV.names: e[k] = c[k]
@@ -189,11 +189,11 @@ def ours_ordc_c():
     return w, r
 
 def ours_frames():
-    """this format as users write it: the two-table content as one flat levels frame through obf.write
-    (ts_recv, ts_exch, msg, side, price, size; one row per level, msg = message number). obf.write divides prices
+    """this format as users write it: the two-table content as one flat levels frame through lobpack.write
+    (ts_recv, ts_exch, msg, side, price, size; one row per level, msg = message number). lobpack.write divides prices
     and sizes by their common unit, which the ours-obf6 adapter does not. A message with no rows has no frame row,
     so such messages cannot be stored this way (the adapter refuses them rather than lose them)."""
-    import obf as _obf
+    import lobpack as _obf
     def w(t):
         m, r = t['messages'], t['rows']; per = (m['n_bids'] + m['n_asks']).astype(np.int64)
         if (per == 0).any(): raise ValueError('a message with no rows cannot be a frame row')
@@ -243,8 +243,8 @@ def duckdb_file():
     return w, r
 
 def ours_itch_frames():
-    """per-order ITCH table as users write it: obf.write(layout='itch') (layout version 2, experimental)"""
-    import obf as _obf
+    """per-order ITCH table as users write it: lobpack.write(layout='itch') (layout version 2, experimental)"""
+    import lobpack as _obf
     def w(t): return _obf.write(t['events'], layout='itch')
     def r(b): return {'events': _obf.read(b)}
     return w, r

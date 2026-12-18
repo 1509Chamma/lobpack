@@ -21,7 +21,7 @@ Every dataset is now labelled dev (used for design decisions) or OOS (touched on
 
 ## Protocol
 
-- Before the first OOS run: freeze the package version and the benchmark scripts, and record the SHA-256 of every file in obf/ and bench/ in `results/OOS_FREEZE.json`.
+- Before the first OOS run: freeze the package version and the benchmark scripts, and record the SHA-256 of every file in lobpack/ and bench/ in `results/OOS_FREEZE.json`.
 - Each OOS dataset is run once with the frozen code, all formats, the same metrics as dev (size, hot and cold read, p95 and CV, write time, memory, exactness). Every result is reported, wins and losses.
 - Any code change after an OOS run is post hoc: its numbers are reported separately and labelled as such, and the frozen OOS numbers stay in the paper.
 - Converters for new sources (IEX pcap, Tardis CSV) may be built on dev files only.

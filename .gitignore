@@ -11,7 +11,7 @@ __pycache__/
 .venv/
 venv/
 bench/data/
-*.obf
+*.lobpack
 *.obf6
-!obf/tests/*.obf6
-!obf/tests/golden/*
+!lobpack/tests/*.obf6
+!lobpack/tests/golden/*

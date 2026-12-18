@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.28.0 (18 Dec 2026)
+
+**Changed**
+- The project is now called **lobpack** (it was obf, "order book format"): `pip install lobpack`, `import lobpack`, the command
+  `lobpack`, and the environment variables `LOBPACK_THREADS` and `LOBPACK_CFLAGS` (`OBF_THREADS` is still read). Files are
+  unchanged: their internal markers stay as they were, so every file written by earlier versions still reads, and `.lobpack` is
+  the suggested file extension.
+
 ## 0.27.9 (18 Dec 2026)
 
 **Changed** (no format change; files are byte-for-byte the same)
@@ -48,7 +56,7 @@
 ## 0.27.4 (18 Dec 2026)
 
 **Changed** (no format change; files are byte-for-byte the same)
-- `obf.read` of price-level files: the sections are parsed and checked once instead of three times, the file description is
+- `lobpack.read` of price-level files: the sections are parsed and checked once instead of three times, the file description is
   decompressed once per distinct file description and then copied, and the C reader now writes the per-row receive times,
   exchange times and sides itself in the same pass as the per-message columns. Reads of 100-message files take 45 us less
   (122 to 76 us on Coinbase ETH, 100 to 55 us on Bybit BTC), and a whole hour reads 7-11% faster (paired runs).
@@ -141,7 +149,7 @@
   more; blocks that do not use it read as before.
 
 **Compatibility**
-- Files that use the new kind need obf 0.26 or later; older readers reject those blocks as damaged rather than misread
+- Files that use the new kind need lobpack 0.26 or later; older readers reject those blocks as damaged rather than misread
   them. Files written by earlier versions read as before.
 
 **Fixed**
@@ -154,7 +162,7 @@
 **Changed**
 - Per-order replay: finding the k-th newest live order inside a 64-bit word now takes one `pdep` instruction where the
   CPU has BMI2 (not used on AMD before Zen 3, where it is slow), instead of clearing bits one at a time. Same values, same
-  files; single-threaded `obf.read` was 5 to 6 ns an event faster on QQQ, AA and A in paired runs (QQQ 54.2 to 48.0).
+  files; single-threaded `lobpack.read` was 5 to 6 ns an event faster on QQQ, AA and A in paired runs (QQQ 54.2 to 48.0).
   Builds without BMI2 keep the old loop.
 
 **Fixed**
@@ -167,7 +175,7 @@
 - Reading the `itch` layout: for files over 4 MB the Pcodec-coded streams are decoded on several threads (Pcodec
   releases the GIL). Nasdaq QQQ (12.8 MB) read 5.0 ns an event faster in a paired run on 2 cores (95% interval 2.1 to
   8.4); smaller files keep the single-threaded path, where threads cost more than they save.
-- `OBF_THREADS` environment variable: caps the threads used by the price-level writer and this reader (1 = single-threaded).
+- `LOBPACK_THREADS` environment variable: caps the threads used by the price-level writer and this reader (1 = single-threaded).
 
 ## 0.25.1 (18 Dec 2026)
 
@@ -180,15 +188,15 @@
 ## 0.25.0 (18 Dec 2026)
 
 **Changed (file format, table files only)**
-- The file description of `obf.write` files (column names, dtypes, scales) is now compact JSON compressed with zstd, in a
+- The file description of `lobpack.write` files (column names, dtypes, scales) is now compact JSON compressed with zstd, in a
   section tagged `MTZ1` instead of plain JSON in `META` (SPEC section 10e). This saves about 150 bytes a file, which matters
   only for small tables: on a 106-event Nasdaq stock the file shrinks by 11%. Every older file still reads (golden files
   from 0.23.0 and new ones from 0.25.0 are checked), but files written by 0.25.0 need 0.25.0 or later to read.
-  Raw recordings (`obf pack`) are unchanged.
+  Raw recordings (`lobpack pack`) are unchanged.
 - This change was made after the benchmark showed plain zstd beating this format on the smallest test file.
 
 **Added**
-- `obf.frames.meta(file)`: a file's description as a dict.
+- `lobpack.frames.meta(file)`: a file's description as a dict.
 
 ## 0.24.2 (18 Dec 2026)
 
@@ -199,7 +207,7 @@
 ## 0.24.1 (18 Dec 2026)
 
 **Changed**
-- The price-level writer (`obf.write` levels layout and `obf pack`) encodes its blocks in parallel on all cores. The bytes written are unchanged; writing a Coinbase hour went from about 3.0 to 1.5 seconds on 2 cores, at the cost of more peak memory while writing.
+- The price-level writer (`lobpack.write` levels layout and `lobpack pack`) encodes its blocks in parallel on all cores. The bytes written are unchanged; writing a Coinbase hour went from about 3.0 to 1.5 seconds on 2 cores, at the cost of more peak memory while writing.
 - The check for a message that lists the same side and price twice no longer sorts a two-row array (about 0.6 s saved per Coinbase hour).
 
 **Added**
@@ -209,13 +217,13 @@
 
 **Added**
 
-- `itch` layout version 2: the book-aware streams are coded with Pcodec when the optional `pcodec` package is installed (`pip install obf-orderbook[itch]`). It is 5% to 6% smaller and slightly faster to read on large tables. Tables up to 100,000 events keep whichever coder is smaller. `obf.write(..., coder="obf")` forces version 1, and version 1 files still read.
+- `itch` layout version 2: the book-aware streams are coded with Pcodec when the optional `pcodec` package is installed (`pip install lobpack[itch]`). It is 5% to 6% smaller and slightly faster to read on large tables. Tables up to 100,000 events keep whichever coder is smaller. `lobpack.write(..., coder="lobpack")` forces version 1, and version 1 files still read.
 - A compatibility promise in the README and SPEC, backed by golden files written by 0.23.0 that every release reads and checks.
 - `tools/fuzz_files.py --reseal`: recomputes checksums after damaging a file, so the decoders themselves are fuzzed.
 
 **Fixed**
 
-- Damaged files could raise errors other than `ValueError`. They now always raise `ValueError`, and a missing column raises `obf.frames.NoSuchColumn`.
+- Damaged files could raise errors other than `ValueError`. They now always raise `ValueError`, and a missing column raises `lobpack.frames.NoSuchColumn`.
 - A damaged zstd frame header could request a very large buffer.
 - A damaged count could make the reader allocate gigabytes.
 
@@ -223,10 +231,10 @@
 
 **Added**
 
-- DataFrame layer: `obf.write(df)`, `obf.read`, `obf.read_pandas`, `obf.read_polars`, `obf.schema`, and a lazy `obf.scan_polars` (Polars IO plugin, with projection and predicate pushdown).
+- DataFrame layer: `lobpack.write(df)`, `lobpack.read`, `lobpack.read_pandas`, `lobpack.read_polars`, `lobpack.schema`, and a lazy `lobpack.scan_polars` (Polars IO plugin, with projection and predicate pushdown).
 - Layouts: `levels` (stable), `columns` (stable, for any numeric table, and the automatic fallback), and `itch` (experimental, book-aware per-order codec).
-- `obf convert` and `obf.convert` for Parquet, CSV, Arrow and LOBSTER message files.
-- `obf.experimental.ordc`: the per-order codec in C, plus its Python reference in `ordc_spec.py`.
+- `lobpack convert` and `lobpack.convert` for Parquet, CSV, Arrow and LOBSTER message files.
+- `lobpack.experimental.ordc`: the per-order codec in C, plus its Python reference in `ordc_spec.py`.
 - A benchmark harness and its design (in the development repository: `bench/`).
 
 **Changed**

@@ -1,12 +1,12 @@
 """Command line:
-  obf pack FILE [-o OUT] [--after PREVIOUS.obf6]     a recording (JSON lines, plain or .zst) -> FILE.obf6, checked before it is written
-  obf unpack FILE.obf6 [-o OUT]                      the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
-  obf info FILE.obf6                                 venue, symbol, time range, counts and sizes
-  obf pack-dir IN OUT                                every recording under IN into the same layout under OUT
-  obf unpack-dir IN OUT [--plain]                    and back (.jsonl.zst, or .jsonl with --plain)
-  obf venues                                         the venues this installation knows
-  obf convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|itch|columns] [--rename old=new,...]
-                                                     a table file -> OUT (read with obf.read / read_pandas / read_polars)
+  lobpack pack FILE [-o OUT] [--after PREVIOUS.obf6]     a recording (JSON lines, plain or .zst) -> FILE.obf6, checked before it is written
+  lobpack unpack FILE.obf6 [-o OUT]                      the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
+  lobpack info FILE.obf6                                 venue, symbol, time range, counts and sizes
+  lobpack pack-dir IN OUT                                every recording under IN into the same layout under OUT
+  lobpack unpack-dir IN OUT [--plain]                    and back (.jsonl.zst, or .jsonl with --plain)
+  lobpack venues                                         the venues this installation knows
+  lobpack convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|itch|columns] [--rename old=new,...]
+                                                     a table file -> OUT (read with lobpack.read / read_pandas / read_polars)
 --after (per-order feeds such as Kraken level3): the packed file of the hour before; its final book goes at the head of the new
 file, so the feed's checksums need not be stored. Nothing is ever overwritten or deleted."""
 import sys, os, json, time
@@ -113,7 +113,7 @@ def info(path):
     for k, v in d['records'].items(): print(f"  {len(v['line'])} {k} lines")
 
 def convert(a):
-    """obf convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|itch|columns] [--rename old=new,old2=new2]"""
+    """lobpack convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|itch|columns] [--rename old=new,old2=new2]"""
     from . import convert as cv, frames
     src, out = a[1], a[2]; opt = lambda k: a[a.index(k) + 1] if k in a else None
     if os.path.exists(out): raise SystemExit(out + ' exists already; nothing written')
