@@ -36,8 +36,8 @@ ACTIVITY_GROUPS = 10
 #: Bytes of uncompressed ITCH handed to the C reader at a time, and bytes per download read.
 STREAM_CHUNK_BYTES = 1 << 26
 DOWNLOAD_CHUNK_BYTES = 1 << 22
-#: The shipped orders sample (3,000 events of stock A on the ITCH day).
-SAMPLE_ORDERS_FILE = 'itch_A_3000.npy'
+#: The shipped orders sample (3,000 synthetic ITCH-style events made by lobpack/tests/make_samples.py).
+SAMPLE_ORDERS_FILE = 'synth_itch.npy'
 #: Rows of the synthetic price-level feed in :func:`sample`.
 SAMPLE_LEVELS_MESSAGES = 5_000
 
@@ -194,7 +194,7 @@ def sample_orders():
     Returns
     -------
     dict of str to numpy.ndarray
-        3,000 ITCH events of stock A on 30 January 2019, enough to run the suite offline in about a second.
+        3,000 synthetic ITCH-style events (no exchange data), enough to run the suite offline in about a second.
     """
     return _table_from_record_array(np.load(pathlib.Path(__file__).resolve().parent.parent / 'tests' / SAMPLE_ORDERS_FILE))
 

@@ -12,26 +12,26 @@ BLOCK_SECONDS = 600                # obf6.write's default block length
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
 def test_arrays():
-    for f, e in (('tiny_plain', 'tiny_expected'), ('tiny_refs', 'tiny_expected'), ('slot_step', 'slot_step_expected')):
+    for f, e in (('tiny_plain', 'tiny_expected'), ('tiny_refs', 'tiny_expected'), ('synth_slot_step', 'synth_slot_step_expected')):
         g = obf6.read(rd(f + '.obf6'), flat=False); x = np.load(os.path.join(HERE, e + '.npz'))
         for k in ('recv_ns', 'exch_us', 'n_bids', 'n_asks', 'price', 'size'): assert (g[k] == x[k]).all(), (f, k)
 
 def test_feed_order_and_heartbeats():
-    b = rd('feed_2000.obf6'); x = np.load(os.path.join(HERE, 'feed_2000_expected.npz')); g = obf6.read(b, feed_order=True); m = obf6.read(b, flat=False); hb = obf6.read_heartbeats(b)
+    b = rd('synth_feed.obf6'); x = np.load(os.path.join(HERE, 'synth_feed_expected.npz')); g = obf6.read(b, feed_order=True); m = obf6.read(b, flat=False); hb = obf6.read_heartbeats(b)
     assert (g['price'] == x['price']).all() and (g['size'] == x['size']).all() and (g['side'] == x['is_bid']).all()
     assert (m['recv_ns'] == x['recv_ns']).all() and ((m['n_bids'] + m['n_asks']) == x['changes']).all() and all((hb[k] == x['hb_' + k]).all() for k in hb)
 
 def test_files_from_before_the_interface_still_unpack():
-    assert lobpack.unpack(rd('bybit_400.obf6')) == rd('bybit_400.jsonl')
-    assert lobpack.unpack(rd('coinbase_320.obf6')) == rd('coinbase_320.jsonl')
-    for v in ('a', 'b', 'a2', 'b2'): assert lobpack.unpack(rd('kraken_%s.obf6' % v)) == rd('kraken_%s.jsonl' % v[0])
+    assert lobpack.unpack(rd('synth_bybit.obf6')) == rd('synth_bybit.jsonl')
+    assert lobpack.unpack(rd('synth_coinbase.obf6')) == rd('synth_coinbase.jsonl')
+    for v in ('a', 'b', 'a2', 'b2'): assert lobpack.unpack(rd('synth_kraken_%s.obf6' % v)) == rd('synth_kraken_%s.jsonl' % v[0])
 
 def test_every_venue_round_trip_and_load():
-    for name, src in (('bybit', 'bybit_400.jsonl'), ('coinbase', 'coinbase_320.jsonl'), ('kraken', 'kraken_a.jsonl')):
+    for name, src in (('bybit', 'synth_bybit.jsonl'), ('coinbase', 'synth_coinbase.jsonl'), ('kraken', 'synth_kraken_a.jsonl')):
         t = rd(src); A = lobpack.pack(t); m = lobpack.meta(A)
         assert m['venue'] == name and lobpack.unpack(A) == t
         d = lobpack.load(A); assert d['venue'] == name and len(d['recv_ns']) > 0
-    a = rd('kraken_a.jsonl'); b = rd('kraken_b.jsonl'); A = lobpack.pack(a); B = lobpack.pack(b, after=A)
+    a = rd('synth_kraken_a.jsonl'); b = rd('synth_kraken_b.jsonl'); A = lobpack.pack(a); B = lobpack.pack(b, after=A)
     assert lobpack.unpack(B) == b and lobpack.meta(B)['checksums_stored'] < lobpack.meta(lobpack.pack(b))['checksums_stored']
 
 class Csv(lobpack.LevelFeed):
@@ -56,7 +56,7 @@ def test_a_new_venue_needs_only_the_four_methods():
     d = lobpack.load(A); assert len(d['recv_ns']) == 300 and d['price'][0] == 100
 
 def test_damage():
-    for f in ('kraken_b2.obf6', 'coinbase_320.obf6'):
+    for f in ('synth_kraken_b2.obf6', 'synth_coinbase.obf6'):
         b = bytearray(rd(f)); b[len(b) // 2] ^= 1
         try: lobpack.unpack(bytes(b)); assert False
         except ValueError: pass
@@ -83,9 +83,9 @@ def test_frames_roundtrip():
 
 
 def test_itch_layout_experimental():
-    """the experimental per-order codec: 3,000 Nasdaq ITCH events (stock A, 30 Jan 2019) round-trip exactly, and damage is caught"""
+    """the experimental per-order codec: 3,000 synthetic ITCH-style events (tests/make_samples.py) round-trip exactly, and damage is caught"""
     import os, numpy as np, lobpack
-    e = np.load(os.path.join(os.path.dirname(__file__), 'itch_A_3000.npy'))
+    e = np.load(os.path.join(os.path.dirname(__file__), 'synth_itch.npy'))
     t = {k: e[k] for k in e.dtype.names}
     b = lobpack.write(t); back = lobpack.read(b)
     assert all(np.array_equal(back[k], t[k]) and back[k].dtype == t[k].dtype for k in t)
@@ -121,7 +121,7 @@ def test_golden_files_still_read(monkeypatch):
 def test_itch_both_coders_read():
     """itch layout: version 1 (own coder) and version 2 (Pcodec, if installed) both round-trip"""
     import os, numpy as np, lobpack
-    e = np.load(os.path.join(os.path.dirname(__file__), 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    e = np.load(os.path.join(os.path.dirname(__file__), 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     coders = ['lobpack']
     try:
         import pcodec  # noqa: F401
@@ -138,7 +138,7 @@ def test_itch_checkpoint_two_threads(monkeypatch):
     import os
     from lobpack.experimental import ordc
     from lobpack import obf6
-    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     monkeypatch.setattr(ordc, 'CK_MIN', 1000)
     for coder in ('lobpack', 'pcodec'):
         try: b = lobpack.write(t, layout='itch', coder=coder)
@@ -204,16 +204,16 @@ def test_info_describes_dataframe_files(tmp_path, capsys):
     assert 'price-level blocks: 1 ' in out and '200 messages, 600 rows' in out and 'MTZ1 file description' in out and '0.25.0 or later' in out
     p = tmp_path / 'columns.lobpack'; lobpack.write(dict(a=np.arange(50), b=np.linspace(0, 1, 50)), p); out = _info(capsys, p)
     assert 'layout columns, 50 rows, 2 columns' in out and 'COLS columns stored by themselves' in out and 'blocks' not in out
-    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    e = np.load(os.path.join(HERE, 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     p = tmp_path / 'itch.lobpack'; lobpack.write(t, p, coder='lobpack'); out = _info(capsys, p)
     assert 'layout itch, 3,000 rows, 7 columns' in out and 'per-order codec version 1' in out and 'ORDC per-order codec' in out
     out = _info(capsys, os.path.join(HERE, 'golden', 'levels_0.23.obf'))
     assert 'layout levels, 1,200 rows' in out and '0.23.0 or 0.24.x' in out and 'META file description' in out
 
 def test_info_describes_recordings(tmp_path, capsys):
-    p = tmp_path / 'cb.lobpack'; p.write_bytes(lobpack.pack(rd('coinbase_320.jsonl'))); out = _info(capsys, p)
+    p = tmp_path / 'cb.lobpack'; p.write_bytes(lobpack.pack(rd('synth_coinbase.jsonl'))); out = _info(capsys, p)
     assert 'venue coinbase, symbol BTC-USD' in out and 'price-level updates' in out and 'ORD1' in out and 'blocks with price references' in out
-    out = _info(capsys, os.path.join(HERE, 'kraken_a2.obf6')); assert 'written before 0.22.0' in out and 'KL32' in out
+    out = _info(capsys, os.path.join(HERE, 'synth_kraken_a2.obf6')); assert 'written before 0.22.0' in out and 'KL32' in out
     (tmp_path / 'x.txt').write_bytes(b'not a lobpack file at all')
     try: _info(capsys, tmp_path / 'x.txt'); assert False
     except SystemExit as e: assert 'not a lobpack file' in str(e)
@@ -283,7 +283,7 @@ import hashlib, os, sys, numpy as np, lobpack
 from lobpack import obf6
 H = os.path.join(os.path.dirname(lobpack.__file__), 'tests'); out = hashlib.sha256()
 def put(b): out.update(b if isinstance(b, bytes) else b''.join(k.encode() + np.ascontiguousarray(v).tobytes() for k, v in sorted(b.items()) if isinstance(v, np.ndarray)))
-for f in ('bybit_400', 'coinbase_320', 'kraken_a'):
+for f in ('synth_bybit', 'synth_coinbase', 'synth_kraken_a'):
     A = lobpack.pack(open(os.path.join(H, f + '.jsonl'), 'rb').read()); put(A); put(lobpack.load(A))
 rng = np.random.default_rng(3); M = 40000; T = np.cumsum(rng.integers(1, 20_000_000, M)).astype(np.int64) + 10**18; ex = T // 1000 - 7
 nb = rng.integers(0, 12, M).astype(np.int64); na = rng.integers(0, 12, M).astype(np.int64); P = []
@@ -292,7 +292,7 @@ for b, a in zip(nb, na):      # bids strictly best-first, then asks strictly bes
 P = np.array(P, np.int64); q = np.where(rng.random(len(P)) < 0.2, 0, rng.integers(1, 10**6, len(P)) * rng.choice([1, 1000, 10**5], len(P)))
 for opt in ({}, dict(refs=True), dict(slot=True), dict(digits=3)):
     b = obf6.write(T, ex, nb, na, P, q, chunk_s=60, **opt); put(b); put(obf6.read(b)); put(obf6.read(b, threads=2)); put(obf6.read(b, flat=False))
-e = np.load(os.path.join(H, 'itch_A_3000.npy')); b = lobpack.write({k: e[k] for k in e.dtype.names}, coder='lobpack'); put(b); put(lobpack.read(b))
+e = np.load(os.path.join(H, 'synth_itch.npy')); b = lobpack.write({k: e[k] for k in e.dtype.names}, coder='lobpack'); put(b); put(lobpack.read(b))
 f = lobpack.cpu_features(); print(f['build'], f['avx2_code'], out.hexdigest())
 '''
 
@@ -319,7 +319,7 @@ def test_baseline_and_x86_64_v3_builds_write_the_same_bytes():
 def test_ordc_without_pdep_writes_the_same_bytes():
     """the per-order codec's BMI2 build turns pdep off on AMD Zen 1 and 2 (slow there); the answer must not change"""
     from lobpack.experimental import ordc
-    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    e = np.load(os.path.join(HERE, 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     on = lobpack.cpu_features()['ordc_pdep']; a = lobpack.write(t, coder='lobpack')
     try:
         ordc.L.ordc_use_pdep(0); assert not lobpack.cpu_features()['ordc_pdep']
@@ -328,7 +328,7 @@ def test_ordc_without_pdep_writes_the_same_bytes():
     assert a == b and all(np.array_equal(back[k], t[k]) for k in t)
 # ---- random access for the per-order layout (write(index=True), read(start=, end=, rows=))
 def _itch_small():
-    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); return {k: np.ascontiguousarray(e[k]) for k in e.dtype.names}
+    e = np.load(os.path.join(HERE, 'synth_itch.npy')); return {k: np.ascontiguousarray(e[k]) for k in e.dtype.names}
 
 def _small_grid(monkeypatch):
     """pages of 128 events in chunks of 512 and checkpoints every 256 or 512 events, so 3,000 events cross every kind of boundary"""
@@ -557,7 +557,7 @@ def test_itch_checkpoint_version_1_still_reads(monkeypatch):
     """a file with full checkpoints only (ORSK version 1, written before deltas) gives the same whole reads and range reads"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     S = _small_grid(monkeypatch); t = _itch_small(); n = len(t['ts'])
-    b = open(os.path.join(HERE, 'golden', 'itch_v3_orsk1_small_grid.obf'), 'rb').read(); secs = obf6.sections(b)
+    b = open(os.path.join(HERE, 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read(); secs = obf6.sections(b)
     ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])); assert ck.version == 1 and (ck.kind == S.KIND_FULL).all() and len(ck) == 5
     for th in ('1', '2'):
         monkeypatch.setenv('LOBPACK_THREADS', th); _same(lobpack.read(b), t)

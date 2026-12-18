@@ -1,7 +1,7 @@
 Round 87 (research): a random-access index for the per-order (ITCH) layout. Nasdaq TotalView-ITCH 5.0, 30 Jan 2019.
 Hypotheses written before measuring: bench/proto/r87/HYPOTHESES.md. Program: bench/proto/r87/ra.py (one stock per run), agg.py, rule.py.
 Raw: proto/r87/out/<stock>.json, run.log, agg.txt (full frontiers), rule.txt. Extra stocks extracted with bench/itch/itch into proto/r87/ev/
-(AAPL 14, IWM 4260, SPY 7291; event counts match r84b's stocks.tsv). No timings were taken: sizes, work counts and exactness only.
+(AAPL 14, IWM 4260, SPY 7291; event counts match r84b's per-stock table, which mkt.c writes and the repository does not ship). No timings were taken: sizes, work counts and exactness only.
 
 Stocks (book depth = mean live orders at 2^12-spaced states): AA 276 (394,502 events), IWM 386 (1,968,160), SPY 2,209 (3,055,956),
 QQQ 6,542 (3,448,973), AAPL 37,834 (1,656,597). Whole-file stream sizes 31.1-35.6 bits/event.

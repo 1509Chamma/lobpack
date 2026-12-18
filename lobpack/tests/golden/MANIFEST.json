@@ -1,19 +1,19 @@
 {
  "written_by": "0.23.0",
  "files": {
-  "coinbase_320_0.23.obf6": {
+  "synth_coinbase_0.23.obf6": {
    "kind": "recording",
-   "sha256_of_unpacked": "485dd2e9c0e0e636db4fe6ecfa750cdc80e3fa0b2809bc19b66715fad5f101e1",
+   "sha256_of_unpacked": "a8a22d737f8f1feaae162f9c32f222a43dc9b6dc48d827f2e334fb16e51b32df",
    "written_by": "0.23.0"
   },
-  "bybit_400_0.23.obf6": {
+  "synth_bybit_0.23.obf6": {
    "kind": "recording",
-   "sha256_of_unpacked": "a5e4ced6606136ebde128f436e2bd949eb66374753a7e5e9afafa33658dcdc68",
+   "sha256_of_unpacked": "6a1c79167b0a63f7e2e2d86c80a3b393bb48c6d4c989e7a19fa0b5969d46dd8f",
    "written_by": "0.23.0"
   },
-  "kraken_a_0.23.obf6": {
+  "synth_kraken_a_0.23.obf6": {
    "kind": "recording",
-   "sha256_of_unpacked": "c9d0ce965d6722c8401b48280dcb2230413712e2ac8fc5f1f19888381b7d55c3",
+   "sha256_of_unpacked": "4bd2029dbce486f576fdaf0fe330874d23705f266352c0a03deb67553ac6a457",
    "written_by": "0.23.0"
   },
   "levels_0.23.obf": {
@@ -40,32 +40,32 @@
    "sha256_of_values": "af3d0a912a49d8e0a96babba59f40f04a284083735e4b6fe2844f3e47aac5dd2",
    "written_by": "0.25.0"
   },
-  "itch_v1_0.28.obf": {
+  "synth_itch_v1_0.28.obf": {
    "kind": "table",
    "layout": "itch",
-   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "sha256_of_values": "65e6e232cc95167dc02de9583882377e14f04a78c0ae0e4807827f6d69fe4ca2",
    "written_by": "0.28.0"
   },
-  "itch_v2_0.28.obf": {
+  "synth_itch_v2_0.28.obf": {
    "kind": "table",
    "layout": "itch",
-   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "sha256_of_values": "65e6e232cc95167dc02de9583882377e14f04a78c0ae0e4807827f6d69fe4ca2",
    "written_by": "0.28.0"
   },
-  "itch_v2_orck_0.28.obf": {
+  "synth_itch_v2_orck_0.28.obf": {
    "kind": "table",
    "layout": "itch",
-   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "sha256_of_values": "65e6e232cc95167dc02de9583882377e14f04a78c0ae0e4807827f6d69fe4ca2",
    "written_by": "0.28.0"
   },
-  "itch_v3_orsk1_small_grid.obf": {
+  "synth_itch_v3_orsk1_small_grid.obf": {
    "kind": "table",
    "layout": "itch",
-   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "sha256_of_values": "65e6e232cc95167dc02de9583882377e14f04a78c0ae0e4807827f6d69fe4ca2",
    "written_by": "feat/orders-seek (pull request #6, before release)",
    "grid": "test",
    "note": "per-order layout version 3 with ORSK version 1 (full checkpoints only), written on the test grid of test_all._small_grid (pages of 128 events, checkpoints every 512); read it with that grid"
   }
  },
- "note": "each file lists the version that wrote it; every later version must read it to the same values"
+ "note": "each file lists the version that wrote it; every later version must read it to the same values; the synth_ files were written by those versions from the synthetic samples of tests/make_samples.py"
 }

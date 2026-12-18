@@ -83,7 +83,7 @@ def test_mixed_file():
 
 def test_from_recordings():
     """snapshots taken from the shipped Coinbase and Bybit recordings (each message replayed, the book sampled after it)"""
-    for name in ('coinbase_320.jsonl', 'bybit_400.jsonl'):
+    for name in ('synth_coinbase.jsonl', 'synth_bybit.jsonl'):
         d = lobpack.load(lobpack.pack(open(os.path.join(HERE, name), 'rb').read())); J = np.r_[0, np.cumsum(d['n_bids'].astype(np.int64) + d['n_asks'])]
         book = ({}, {}); sn = []
         for m in range(len(d['recv_ns'])):

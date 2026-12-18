@@ -87,7 +87,7 @@ def test_stock_choice_rule():
 
 def test_itch_reader_matches_the_shipped_sample():
     """the shipped events, encoded as ITCH and read back through the C reader in odd-sized chunks"""
-    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy'))[:500]
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'synth_itch.npy'))[:500]
     got, symbol, count = _feed(_itch_stream(e), 7, chunk=997)
     assert len(got) == 500 and symbol == b'A' and count == 500
     for k in ('ts', 'ref', 'new_ref', 'shares', 'price', 'type'): assert np.array_equal(got[k], e[k]), k
@@ -95,7 +95,7 @@ def test_itch_reader_matches_the_shipped_sample():
 
 def test_itch_reader_survives_a_longest_message_split_across_feeds():
     """a 65,535-byte message split one byte at a time must neither overflow the carry buffer nor lose the next message"""
-    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy'))[:3]
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'synth_itch.npy'))[:3]
     long_msg = b'Z' + bytes(65534)      # an unknown type, skipped by the reader, at the longest possible length
     stream = _itch_stream(e[:1]) + len(long_msg).to_bytes(2, 'big') + long_msg + _itch_stream(e[1:])[len(_itch_stream(e[:0])):]
     got, _, _ = _feed(stream, 7, chunk=1)

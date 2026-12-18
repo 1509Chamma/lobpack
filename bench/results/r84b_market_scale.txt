@@ -1,6 +1,8 @@
 Round 84b (research): the live book at full-market scale. Nasdaq TotalView-ITCH 5.0, 30 Jan 2019, all 8,695 stocks, one streaming pass.
 Hypotheses written before measuring: bench/proto/r84b/HYPOTHESES.md. Program: bench/proto/r84b/mkt.c (gcc -O3 -march=native); aggregation:
 agg.py, agg2.py. Raw per-stock table: proto/r84b/full/stocks.tsv; live-order curve every minute: full/curve.tsv; rank histograms: full/hist.bin.
+The raw per-stock table and the live-order curve are not in the repository: they are rows derived from Nasdaq's data, which is
+not redistributed. mkt.c writes them again from the public ITCH day; the aggregates below are what was measured.
 No timings of the format were taken.
 
 Method. One global open-addressing hash (ref -> add sequence number, remaining shares) replays every book; per stock, the live set is a

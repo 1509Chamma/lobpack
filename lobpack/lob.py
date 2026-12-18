@@ -657,7 +657,7 @@ def pack(text, venue=None, after=None):
 
     Examples
     --------
-    >>> text = open("coinbase_320.jsonl", "rb").read()  # doctest: +SKIP
+    >>> text = open("coinbase.jsonl", "rb").read()  # doctest: +SKIP
     >>> data = lobpack.pack(text)  # doctest: +SKIP
     >>> lobpack.unpack(data) == text  # doctest: +SKIP
     True
@@ -754,7 +754,7 @@ def load(buf, feed_order=False):
 
     Examples
     --------
-    >>> d = lobpack.load(open("coinbase_320.obf6", "rb").read())  # doctest: +SKIP
+    >>> d = lobpack.load(open("coinbase.lobpack", "rb").read())  # doctest: +SKIP
     >>> dollars = d["price"] * d["price_scale"]  # doctest: +SKIP
     """
     try: return _load(buf, feed_order)

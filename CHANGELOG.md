@@ -63,6 +63,11 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   writes are unchanged, byte for byte.
 
 **Changed**
+- The tests run on synthetic market data only. `lobpack/tests/make_samples.py` makes seeded Coinbase, Bybit and Kraken
+  recordings and an ITCH-style per-order table with the same line formats, awkward lines and event mixes as the recordings they
+  replace, and the files that stand for earlier versions (`synth_*.obf6` and the `synth_*` golden files) were written from them by
+  those versions. Python and C line and branch coverage of the test suite is unchanged. The per-stock table and live-order curve
+  of the full-market study are no longer shipped (they derive from Nasdaq's data, which is not redistributed).
 - The C core builds with MSVC and on ARM, so lobpack now installs and is tested on macOS (Apple silicon) and Windows as well as
   Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `LOBPACK_NATIVE=1` builds for the
   processor at hand (`-march=native`), as the default did before. Files are byte-for-byte the same on every platform.

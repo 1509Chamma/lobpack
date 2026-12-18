@@ -11,7 +11,7 @@ def samples():
     lv = dict(ts_recv=10**18 + msg * 997, ts_exch=10**18 + msg * 997 - 5000, msg=msg, side=np.tile(np.array([1, 1, -1, -1], np.int8), 200),
               price=np.round(100 + np.tile([0.0, -0.01, 0.01, 0.02], 200), 2), size=np.round(rng.uniform(0, 3, 800), 3))
     gen = dict(a=rng.integers(-5, 5, 500), b=rng.normal(size=500))
-    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy'))
+    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'synth_itch.npy'))
     t = {k: e[k] for k in e.dtype.names}
     # whole snapshots of a 30-level book with a few changes each: two blocks stored as changes, then a block of whole snapshots
     b = {1000 - i: 5 + i for i in range(30)}; a = {1001 + i: 7 + i for i in range(30)}; rows = []
@@ -24,7 +24,7 @@ def samples():
     try:
         out.append(lobpack.write(t, coder='pcodec'))
         small_grid(); out.append(lobpack.write(t, index=True))      # paged streams, seek table and checkpoints (section ORSK)
-        out.append(open(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'golden', 'itch_v3_orsk1_small_grid.obf'), 'rb').read())
+        out.append(open(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read())
     except ImportError: pass
     return out
 
