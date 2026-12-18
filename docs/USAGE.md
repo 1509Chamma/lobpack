@@ -16,10 +16,19 @@ lobpack convert book.parquet book.lobpack --rename time=ts_recv          # also 
 | Layout | Columns | Status |
 |---|---|---|
 | `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | stable |
+| `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new; stable once released (a golden file is added with the release) |
 | `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
 | `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install lobpack[itch]` (Pcodec as the stream coder) |
 
-Extra columns next to a layout are kept. Every value and dtype comes back exactly. On a held-out Coinbase ETH-USD hour
+Extra columns next to a layout are kept. Every value and dtype comes back exactly.
+
+If you sample the book (every second, say) and keep whole snapshots, write them with `layout="snapshots"`: each message lists
+every level of the top D or of the whole book, bids best first, then asks best first. Each ten-minute block is stored either as
+the snapshots or as the changes between them, whichever is smaller, and `read` always gives the snapshots back. Deep books gain
+most: on Coinbase ETH-USD at full depth sampled every second the file is 3.1 times smaller than with `levels` (1.9 times every
+five seconds) and 3.7 times smaller than Parquet; at the top 10 the changes are not smaller and the file is the `levels` file.
+Reading costs about 10% more than `levels` at full depth, writing up to twice as long. A table that is not in book order is
+stored as `levels` instead, with a note saying why. Files of this layout need this version of lobpack or later. On a held-out Coinbase ETH-USD hour
 (1,393,128 level updates) the `levels` file is 19.6 bits a row; the same table written by pandas `to_parquet` (zstd) is 48.2.
 
 ## Raw recordings
@@ -87,7 +96,7 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 variable `LOBPACK_THREADS=1` for single-threaded work (the benchmark does), or any other number to cap it.
 
 **Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
-`"schema": "lob1"`, and the `levels` and `columns` table layouts) will be read by every later version. New layout versions may
+`"schema": "lob1"`, and the `levels`, `columns` and, once released, `snapshots` table layouts) will be read by every later version. New layout versions may
 appear; older ones keep reading, and the golden files in `lobpack/tests/golden/` are read and checked on every release. The `itch`
 layout is experimental and has no such promise yet. The project is still at 0.x, so keep your raw recordings as well until 1.0.
 The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs

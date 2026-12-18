@@ -27,20 +27,31 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   `AFECXDU` raises `ValueError` rather than falling back to `columns`. `pip install ".[docs]"` and `mkdocs serve` to preview
   it; CI builds it on every push.
 - Fuller docstrings for the public functions and the venue classes.
+- The `snapshots` layout for sampled books: `lobpack.write(df, layout="snapshots")` stores whole snapshots as the changes
+  between them wherever that is smaller, block by block, and `read` gives the snapshots back. 3.1 times smaller than `levels`
+  on Coinbase ETH-USD at full depth every second, never more than a few bytes larger (decision 0006). `lobpack info`
+  describes these files too, with how many blocks store changes between snapshots.
 
 **Fixed**
-- The price-level block reader now refuses blocks that set a header flag bit it does not know (bit 17 and bits 20-31
-  are reserved), so a block kind added later can never be misread as an old one.
+- The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
+  and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
 - `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
   per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a
   one-line error instead of a traceback for files that are not lobpack files or are damaged (every block's checksum is
   checked). The same description is available from Python as `lobpack.fileinfo.describe(buf)`.
 
+**Format**
+- Flag bit 17 of a block marks a block of changes between snapshots (docs/SPEC.md section 3b), written only in the new
+  `snapshots` layout. Files in every other layout are unchanged; older versions refuse `snapshots` files with an error.
+
 **Changed**
 - The C core builds with MSVC and on ARM, so lobpack now installs and is tested on macOS (Apple silicon) and Windows as well as
   Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `LOBPACK_NATIVE=1` builds for the
   processor at hand (`-march=native`), as the default did before. Files are byte-for-byte the same on every platform.
+- `read` names an unknown layout in its error ("a newer lobpack reads it") instead of reporting a damaged file, the codec
+  (`obf6.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
+  not know instead of storing the table column by column.
 - `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
 
 ## 0.28.0 (18 Dec 2026)

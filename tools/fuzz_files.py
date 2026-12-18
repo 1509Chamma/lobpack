@@ -13,7 +13,14 @@ def samples():
     gen = dict(a=rng.integers(-5, 5, 500), b=rng.normal(size=500))
     e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'itch_A_3000.npy'))
     t = {k: e[k] for k in e.dtype.names}
-    out = [lobpack.write(lv), lobpack.write(gen), lobpack.write(t, coder='lobpack')]
+    # whole snapshots of a 30-level book with a few changes each: two blocks stored as changes, then a block of whole snapshots
+    b = {1000 - i: 5 + i for i in range(30)}; a = {1001 + i: 7 + i for i in range(30)}; rows = []
+    for m in range(1500):
+        d = b if m % 2 else a; d[list(d)[m * 7 % 30]] = 1 + m % 97
+        k = 30 if m < 1200 else 2
+        for s, side in ((1, sorted(b, reverse=True)[:k]), (-1, sorted(a)[:k])): rows += [(10**18 + m * 10**9, m, s, p, (b if s == 1 else a)[p]) for p in side]
+    x = np.array(rows, np.int64); sn = dict(ts_recv=x[:, 0], ts_exch=x[:, 0] - 3000, msg=x[:, 1], side=x[:, 2].astype(np.int8), price=x[:, 3], size=x[:, 4])
+    out = [lobpack.write(lv), lobpack.write(gen), lobpack.write(t, coder='lobpack'), lobpack.write(sn, layout='snapshots')]
     try: out.append(lobpack.write(t, coder='pcodec'))
     except ImportError: pass
     return out

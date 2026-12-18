@@ -1,0 +1,152 @@
+{
+ "cb_ETH_09 every 1 s, top 10": {
+  "snapshots": 3300,
+  "rows": 66000,
+  "parquet": 348360,
+  "levels": 167535,
+  "snapshots_layout": 167537,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "cb_ETH_09 every 1 s, top 50": {
+  "snapshots": 3300,
+  "rows": 330000,
+  "parquet": 1122293,
+  "levels": 509294,
+  "snapshots_layout": 501431,
+  "changes_blocks": [
+   0,
+   0,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "cb_ETH_09 every 1 s, full depth": {
+  "snapshots": 3300,
+  "rows": 2124252,
+  "parquet": 3099750,
+  "levels": 2570510,
+  "snapshots_layout": 837723,
+  "changes_blocks": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "cb_ETH_09 every 5 s, top 10": {
+  "snapshots": 660,
+  "rows": 13200,
+  "parquet": 79419,
+  "levels": 42203,
+  "snapshots_layout": 42205,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "cb_ETH_09 every 5 s, top 50": {
+  "snapshots": 660,
+  "rows": 66000,
+  "parquet": 309648,
+  "levels": 155184,
+  "snapshots_layout": 155186,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "cb_ETH_09 every 5 s, full depth": {
+  "snapshots": 660,
+  "rows": 424948,
+  "parquet": 907532,
+  "levels": 642674,
+  "snapshots_layout": 344575,
+  "changes_blocks": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ]
+ },
+ "by_BTC_09 every 1 s, top 10": {
+  "snapshots": 3300,
+  "rows": 66000,
+  "parquet": 209432,
+  "levels": 87925,
+  "snapshots_layout": 87927,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "by_BTC_09 every 1 s, top 50": {
+  "snapshots": 3300,
+  "rows": 330000,
+  "parquet": 751543,
+  "levels": 324332,
+  "snapshots_layout": 324334,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "by_BTC_09 every 5 s, top 10": {
+  "snapshots": 660,
+  "rows": 13200,
+  "parquet": 55851,
+  "levels": 24426,
+  "snapshots_layout": 24428,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "by_BTC_09 every 5 s, top 50": {
+  "snapshots": 660,
+  "rows": 66000,
+  "parquet": 180827,
+  "levels": 89265,
+  "snapshots_layout": 89267,
+  "changes_blocks": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ }
+}

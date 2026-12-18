@@ -1,10 +1,12 @@
 # Table layouts
 
-`lobpack.write` stores every table in one of three layouts. With the default `layout="auto"` it picks one from the column names:
+`lobpack.write` stores every table in one of four layouts. With the default `layout="auto"` it picks one of three from the column
+names; the fourth, `snapshots`, is used only when you ask for it:
 
 | Layout | Chosen when the table has | Stored with | Status |
 |---|---|---|---|
 | `levels` | `ts_recv`, `ts_exch`, `msg`, `side`, `price`, `size` | the price-level codec | stable |
+| `snapshots` | never chosen by `auto`: pass `layout="snapshots"` for a table of whole snapshots with the `levels` columns | the price-level codec, each block as the snapshots or the changes between them | stable from 0.29.0 |
 | `itch` | `ts`, `ref`, `new_ref`, `shares`, `price`, `type`, `side` | the book-aware per-order codec | experimental |
 | `columns` | anything else | each column by itself | stable |
 
@@ -48,6 +50,18 @@ records why (`lobpack.frames.meta(path)["note"]`). Passing `layout="levels"` exp
 !!! tip "Timestamps in other units"
     `ts_recv` and `ts_exch` are nanoseconds. If your data has microseconds or milliseconds, multiply it into nanoseconds before
     writing; the values come back as you wrote them.
+
+## `snapshots`: sampled books
+
+If you sample the book every second or every few seconds, every message is a whole snapshot: every level of the top D, or of the
+whole book. Such a table has the `levels` columns, but most deep levels repeat from one snapshot to the next.
+`lobpack.write(df, path, layout="snapshots")` stores each ten-minute block either as the snapshots or as the changes between
+them (the first snapshot whole, then the levels whose size changed, and size 0 for a level that left), whichever is smaller, and
+`lobpack.read` gives the snapshots back exactly. On Coinbase ETH-USD at full depth sampled every second the file is about three
+times smaller than the `levels` layout; where whole snapshots are smaller (the top 10 levels) it is the `levels` file plus a few
+bytes. Each snapshot must list its bids best first, then its asks best first, each price once; a table that does not is stored
+as `levels`, with the reason in the description. Versions before 0.29.0 refuse these files with an error.
+[Decision 0006](../decisions/0006-snapshot-layout.md) explains why this is a layout of its own.
 
 ## `itch`: individual orders (experimental)
 

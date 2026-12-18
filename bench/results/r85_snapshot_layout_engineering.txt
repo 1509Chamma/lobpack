@@ -1,0 +1,76 @@
+Snapshot layout, engineering: lobpack.write(df, layout='snapshots') against layout='levels' and Parquet zstd-3 on the same tables.
+Branch feat/snapshot-layout. Script bench/proto/r85/run.py (sizes, and paired timings), raw numbers bench/proto/r85/sizes.json and
+time_1t.json. Tables: the whole-snapshot tables of bench/proto/r84a (Coinbase ETH-USD 09h and Bybit BTCUSDT 09h, first 5 minutes
+replayed to fill the book and excluded, sampled every 1 s (3,300 snapshots) or 5 s (660), top 10 / top 50 / full depth; Bybit's
+feed is 50 deep, so its full depth is its top 50), as a DataFrame-style table ts_recv, ts_exch, msg, side, price, size with one msg
+per snapshot. Parquet: that table, pyarrow, zstd level 3. KB = 1000 bytes; every file includes its description section.
+
+What is implemented: each ten-minute block is encoded twice by the existing level codec, as the whole snapshots and as the plain
+changes between them (first snapshot of the block whole, then levels whose size changed, size 0 for a level that left), and the
+smaller block is kept; changes blocks carry flag bit 17. Reading rebuilds each snapshot by merging the one before with the change
+rows (C, snap_rebuild in obf6.c); the change rows are made by a merge too (snap_diff). The shift and memory rules of r84a are not
+implemented (worth 2.5-3.3% at the top 50 every second, nothing at full depth), nor the forced slot coding (1.7% at Coinbase top 50).
+
+Correctness: every write is read back and compared by lobpack.write itself (decision 0003, through the same code as read), and the
+script reads every file back and compares every column and dtype again: all identical.
+
+Sizes (KB per file):
+table                               rows    Parquet     levels  snapshots   lv/snap   pq/snap  changes blocks
+cb_ETH_09 every 1 s, top 10       66,000      348.4      167.5      167.5     1.000      2.08  0 of 6
+cb_ETH_09 every 1 s, top 50      330,000     1122.3      509.3      501.4     1.016      2.24  4 of 6
+cb_ETH_09 every 1 s, full depth 2,124,252     3099.8     2570.5      837.7     3.068      3.70  6 of 6
+cb_ETH_09 every 5 s, top 10       13,200       79.4       42.2       42.2     1.000      1.88  0 of 6
+cb_ETH_09 every 5 s, top 50       66,000      309.6      155.2      155.2     1.000      2.00  0 of 6
+cb_ETH_09 every 5 s, full depth   424,948      907.5      642.7      344.6     1.865      2.63  6 of 6
+by_BTC_09 every 1 s, top 10       66,000      209.4       87.9       87.9     1.000      2.38  0 of 6
+by_BTC_09 every 1 s, top 50      330,000      751.5      324.3      324.3     1.000      2.32  0 of 6
+by_BTC_09 every 5 s, top 10       13,200       55.9       24.4       24.4     1.000      2.29  0 of 6
+by_BTC_09 every 5 s, top 50       66,000      180.8       89.3       89.3     1.000      2.03  0 of 6
+
+Against r84a's prototype: full depth every 1 s 837.7 KB here vs 837.5 KB there ('plain'), every 5 s 344.6 vs 344.4; top 50 every
+1 s Coinbase 501.4 KB, between r84a's plain (502.7) and its per-block best (476.8, which needs the shift rule and forced slot
+coding). Where no block is stored as changes the file is the levels file plus 2 bytes (the longer layout name in the description).
+Coinbase full depth every 1 s: 3.07x smaller than levels, 3.70x smaller than Parquet; every 5 s: 1.87x and 2.63x.
+
+Timings: one process, one thread (LOBPACK_THREADS=1), 21 repetitions; within each repetition the two layouts are written and then
+read one after the other, and the order flips every repetition. Write = lobpack.write (both encodings, the change transform and the
+read-back check); read = lobpack.read of all columns. Median [25th-75th percentile] in ms, and the median [quartiles] of the
+per-repetition ratio snapshots / levels. The machine is shared (2 cores; load average 0.7-1.0 during the run, another agent may
+have been running size-only work), so the absolute numbers carry a few per cent of noise; the paired ratios are the result.
+table                                     write levels ms         write snapshots ms                ratio |         read levels ms      read snapshots ms                ratio
+cb_ETH_09 every 1 s, top 10              37.9 [37.5-38.9]           74.8 [73.7-76.2]     1.97 [1.94-2.00] |       0.99 [0.97-1.06]       0.97 [0.95-1.03]     0.98 [0.96-1.05]
+cb_ETH_09 every 1 s, top 50           125.5 [124.6-127.7]        217.0 [216.1-219.2]     1.73 [1.72-1.74] |       4.68 [4.67-4.76]       6.11 [6.04-6.18]     1.30 [1.29-1.32]
+cb_ETH_09 every 1 s, full depth        611.6 [597.8-622.4]        779.7 [762.5-792.1]     1.28 [1.26-1.31] |    29.41 [27.93-29.70]    31.92 [31.37-32.91]     1.10 [1.05-1.18]
+cb_ETH_09 every 5 s, top 10              14.2 [14.1-14.4]           28.7 [28.6-28.8]     2.00 [1.99-2.05] |       0.27 [0.26-0.31]       0.29 [0.28-0.29]     1.07 [0.93-1.10]
+cb_ETH_09 every 5 s, top 50              36.3 [36.2-36.6]           70.0 [69.9-70.2]     1.91 [1.91-1.94] |       1.10 [1.09-1.12]       1.07 [1.06-1.09]     0.97 [0.95-1.00]
+cb_ETH_09 every 5 s, full depth        134.8 [134.2-135.1]        203.0 [202.4-204.0]     1.50 [1.50-1.52] |       6.52 [6.47-6.57]       8.33 [8.18-8.42]     1.28 [1.26-1.30]
+by_BTC_09 every 1 s, top 10              33.5 [33.0-33.6]           64.1 [63.9-64.2]     1.91 [1.91-1.94] |       1.17 [1.14-1.18]       1.25 [1.22-1.28]     1.07 [1.05-1.11]
+by_BTC_09 every 1 s, top 50           109.1 [108.1-110.7]        192.9 [180.0-196.3]     1.78 [1.74-1.80] |       4.76 [4.72-4.87]       4.51 [4.09-4.56]     0.94 [0.91-0.96]
+by_BTC_09 every 5 s, top 10              12.7 [12.3-13.0]           25.5 [25.0-25.7]     2.00 [1.97-2.04] |       0.28 [0.26-0.29]       0.31 [0.29-0.35]     1.12 [1.04-1.26]
+by_BTC_09 every 5 s, top 50              28.9 [28.6-29.3]           57.8 [57.3-58.7]     2.01 [1.98-2.02] |       0.87 [0.83-0.92]       0.95 [0.91-0.98]     1.09 [1.05-1.14]
+
+Reading: where blocks are stored as changes, reading takes 1.10x as long as levels at Coinbase full depth every 1 s (31.9 vs 29.4 ms
+for 2.1 million rows), 1.28x every 5 s and 1.30x at the top 50 every 1 s: the codec decodes fewer rows, and the rebuild (about
+7 ns a row) writes every row of every snapshot. Where every block is whole, the files are the same blocks; the 0.94-1.12 ratios
+there come from the snapshots read path making the per-row times and sides in numpy rather than in the C reader, plus noise.
+A first version that rebuilt the snapshots in numpy (sort by level, repeat each level over the snapshots it lives in, stable
+radix sort by snapshot) read 3.3-3.5x slower than levels (92 vs 27 ms at full depth) and its change transform took 293 ms of the
+write; both merges were moved to C for that reason (rebuild 16 ms, transform 13 ms at full depth).
+Writing takes 1.3-2.0x as long as levels because every block is encoded both ways: 1.28x at full depth (the change rows are few),
+about 2x where whole blocks win. Choosing from row counts before encoding (skip the changes encoding when the change rows outnumber
+the whole rows, as in every table here where whole blocks won) would remove most of that, but would make 'never larger than
+levels' a rule of thumb instead of a guarantee; not done.
+
+Compatibility: files of every other layout are byte-for-byte what this branch's parent writes (the levels writer is unchanged; the
+golden tests pass; the files of three levels tables
+(Coinbase full depth 1 s, Bybit top 50 1 s, Coinbase top 10 5 s) and one columns table have the same SHA-256 from main and this branch). A snapshots file given to the released 0.28.0 code (main, built in a scratch folder): lobpack.read,
+read(columns=['price']) and read_pandas raise ValueError ('damaged file (KeyError: ...)', the old reader knows no such layout and
+finds none of its columns); lobpack.schema returns the dtypes (description only, no data); the low-level obf6.read of 0.28.0 would
+return the stored change rows as rows, which is why the layout name, not the flag bit alone, is what makes old readers refuse.
+This version's obf6.read refuses flag bit 17 blocks unless asked for the stored changes, and read refuses unknown layout names.
+
+Damage: tools/fuzz_files.py with a snapshots sample (three changes blocks) added: 300 rounds 300 rejected; --reseal 300 rounds 253
+rejected, 47 read, no crash; --reseal 3000 rounds no crash. Under AddressSanitizer (-O1 -g -march=native -fsanitize=address):
+2000 rounds, 2000 --reseal rounds, 3000 resealed rounds on the snapshots file alone (2905 rejected, 95 read), and the test suite:
+no errors.
+Not measured: two or more threads, other venues and hours, Parquet on change rows, a key-frame interval shorter than a block.

@@ -213,9 +213,12 @@ static inline u64 ds(int s,int D,R*r){ if(LP_EXPECT(s<D,1))return s; int b=s-D+1
 typedef struct { char magic[4]; i64 M,n,t0,bdrv,blat,scale; u32 ns,BS; } Hdr;
 #pragma pack(pop)
 _Static_assert(sizeof(Hdr)==60,"block header is 60 bytes");
-/* Header flag bits this reader understands: 0-15 (sg, sl), 16 (price references), 18 (exchange time by step), 19 (step in
-   thousands). Any other bit marks a block kind added later, which this reader must refuse (docs/SPEC.md, block header). */
-#define OBF6_UNKNOWN_FLAGS 0xFFF20000u
+/* Header flag bits (docs/SPEC.md, block header). Every caller understands 0-15 (sg, sl), 16 (price references), 18 (exchange time
+   by step) and 19 (step in thousands). Bit 17 marks a block of changes between snapshots (section 3b): its rows are changes, not
+   whole snapshots, so only a caller that rebuilds snapshots may take them (obf6_scan_changes). Bits 20-31 are reserved: a block
+   that sets one is a kind added later, which this reader must refuse rather than misread. */
+#define OBF6_SNAPSHOT_CHANGES 0x00020000u
+#define OBF6_RESERVED_FLAGS 0xFFF00000u
 LP_EXPORT i64 obf6_rows(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.n; }
 static struct{void*p;i64 cap;ZSTD_DCtx*z;} pool[8]; static volatile long plock;
 static void*slab_get(i64 need,i64*cap,ZSTD_DCtx**z){ lp_lock(&plock); void*p=0; *z=0; for(int i=0;i<8;i++)if(pool[i].p){p=pool[i].p;*cap=pool[i].cap;*z=pool[i].z;pool[i].p=0;break;} lp_unlock(&plock);
@@ -306,7 +309,8 @@ static LP_NOINLINE i64 slot_run_m(i64 k0,i64 k1,const u8*restrict sy,const u8*re
       else { i64 isc=kd&1; i64 idx=k-(raw&-(i64)isc); bad|=idx; idx&=~(idx>>63); u64 z_=(u64)raw-1; q=lp_cmov((kd>>2)&1,ADDW(c_,(z_>>1)^-(z_&1)),lp_cmov(isc,V[idx],raw)); q=lp_cmov(kd>>3,SLV[2*h_+1],q); }   // digits: the value itself; copy: an earlier kept row; slot: change from the slot
       V[k]=q; SLV[2*h_+1]=c_; SLV[2*h_]=q; } }
   *pzp=pz;*dip=di;*nnp=nn;*eip=ei; return bad<0||pz>pzlim; }
-LP_EXPORT i64 obf6_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
+// Decodes one block; accept: the flag bits beyond those every caller understands that this caller takes (0 or OBF6_SNAPSHOT_CHANGES).
+static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna,u32 accept){
 #ifdef TIMING
   double tl_=now();
 #endif
@@ -316,7 +320,7 @@ LP_EXPORT i64 obf6_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch
   { i64 off=sizeof h+9*NS, cap=8*(n+M)+4096;   // every stream must lie inside the block, and none may claim more bytes than the rows and messages could need
     for(int i=0;i<NS;i++){ fl[i]=d[0];memcpy(&st[i],d+1,4);memcpy(&raw[i],d+5,4);d+=9;tot+=raw[i]+PAD; off+=st[i];
       if(off>len||(i64)raw[i]>cap||(fl[i]!=0&&fl[i]!=2&&fl[i]!=3)||(fl[i]==0&&raw[i]!=st[i])||(fl[i]==3&&st[i]<1))return -1; } }
-  if(h.BS&OBF6_UNKNOWN_FLAGS)return -1;   // a block kind this reader does not know: refuse it rather than misread it
+  if(h.BS&(OBF6_RESERVED_FLAGS|(OBF6_SNAPSHOT_CHANGES&~accept)))return -1;   // a block kind this caller does not take: refuse it rather than misread it
   i64 nk=raw[10]; int sg=h.BS&255,sl=(h.BS>>8)&255,RW=10+sg+sl; const u64 mg=(1ull<<sg)-1,ml=(1ull<<sl)-1; i64 te=0; u64 rp=0;
   if(sg>20||sl>20||(i64)raw[0]!=M||(i64)raw[2]!=M||(i64)raw[4]!=M||(i64)raw[5]!=M||(i64)raw[7]*8<M*RW||nk>n||(i64)raw[9]>n||(raw[14]&1))return -1;
   i64 need=tot+PAD+SLACK+(M+2)*16+(n+136)*11+(n+72)*(8+4+4)+(nk+72)*(4+4+1+1)+4*SLOTS*8+64*17;
@@ -487,7 +491,48 @@ LP_EXPORT i64 obf6_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch
   }
   TICK(5)
   slab_put(slab,scap,zc); return n; }
+// One block's rows and per-message columns (any output may be null); refuses blocks of snapshot changes.
+LP_EXPORT i64 obf6_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
+  return scan_block(buf,len,recv,exch,side,P,Q,mrecv,mexch,mnb,mna,0); }
+// The same, also taking blocks of changes between snapshots, whose stored change rows it returns as they are: for callers that
+// rebuild the snapshots (lobpack/snapshots.py).
+LP_EXPORT i64 obf6_scan_changes(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
+  return scan_block(buf,len,recv,exch,side,P,Q,mrecv,mexch,mnb,mna,OBF6_SNAPSHOT_CHANGES); }
 LP_EXPORT i64 obf6_block(const u8*buf,i64 len,i64*recv,i64*exch,u8*side,i32*P,i64*Q){ return obf6_scan(buf,len,recv,exch,side,P,Q,0,0,0,0); }
+// ---------------------------------------------------------------- snapshots layout (lobpack/snapshots.py, docs/SPEC.md section 3b)
+// A side of a message is merged with the same side of the snapshot before it; both lists are best first (bids by falling price,
+// asks by rising price), so one linear pass does it.
+static inline int snap_better(int bid,i64 a,i64 b){ return bid?a>b:a<b; }
+// Whole snapshots -> the changes between them: for message m, every level whose size differs from snapshot m-1, and size 0 for
+// a level that is no longer there. A message with key[m] set (the first of a block) is copied whole. With cP == 0 it only
+// counts (cnb, cna are still filled). Returns the number of change rows.
+LP_EXPORT i64 snap_diff(i64 M,const u8*key,const u32*nb,const u32*na,const i64*P,const i64*Q,u32*cnb,u32*cna,i64*cP,i64*cQ){
+  i64 r=0,pr=0,o=0; u32 pnb=0,pna=0;
+  for(i64 m=0;m<M;m++){ i64 cur=r;
+    for(int s=0;s<2;s++){ int bid=!s; i64 n=s?na[m]:nb[m],pn=key[m]?0:(s?pna:pnb),i=0,j=0,st=o; const i64*cp=P+r,*cq=Q+r,*pp=P+pr+(s?pnb:0),*pq=Q+pr+(s?pnb:0); r+=n;
+      while(i<pn||j<n){
+        if(j<n&&(i>=pn||snap_better(bid,cp[j],pp[i]))){ if(cP){cP[o]=cp[j];cQ[o]=cq[j];} o++; j++; }            // a new level
+        else if(j>=n||snap_better(bid,pp[i],cp[j])){ if(cP){cP[o]=pp[i];cQ[o]=0;} o++; i++; }                  // a level that is gone
+        else { if(cq[j]!=pq[i]){ if(cP){cP[o]=cp[j];cQ[o]=cq[j];} o++; } i++; j++; } }                          // same price
+      if(s)cna[m]=(u32)(o-st); else cnb[m]=(u32)(o-st); }
+    pr=cur; pnb=nb[m]; pna=na[m]; }
+  return o; }
+// The changes of one block (its first message a whole snapshot) -> its whole snapshots: each one is the snapshot before merged
+// with the message's rows, where a row of size 0 removes its level. Writes at most cap rows. Returns the rows written, -1 if cap
+// is too small, -2 if a message's rows are not strictly best first on each side (only a damaged block has that).
+LP_EXPORT i64 snap_rebuild(i64 M,const u32*nb,const u32*na,const i32*P,const i64*Q,i64 cap,u32*onb,u32*ona,i32*oP,i64*oQ){
+  i64 r=0,o=0,pb=0; u32 pnb=0,pna=0;
+  for(i64 m=0;m<M;m++){ i64 cur=o;
+    for(int s=0;s<2;s++){ int bid=!s; i64 n=s?na[m]:nb[m],i=pb+(s?pnb:0),e=i+(s?pna:pnb),j=0,st=o; const i32*cp=P+r; const i64*cq=Q+r; r+=n;
+      for(i64 k=1;k<n;k++) if(!snap_better(bid,cp[k-1],cp[k]))return -2;
+      while(i<e||j<n){ i32 p; i64 q;
+        if(j<n&&(i>=e||snap_better(bid,cp[j],oP[i]))){ p=cp[j]; q=cq[j]; j++; }
+        else if(j>=n||snap_better(bid,oP[i],cp[j])){ p=oP[i]; q=oQ[i]; i++; }
+        else { p=cp[j]; q=cq[j]; i++; j++; }
+        if(q){ if(o>=cap)return -1; oP[o]=p; oQ[o]=q; o++; } }
+      if(s)ona[m]=(u32)(o-st); else onb[m]=(u32)(o-st); }
+    pb=cur; pnb=onb[m]; pna=ona[m]; }
+  return o; }
 LP_EXPORT i64 huf_dec_n(const u8*src,i64 slen,u8*dst,i64 n){return huf_dec(src,slen,dst,n);}   // src must have 64 readable bytes after slen
 LP_EXPORT i64 huf_dec_pub(const u8*src,u8*dst,i64 n){(void)src;(void)dst;(void)n;return -1;}            // removed: it had no bound on the input; use huf_dec_n
 

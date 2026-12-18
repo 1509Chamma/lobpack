@@ -6,6 +6,9 @@ levels   one row per price-level update:
          ts_recv (int ns), ts_exch (int ns), msg (int: rows of one feed message share it, consecutive), side (1 bid, -1 ask),
          price, size (integers, or decimals such as 60397.91 that are exact in some number of decimal places)
          Rows of a message must share ts_recv and ts_exch. Stored with the OBF6 price-level codec (stable).
+snapshots the same columns, where every message is a whole snapshot of the book (every level of the top D, or of the whole
+         book), bids best first then asks best first. Stored as the levels layout, except that each ten-minute block may hold the
+         changes between consecutive snapshots instead, whichever is smaller (lobpack/snapshots.py). Chosen only when asked for.
 itch     one row per Nasdaq ITCH order event, columns as bench/itch/itch.c writes them:
          ts, ref, new_ref, shares, price, type (ASCII A F E C X D U), side. Stored with the book-aware per-order codec
          (EXPERIMENTAL: format may change).
@@ -16,7 +19,7 @@ Text columns are not supported yet.
 """
 import json, struct, os
 import numpy as np
-from . import obf6
+from . import obf6, snapshots
 from .columns import enc, dec
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
@@ -164,7 +167,7 @@ def _levels_ok(c):
     if not np.isin(c['side'], (1, -1)).all(): return 'side must be 1 (bid) or -1 (ask)'
     return None
 
-def _write_levels(c, extra):
+def _write_levels(c, extra, snap=False):
     # temporaries are dropped as soon as they are used: this runs on whole tables, so each one is a full column
     msg = c['msg'].astype(np.int64, copy=False); new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); del new
     cnt = np.diff(np.r_[st, len(msg)]).astype(np.int64)
@@ -183,6 +186,7 @@ def _write_levels(c, extra):
         same = msg[1:] == msg[:-1]; b0, b1 = isb[:-1], isb[1:]; d = Pu[1:] - Pu[:-1]
         inorder = bool((~same | (b0 & b1 & (d < 0)) | (b0 & ~b1) | (~b0 & ~b1 & (d > 0))).all()); del same, b0, b1, d
     else: inorder = True
+    if snap and not inorder: return None, 'each snapshot must list its bids best first, then its asks best first, each price once'
     if inorder:
         nb = np.bincount(np.repeat(np.arange(len(cnt)), cnt), isb, len(cnt)).astype(np.int64); na = cnt - nb
         Ps, qs, ident, order = Pu, Qu, True, None; del isb
@@ -193,13 +197,14 @@ def _write_levels(c, extra):
         if dup: return None, 'a message lists the same side and price twice'
         nb, na, Ps, qs, order = obf6.sort_feed(cnt, isb, Pu, Qu); del isb, Pu, Qu
         pos = np.arange(len(P)); pos -= np.repeat(st, cnt); ident = bool(np.array_equal(order, pos)); del pos
-    body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order, _ordered=True)      # in book order: checked or sorted above
+    if snap: body = snapshots.write(R, EX // 1000, nb, na, Ps, qs)
+    else: body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order, _ordered=True)      # in book order: checked or sorted above
     xc = {}
     if (EX % 1000).any(): xc['exch_rem'] = np.cumsum(EX % 1000)
     first = int(msg[st][0]); ids = msg[st]
     if not np.array_equal(ids, first + np.arange(len(ids))): xc['msg_id'] = ids
     if xc: body += obf6.extra_section(xc)
-    meta = dict(layout='levels', price_decimals=pd_, size_decimals=qd, price_unit=gp, size_unit=gq, first_msg=first,
+    meta = dict(layout='snapshots' if snap else 'levels', price_decimals=pd_, size_decimals=qd, price_unit=gp, size_unit=gq, first_msg=first,
                 exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
     return body, meta
 
@@ -210,7 +215,12 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
     if secs is None: secs = obf6.sections(buf)
     dt = meta['dtypes']; out = {}; t0, t1, m0 = win if win else (None, None, 0)
-    if b'ORD1' in secs and need & {'side', 'price', 'size'}:
+    if meta['layout'] == 'snapshots':      # whole snapshots, some blocks stored as changes: rebuilt per block (lobpack/snapshots.py)
+        g = snapshots.read(buf, start=t0, end=t1, limit=meta['rows'], _secs=secs); nb = g['n_bids'].astype(np.int64); cnt = nb + g['n_asks'].astype(np.int64)
+        rep = lambda v: np.repeat(v, cnt)
+        P = g['price']; Q = g['size']; rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
+        if 'side' in need: sidev = np.repeat(np.tile(np.array([1, -1], np.int8), len(cnt)), np.c_[nb, cnt - nb].ravel())
+    elif b'ORD1' in secs and need & {'side', 'price', 'size'}:
         g = obf6.read(buf, start=t0, end=t1, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
         rep = lambda v: np.repeat(v, cnt)
         f = obf6.read(buf, start=t0, end=t1, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
@@ -333,12 +343,16 @@ def write(df, path=None, layout='auto', coder=None):
         The table. Every column must hold integers, booleans or floats; text columns are not supported yet.
     path : str or os.PathLike, optional
         Where to write the file. Leave it out to only get the bytes back.
-    layout : {'auto', 'levels', 'itch', 'columns'}, default 'auto'
+    layout : {'auto', 'levels', 'snapshots', 'itch', 'columns'}, default 'auto'
         How to store the table. ``'auto'`` picks ``'levels'`` when the table has the columns ``ts_recv``, ``ts_exch``,
         ``msg``, ``side``, ``price`` and ``size``, ``'itch'`` when it has ``ts``, ``ref``, ``new_ref``, ``shares``,
         ``price``, ``type`` and ``side``, and ``'columns'`` otherwise. A table with the ``'levels'`` columns that breaks
         one of that layout's rules is stored as ``'columns'``, and the file's description records why. The ``'itch'``
         layout has no such fallback: an event type it does not know raises `ValueError`.
+        ``'snapshots'`` is for sampled books, where every message is a whole snapshot of the book (every level of the top D,
+        or of the whole book), bids best first, then asks best first, each price once: each ten-minute block stores the
+        changes between consecutive snapshots wherever that is smaller (`lobpack.snapshots`). ``'auto'`` never picks it, and
+        a table that is not whole snapshots in that order is stored as ``'levels'``, with the reason in the description.
     coder : {None, 'pcodec', 'lobpack'}, optional
         ``'itch'`` layout only (experimental): the coder for the event streams. By default Pcodec is used when it is
         installed and the package's own coder otherwise; ``'lobpack'`` makes a file that reads without Pcodec.
@@ -351,7 +365,7 @@ def write(df, path=None, layout='auto', coder=None):
     Raises
     ------
     ValueError
-        If the columns differ in length, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
+        If the columns differ in length, `layout` is not one of the names above, or an ``'itch'`` table holds an event type other than ``A``, ``F``, ``E``,
         ``C``, ``X``, ``D`` or ``U``.
     TypeError
         If `df` is not a table, or a column is not numeric.
@@ -373,16 +387,22 @@ def write(df, path=None, layout='auto', coder=None):
     if any(len(v) != n for v in c.values()): raise ValueError('columns differ in length')
     if layout == 'auto': layout = 'levels' if set(LEVELS) <= set(c) else 'itch' if set(ITCH) <= set(c) else 'columns'
     why = None; body = None
-    if layout == 'levels':
+    if layout not in ('auto', 'levels', 'snapshots', 'itch', 'columns'): raise ValueError('unknown layout %r' % layout)
+    if layout == 'snapshots':
         why = _levels_ok(c)
+        if not why: body, meta = _write_levels(c, None, snap=True)
+        if body is None and why is None: why = meta; layout = 'levels'      # not whole snapshots in book order: stored as level updates
+    if layout == 'levels':
+        note = why; why = _levels_ok(c)
         if not why: body, meta = _write_levels(c, None)
         if body is None and why is None: why = meta
+        if body is not None and note: meta['note'] = 'stored as levels: ' + note
     elif layout == 'itch': body, meta = _write_itch(c, coder)
     if body is None:
         if layout != 'columns' and why: meta_note = 'stored column by column: ' + why
         else: meta_note = None
         meta = dict(layout='columns', note=meta_note); core = ()
-    else: core = LEVELS if layout == 'levels' else ITCH
+    else: core = ITCH if meta['layout'] == 'itch' else LEVELS
     rest = [k for k in names if k not in core]
     ints, kinds = {}, {}
     for k in rest:
@@ -390,7 +410,7 @@ def write(df, path=None, layout='auto', coder=None):
     meta.update(schema=SCHEMA, rows=n, order=names, extra=kinds)
     secs = [(b'COLS', _pack_generic(ints))] if ints else []
     ck = meta.pop('_ck', b''); ms = _meta_section(meta)      # ORCK: the replay checkpoint, read only by readers with two threads
-    if meta['layout'] == 'levels': out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
+    if meta['layout'] in ('levels', 'snapshots'): out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
     elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + ([(b'ORCK', ck)] if ck else []) + secs + [ms])
     else: out = _container(secs + [ms])
     _check_back(out, c, names, meta['layout'])
@@ -406,7 +426,7 @@ def _check_back(out, c, names, layout):
     def same(k, a, b):
         if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
             raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
-    if layout != 'levels':
+    if layout not in ('levels', 'snapshots'):
         back = read(out)
         for k in names: same(k, np.asarray(c[k]), back[k])
         return
@@ -470,12 +490,14 @@ def _read(buf, columns):
     meta = _meta_of(secs)
     if meta is None: raise ValueError('not a DataFrame file (written by lobpack.write): no description section')
     if not isinstance(meta, dict) or meta.get('schema') != SCHEMA: raise ValueError('not a DataFrame file (written by lobpack.write)')
+    if meta.get('layout') not in ('levels', 'snapshots', 'itch', 'columns'):
+        raise ValueError('this file uses the layout %r, which this version of lobpack does not know: a newer lobpack reads it' % meta.get('layout'))
     want = None if columns is None else set(columns)
     if want is not None and want - set(meta['order']): raise NoSuchColumn('no such column: %s' % ', '.join(sorted(want - set(meta['order']))))
     out = {}
-    core = LEVELS if meta['layout'] == 'levels' else ITCH if meta['layout'] == 'itch' else ()
+    core = LEVELS if meta['layout'] in ('levels', 'snapshots') else ITCH if meta['layout'] == 'itch' else ()
     if core and (want is None or want & set(core)):          # the codec decodes its columns together
-        out.update(_read_levels(buf, meta, want, secs) if meta['layout'] == 'levels' else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK')))
+        out.update(_read_levels(buf, meta, want, secs) if core is LEVELS else _read_itch(secs[b'ORDC'], meta, secs.get(b'ORCK')))
     if b'COLS' in secs:
         ext = set(meta['extra']) if want is None else want & set(meta['extra'])
         if ext:

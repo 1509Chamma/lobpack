@@ -10,3 +10,4 @@ Records are not edited once accepted; a later record supersedes an earlier one.
 | [0003](0003-read-back-every-write.md) | Every write is read back and compared before it is kept | Accepted |
 | [0004](0004-recency-rank-references.md) | Order events name their order by recency rank, not by id | Accepted |
 | [0005](0005-name-and-extension.md) | The project is called lobpack and files end in `.lobpack` | Accepted |
+| [0006](0006-snapshot-layout.md) | Sampled books get their own layout, stored as changes between snapshots where that is smaller | Accepted |

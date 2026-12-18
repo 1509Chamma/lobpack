@@ -8,7 +8,7 @@
 A venue is a subclass of lobpack.LevelFeed (price levels) or lobpack.OrderFeed (single orders) registered with @lobpack.register; see
 lobpack/lob.py. Built in: coinbase (level2), bybit (orderbook.N), kraken (level3). lobpack.obf6 is the price-level block format underneath.
 Command line: lobpack pack | unpack | info | pack-dir | unpack-dir | venues"""
-__version__ = "0.28.0"
+__version__ = "0.29.0"
 from .lob import (pack, unpack, load, meta, register, Feed, LevelFeed, OrderFeed, LevelMessage, OrderMessage, OrderEvent, Record,
                   OrderBook, REGISTRY, ADD, DELETE, MODIFY, ENTRY)
 from . import venues      # noqa: F401  registers the built-in venues

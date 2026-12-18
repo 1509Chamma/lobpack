@@ -24,14 +24,17 @@ from . import frames, lob, obf6
 # (messages first), the u32 stream count and the u32 flags.
 BLOCK_MESSAGES_AT = 4
 BLOCK_FLAGS_AT = 4 + 6 * 8 + 4
-# Flag bits reported per block (docs/SPEC.md section 3): price references are used (section 7), and the exchange time is
-# coded by its step (section 5).
+# Flag bits reported per block (docs/SPEC.md section 3): price references are used (section 7), the block stores changes
+# between snapshots (section 3b) and the exchange time is coded by its step (section 5).
 REFS_FLAG_BIT = 16
+CHANGES_FLAG_BIT = 17
 STEP_FLAG_BIT = 18
 # Every tagged section is framed by a 4-byte tag, a u64 payload length and an XXH64 checksum (docs/SPEC.md section 10e).
 SECTION_FRAMING_BYTES = 4 + 8 + 8
 # The first version that stores a DataFrame file's description in section MTZ1 (docs/SPEC.md section 10e).
 MTZ1_FIRST_VERSION = '0.25.0'
+# The first version that reads the snapshots layout (blocks with flag bit 17, docs/SPEC.md section 3b).
+SNAPSHOTS_FIRST_VERSION = '0.29.0'
 # The stream coder the per-order codec uses when a file does not name one.
 DEFAULT_ITCH_CODER = 'lobpack'
 # Column widths of the printed tables.
@@ -48,7 +51,9 @@ SECTION_NAMES = {
     b'OBK1': 'starting book', b'KL32': 'Kraken level3 events', b'KL31': 'Kraken level3 events', b'KLB1': 'Kraken starting book',
 }
 # The columns each DataFrame layout stores in its codec; every other column is stored by itself (section COLS).
-CODEC_COLUMNS = {'levels': frames.LEVELS, 'itch': frames.ITCH}
+CODEC_COLUMNS = {'levels': frames.LEVELS, 'snapshots': frames.LEVELS, 'itch': frames.ITCH}
+# The DataFrame layouts whose codec stores price and size with the decimals of the description.
+PRICE_LEVEL_LAYOUTS = ('levels', 'snapshots')
 
 
 class _Block(NamedTuple):
@@ -105,11 +110,14 @@ def _block_lines(buf, blocks):
     nblocks = len(blocks); rows = sum(b.rows for b in blocks); messages = sum(b.messages for b in blocks)
     refs = sum(1 for b in blocks if b.flags >> REFS_FLAG_BIT & 1)
     step = sum(1 for b in blocks if b.flags >> STEP_FLAG_BIT & 1)
-    last = obf6.read(buf, start=blocks[-1].first_ns, flat=False)['recv_ns']
+    changes = sum(1 for b in blocks if b.flags >> CHANGES_FLAG_BIT & 1)
+    last = obf6.read(buf, start=blocks[-1].first_ns, flat=False, changes=changes > 0)['recv_ns']   # message times only
     end = f' to {_utc(int(last[-1]))}' if len(last) else ''
-    return [f'  price-level blocks: {nblocks} (one per ten minutes of receive time), {_thousands(messages)} messages, '
-            f'{_thousands(rows)} rows, {_utc(blocks[0].first_ns)}{end}',
-            f'  blocks with price references: {refs} of {nblocks}; with the exchange time coded by its step: {step} of {nblocks}']
+    out = [f'  price-level blocks: {nblocks} (one per ten minutes of receive time), {_thousands(messages)} messages, '
+           f'{_thousands(rows)} rows stored, {_utc(blocks[0].first_ns)}{end}',
+           f'  blocks with price references: {refs} of {nblocks}; with the exchange time coded by its step: {step} of {nblocks}']
+    if changes: out.append(f'  blocks stored as changes between snapshots: {changes} of {nblocks} (their rows are the changes)')
+    return out
 
 
 def _byte_line(label, nbytes, note=''):
@@ -138,7 +146,7 @@ def _layout_lines(buf):
 def _column_decimals(meta, name):
     """The decimal places a DataFrame file stores a column with, or None for whole numbers."""
     if name in meta['extra'] and meta['extra'][name][1] == 'dec': return meta['extra'][name][0]
-    if meta['layout'] != 'levels': return None
+    if meta['layout'] not in PRICE_LEVEL_LAYOUTS: return None
     return {'price': meta.get('price_decimals'), 'size': meta.get('size_decimals')}.get(name)
 
 
@@ -169,6 +177,11 @@ def _itch_line(meta):
             + ('; reading it needs the pcodec package' if meta.get('coder') == 'pcodec' else ''))
 
 
+def _snapshots_line():
+    """The version a file of the snapshots layout needs."""
+    return f'  snapshots layout: reading it needs lobpack {SNAPSHOTS_FIRST_VERSION} or later; older versions refuse it with an error'
+
+
 def _describe_frame(buf, meta, in_mtz1):
     """The lines for a DataFrame file (lobpack.write)."""
     note = f" ({meta['note']})" if meta.get('note') else ''
@@ -176,6 +189,7 @@ def _describe_frame(buf, meta, in_mtz1):
             f"{len(meta['order'])} columns{note}")
     out = [head] + _column_lines(meta) + [_version_line(in_mtz1)]
     if meta['layout'] == 'itch': out.append(_itch_line(meta))
+    if meta['layout'] == 'snapshots': out.append(_snapshots_line())
     return out + _layout_lines(buf)
 
 
@@ -225,7 +239,8 @@ def describe(buf):
     -------
     list of str
         The first line names the kind of file (layout, rows and columns, or venue, symbol and lines); the rest give the
-        columns or the recording's contents, the versions that can read it, its price-level blocks and its bytes per section.
+        columns or the recording's contents, the versions that can read it, its price-level blocks (with how many store
+        changes between snapshots, for the snapshots layout) and its bytes per section.
 
     Raises
     ------

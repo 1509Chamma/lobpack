@@ -20,9 +20,11 @@ Blocks are independent: any block can be decoded without the others. The writer 
     "OBB6" | i64 M messages | i64 n rows | i64 t0 | i64 min_gap | i64 min_delay | i64 scale | u32 21 | u32 flags
     | 21 x { u8 kind, u32 stored bytes, u32 raw bytes } | the 21 stream bodies, back to back
 flags: bits 0-7 `sg`, bits 8-15 `sl` (section 5), bit 16 set if price references are used (section 7), bit 18 set if the exchange
-time is coded by its step and bit 19 if that step is in units of 1000 (section 5). Bit 17 and bits 20 to 31 are reserved: a
-reader must refuse a block that sets any of them, so that a block kind added later is never misread as an old one (readers
-of 0.28.0 and earlier did not check this).
+time is coded by its step and bit 19 if that step is in units of 1000 (section 5). Bit 17 is set in a block of changes between
+snapshots (section 3b; only in files of the `snapshots` layout): a reader rejects such a block unless it rebuilds snapshots as
+section 3b says. Bits 20 to 31 are reserved: a reader must refuse a block that sets any of them, so that a block kind added later
+is never misread as an old one. Readers of 0.28.0 and earlier check none of these bits, which is why files with bit 17 also carry
+a layout name those readers refuse (section 10e).
 Stream kind 0: stored as is. Kind 3: one byte, repeated `raw` times. Kind 2: Huffman (section 4).
 Every bit stream ends with 8 zero bytes that are part of it.
 
@@ -47,6 +49,21 @@ Every bit stream ends with 8 zero bytes that are part of it.
 | 18 | bits_pos | | raw bits of stream 9 |
 | 19 | bits_size | | raw bits of stream 10 |
 | 20 | bits_ref | | raw bits of stream 16 |
+
+## 3b. Blocks of changes between snapshots (flag bit 17, layout `snapshots`)
+In a file of the `snapshots` layout every message the user wrote is a whole snapshot of the book: every level of the top D, or
+of the whole book, in the usual row order. A block whose bit 17 is clear stores those snapshots as they are, and may list a
+level with size 0. A block whose bit 17 is set stores, for each snapshot, its changes from the snapshot before it in the same
+block (so none of its snapshots may list a level with size 0, which would read as a removal):
+* message 0 of the block holds its first snapshot whole (the block is independent of the ones before it);
+* message m > 0 holds, in the usual row order, every level of snapshot m whose size differs from snapshot m-1 or that snapshot
+  m-1 did not have, and, with size 0, every level of snapshot m-1 that snapshot m does not have. It may have no rows.
+Times, counts and every stream keep their meaning; the rows of a message are its change rows. To rebuild snapshot m, merge
+snapshot m-1 with message m side by side, best price first: a row replaces the level at its price, and a row of size 0 removes
+it. A reader must check that the rows of each side of a message are strictly best first (the reference reader rejects the block
+otherwise) and bound the rows it makes by the file's row count. The writer encodes every block both ways and keeps the smaller;
+a block whose snapshots list a level with size 0 is always written whole. Reference: `snap_diff` and `snap_rebuild` in
+lobpack/obf6.c, lobpack/snapshots.py.
 
 **Count code** (streams 0-3): a symbol s below 200 is the value s. Otherwise let b = s - 199; read b-1 bits x from the bits stream;
 the value is 2^(b-1) + x + 199.
@@ -173,13 +190,16 @@ the code space); a reference, copy or slot must point at an earlier kept row. Th
 
 ## 10e. DataFrame files (lobpack.write, schema frame1)
 
-A file written by `lobpack.write` is an OBF6 container (levels layout: the OBF6 blocks of the price-level codec; other layouts:
-no blocks) followed by sections: COLS (columns stored by themselves), ORDC (the experimental per-order codec, itch layout),
+A file written by `lobpack.write` is an OBF6 container (levels and snapshots layouts: the OBF6 blocks of the price-level codec,
+with blocks of changes (section 3b) only in the snapshots layout; other layouts: no blocks) followed by sections: COLS (columns stored by themselves), ORDC (the experimental per-order codec, itch layout),
 XTR1 (extra per-message columns of the levels layout) and the file description.
 
 The file description is a JSON object with "schema": "frame1", "layout", "rows", "order" (column names in the order written),
 "dtypes" of the codec's columns, "extra" (for each column in COLS: decimals, kind, dtype) and layout settings
-(levels: price_decimals, size_decimals, price_unit, size_unit, first_msg, exch_rem, msg_ids; itch: version, coder).
+(levels and snapshots: price_decimals, size_decimals, price_unit, size_unit, first_msg, exch_rem, msg_ids; itch: version, coder).
+"layout" is "levels", "snapshots" (from 0.29.0), "itch" or "columns". A "note" says why a table was stored in
+another layout than the one asked for. Readers before the snapshots layout refuse its files with an error (they find none of
+its columns); later readers refuse any layout name they do not know.
 - From 0.25.0 it is stored in a section tagged `MTZ1`: the JSON written without spaces (separators `,` and `:`), compressed
   as one zstd frame that states its content size. A reader rejects a frame that declares more than 1 MiB.
 - Files from 0.23.0 and 0.24.x store it as plain JSON in a section tagged `META`. Readers accept either; if both are

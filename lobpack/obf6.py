@@ -14,13 +14,15 @@ PLAIN_ONLY_ABOVE=1.03     # plain: on a prefix the slot kinds look worse than on
 REFS_TRY_BELOW=0.995      # prefix size ratio with / without price references below which they are encoded in full: on the 48 development
                           # blocks the prefix ratio was at most 0.015 above the whole block's, and the hours that need them sit at 0.93-0.97
 REFS_PER_BLOCK='auto'     # write(refs=REFS_PER_BLOCK): choose price references per block (opt-in, size over speed)
+BLOCK_FLAGS_AT=4+6*8+4      # offset of the u32 flags in a block header: "OBB6", six i64 fields, the stream count (docs/SPEC.md section 3)
+SNAPSHOT_CHANGES=1<<17      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
 def _lib():
     import glob
     here=os.path.dirname(os.path.abspath(__file__))
     for name in [os.path.join(here,'libobf6.so')]+sorted(glob.glob(os.path.join(here,'_libobf6*.so')))+sorted(glob.glob(os.path.join(here,'_libobf6*.pyd'))):
         if os.path.exists(name): return ct.CDLL(name)
     raise ImportError('the C part of lobpack is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
-L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.obf6_block.restype=ct.c_int64;L.obf6_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_int64;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_int64;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_int64;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
+L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.obf6_block.restype=ct.c_int64;L.obf6_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_int64;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_scan_changes.restype=ct.c_int64;L.obf6_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_int64;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_int64;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
@@ -338,29 +340,65 @@ def read_lines(buf,verify=True):
 def read_heartbeats(buf,verify=True):
     """The heartbeat lines given to write(): recv_ns, time_us, sequence, last_trade_id (None if the file has none)."""
     s=sections(buf,verify).get(b'HBT1');return None if s is None else _unpack_cols(s,HB_COLS)
-def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=False,counts=False,_secs=None):
-    """flat=True: one row per update with recv_ns, exch_us, side (1 bid), price, size.
-    flat=False: exactly what write() was given - recv_ns, exch_us, n_bids, n_asks per message and price, size per update (less memory to fill, so faster).
-    verify=False skips the checksums (XXH64 of the index and of every block read).
-    feed_order=True returns the rows of each message as the feed listed them (needs a file written with order=...); the default is bids best first, then asks best first."""
+def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=False,counts=False,changes=False,_secs=None):
+    """Decode the price-level blocks of an OBF6 file.
+
+    Parameters
+    ----------
+    buf : bytes-like
+        The whole file.
+    threads : int, default 1
+        Threads that decode blocks side by side.
+    start, end : int, optional
+        Receive times (ns): only the blocks that overlap [start, end) are decoded. Whole blocks are returned.
+    flat : bool, default True
+        True: one row per update with recv_ns, exch_us, side (1 bid), price, size. False: exactly what write() was given,
+        recv_ns, exch_us, n_bids, n_asks per message and price, size per update (less memory to fill, so faster).
+    verify : bool, default True
+        Check the checksums (XXH64 of the index and of every block read).
+    feed_order : bool, default False
+        Return the rows of each message as the feed listed them (needs a file written with ``order=...``); otherwise bids
+        best first, then asks best first.
+    counts : bool, default False
+        With flat=True, also return the per-message columns msg_recv_ns, msg_exch_us, n_bids and n_asks from the same pass.
+    changes : bool, default False
+        A block with flag bit 17 stores changes between whole snapshots (docs/SPEC.md section 3b), which only
+        `lobpack.snapshots.read` (and so `lobpack.read`) turns back into snapshots. Without this such a block raises
+        ValueError; with it the stored change rows are returned as they are, with 'blocks': (messages, rows, flags) of each
+        block read.
+
+    Returns
+    -------
+    dict of ndarray
+        The columns named above.
+
+    Raises
+    ------
+    ValueError
+        If the file is damaged (a checksum, the index or a block disagrees), a block sets a reserved flag bit, or a block
+        of snapshot changes is read without ``changes=True``.
+    """
     e,o,_=_index(buf,verify);k=len(e);sel=[];n=0;M=0;mv=np.frombuffer(buf,np.uint8);b0=mv.ctypes.data
     for i,(t,ln,r,hsh) in enumerate(e):
         nx=e[i+1][0] if i+1<k else 1<<62
         if (end is None or t<end) and (start is None or nx>start):
             if verify and L.obf6_xxh(b0+o,l_(ln))!=hsh: raise ValueError('damaged file: block %d fails its checksum'%i)
             if L.obf6_rows(b0+o)!=r: raise ValueError('damaged file: block %d disagrees with the index'%i)
-            ms=L.obf6_msgs(b0+o);sel.append((o,ln,n,r,M,i));n+=r;M+=ms
+            ms=L.obf6_msgs(b0+o);fl=struct.unpack_from('<I',buf,o+BLOCK_FLAGS_AT)[0];sel.append((o,ln,n,r,M,i,ms,fl));n+=r;M+=ms
+            if fl&SNAPSHOT_CHANGES and not changes: raise ValueError('block %d stores changes between snapshots (layout "snapshots"): read the file with lobpack.read'%i)
         o+=ln
     if n+M>(len(buf)+4096)*4096: raise ValueError('damaged file: the index claims more rows than the file could hold')   # a real file is nowhere near 4096 rows per byte
     q=np.empty(n,np.int64);P=np.empty(n,np.int32);want_counts=feed_order or not flat or counts
     rvm,exm=(np.empty(M,np.int64),np.empty(M,np.int64)) if want_counts else (None,None);nbm,nam=(np.empty(M,np.uint32),np.empty(M,np.uint32)) if want_counts else (None,None)
     if flat: rv,ex=np.empty(n,np.int64),np.empty(n,np.int64);sd=np.empty(n,np.uint8)
+    scan=L.obf6_scan_changes if changes else L.obf6_scan      # only a caller that rebuilds snapshots may take their change rows
     def one(a):
-        o,ln,r0,r,m0,_=a;f8=lambda x,w,i0:(x.ctypes.data+w*i0) if x is not None else None
-        got=L.obf6_scan(b0+o,ln,f8(rv,8,r0) if flat else None,f8(ex,8,r0) if flat else None,f8(sd,1,r0) if flat else None,P.ctypes.data+4*r0,q.ctypes.data+8*r0,f8(rvm,8,m0),f8(exm,8,m0),f8(nbm,4,m0),f8(nam,4,m0))
+        o,ln,r0,r,m0=a[:5];f8=lambda x,w,i0:(x.ctypes.data+w*i0) if x is not None else None
+        got=scan(b0+o,ln,f8(rv,8,r0) if flat else None,f8(ex,8,r0) if flat else None,f8(sd,1,r0) if flat else None,P.ctypes.data+4*r0,q.ctypes.data+8*r0,f8(rvm,8,m0),f8(exm,8,m0),f8(nbm,4,m0),f8(nam,4,m0))
         if got!=r: raise ValueError('bad block')
     out=dict(recv_ns=rv,exch_us=ex,side=sd,price=P,size=q) if flat else dict(recv_ns=rvm,exch_us=exm,n_bids=nbm,n_asks=nam,price=P,size=q)
     if flat and counts: out.update(msg_recv_ns=rvm,msg_exch_us=exm,n_bids=nbm,n_asks=nam)      # rows and per-message columns from one pass
+    if changes: out['blocks']=[(a[6],a[3],a[7]) for a in sel]
     if threads==1 or len(sel)<2:
         for a in sel: one(a)
     else:
@@ -370,7 +408,7 @@ def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=Fals
         if s is None: raise ValueError('this file does not hold the feed order')
         grouped,kmax,nbk=struct.unpack_from('<BII',s,0);lens=struct.unpack_from('<%dI'%nbk,s,9);offs=np.r_[0,np.cumsum(lens)]+9+4*nbk;src=np.empty(n,np.uint32)
         if nbk!=len(e) or offs[-1]>len(s): raise ValueError('damaged section')
-        for o,ln,r0,r,m0,i in sel:
+        for o,ln,r0,r,m0,i,_,_ in sel:
             ms=L.obf6_msgs(b0+o);G=np.ascontiguousarray(np.c_[nbm[m0:m0+ms],nam[m0:m0+ms]].ravel() if grouped else (nbm[m0:m0+ms]+nam[m0:m0+ms]),np.uint32);part=np.frombuffer(s[offs[i]:offs[i+1]]+bytes(16),np.uint8)
             if L.perm_dec(p_(part),l_(lens[i]),p_(G),l_(len(G)),ct.c_void_p(src.ctypes.data+4*r0),l_(kmax))<0: raise ValueError('damaged section')
             src[r0:r0+r]+=r0
