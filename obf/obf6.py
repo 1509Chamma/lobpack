@@ -41,7 +41,7 @@ def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=
     return h+b''.join(y for _,y,_ in out),{k:len(out[i][1]) for i,k in enumerate(NAMES)}
 def round_sizes(q,d):
     q=np.asarray(q,np.int64);e=np.maximum(np.floor(np.log10(np.maximum(q,1))).astype(int)-d+1,0);u=10**e;return np.where(q>0,(q+u//2)//u*u,0)
-def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,heartbeats=None,order=None,order_max=None,slot=None,step=None):
+def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,heartbeats=None,order=None,order_max=None,slot=None,step=None,_ordered=False):
     """T receive time ns and ex exchange time us (one per message), nb/na updates per message, P ticks, q sizes. Blocks are independent.
     order: for each update, its position in the feed's listing of its message (see sort_feed); stored so that read(feed_order=True) gives the feed's own order back.
     order_max=8 keeps that order only for sides of at most 8 rows (where Coinbase's listing still follows the order of events) and costs a tenth as much.
@@ -51,7 +51,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
     None = per block, only where it saves more than 3%; True = always; False = never.
     step: the exchange time as its step from the previous message instead of its distance from the receive time. None = per block, whichever is smaller."""
     T=np.asarray(T,np.int64);ex=np.asarray(ex,np.int64);nb=np.asarray(nb,np.int64);na=np.asarray(na,np.int64);P=np.asarray(P,np.int64);q=np.asarray(q,np.int64)
-    if len(P)>1:
+    if len(P)>1 and not _ordered:      # _ordered: the caller has already checked this (obf.write does, in one pass of its own)
         J0=np.r_[0,np.cumsum(nb+na)][:-1];st=np.zeros(len(P)+1,bool);st[J0]=True;st[J0+nb]=True;bid=np.zeros(len(P)+1,np.int8);np.add.at(bid,J0,1);np.add.at(bid,J0+nb,-1);bid=np.cumsum(bid)[:len(P)]>0
         d=np.diff(P);ok=st[1:len(P)]|np.where(bid[1:],d<0,d>0)
         if not ok.all(): raise ValueError('inside each message, bids must be strictly best-first, then asks strictly best-first')

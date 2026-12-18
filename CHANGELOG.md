@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.9 (18 Dec 2026)
+
+**Changed** (no format change; files are byte-for-byte the same)
+- `write` now checks a price-level file one ten-minute block at a time while reading it back, through the same code as `read`, instead
+  of decoding the whole table at once; and it no longer checks the book order twice (the DataFrame layer already does). Peak write
+  memory on one thread falls from 89 to 43 MB (Coinbase ETH, one hour) and from 148 to 82 MB (Bybit BTC); with two threads from
+  155 to 119 MB and 222 to 152 MB. Writes are 11 ms and 31 ms faster in paired runs (95% intervals 3-19 and 14-50 ms).
+
 ## 0.27.8 (18 Dec 2026)
 
 **Changed** (no format change; files are byte-for-byte the same)

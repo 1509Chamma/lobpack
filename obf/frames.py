@@ -176,7 +176,7 @@ def _write_levels(c, extra):
         if dup: return None, 'a message lists the same side and price twice'
         nb, na, Ps, qs, order = obf6.sort_feed(cnt, isb, Pu, Qu); del isb, Pu, Qu
         pos = np.arange(len(P)); pos -= np.repeat(st, cnt); ident = bool(np.array_equal(order, pos)); del pos
-    body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order)
+    body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order, _ordered=True)      # in book order: checked or sorted above
     xc = {}
     if (EX % 1000).any(): xc['exch_rem'] = np.cumsum(EX % 1000)
     first = int(msg[st][0]); ids = msg[st]
@@ -186,18 +186,20 @@ def _write_levels(c, extra):
                 exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
     return body, meta
 
-def _read_levels(buf, meta, want=None, secs=None):
-    """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible"""
+def _read_levels(buf, meta, want=None, secs=None, win=None):
+    """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible.
+    win=(start, end, m0): only the blocks starting in [start, end), whose first message is message m0 of the file (write's read-back
+    check, round 81); out['_msgs'] then says how many messages they hold."""
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
     if secs is None: secs = obf6.sections(buf)
-    dt = meta['dtypes']; out = {}
+    dt = meta['dtypes']; out = {}; t0, t1, m0 = win if win else (None, None, 0)
     if b'ORD1' in secs and need & {'side', 'price', 'size'}:
-        g = obf6.read(buf, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
+        g = obf6.read(buf, start=t0, end=t1, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
         rep = lambda v: np.repeat(v, cnt)
-        f = obf6.read(buf, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
+        f = obf6.read(buf, start=t0, end=t1, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
         sidev = np.where(side, 1, -1); rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
     else:      # round 75: the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
-        g = obf6.read(buf, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
+        g = obf6.read(buf, start=t0, end=t1, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
         rep = lambda v: np.repeat(v, cnt)
         P = g['price']; Q = g['size']; rrow = g['recv_ns']; exu = g['msg_exch_us']; exrow = g['exch_us']
         if 'side' in need: sidev = g['side'].view(np.int8); sidev *= 2; sidev -= 1      # 1 bid, 0 ask -> +1, -1, in place
@@ -206,12 +208,12 @@ def _read_levels(buf, meta, want=None, secs=None):
     if 'ts_exch' in need:
         if meta['exch_rem'] or exrow is None:
             EX = exu.astype(np.int64) * 1000
-            if meta['exch_rem']: EX += np.diff(x['exch_rem'], prepend=0)
+            if meta['exch_rem']: EX += np.diff(x['exch_rem'], prepend=0)[m0:m0 + len(cnt)]
             EX = rep(EX)
         else: EX = exrow; EX *= 1000
         out['ts_exch'] = EX.astype(dt['ts_exch'], copy=False)
     if 'msg' in need:
-        ids = x['msg_id'] if meta['msg_ids'] else meta['first_msg'] + np.arange(len(cnt))
+        ids = x['msg_id'][m0:m0 + len(cnt)] if meta['msg_ids'] else meta['first_msg'] + np.arange(m0, m0 + len(cnt))
         out['msg'] = rep(ids).astype(dt['msg'], copy=False)
     if 'side' in need: out['side'] = sidev.astype(dt['side'], copy=False)
     kd = lambda d: 'dec' if d else 'int'
@@ -221,6 +223,7 @@ def _read_levels(buf, meta, want=None, secs=None):
     if 'size' in need:
         q = Q.astype(np.int64, copy=False); q = q * meta['size_unit'] if meta['size_unit'] != 1 else q
         out['size'] = _from_ints(q, meta['size_decimals'], kd(meta['size_decimals']), dt['size'])
+    if win: out['_msgs'] = len(cnt)
     return out
 
 # ------------------------------------------------------------------------------------------------ itch (experimental)
@@ -325,16 +328,35 @@ def write(df, path=None, layout='auto', coder=None):
     if meta['layout'] == 'levels': out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
     elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + ([(b'ORCK', ck)] if ck else []) + secs + [ms])
     else: out = _container(secs + [ms])
-    back = read(out)
-    for k in names:
-        a, b = np.asarray(c[k]), back[k]
-        if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
-            raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
+    _check_back(out, c, names, meta['layout'])
     if path is not None:
         tmp = str(path) + '.part'
         with open(tmp, 'wb') as f: f.write(out)
         os.replace(tmp, path)
     return out
+
+def _check_back(out, c, names, layout):
+    """Read the new file back and compare it with what was given. A levels file is checked one block (ten minutes) at a time,
+    through the same code as read(), so the check never holds a whole decoded table (round 81: a third less peak memory)."""
+    def same(k, a, b):
+        if a.dtype != b.dtype or not (np.array_equal(a, b, equal_nan=True) if a.dtype.kind == 'f' else np.array_equal(a, b)):
+            raise RuntimeError('internal error: column %r does not read back exactly; nothing written' % k)
+    if layout != 'levels':
+        back = read(out)
+        for k in names: same(k, np.asarray(c[k]), back[k])
+        return
+    secs = obf6.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in obf6._index(out, True)[0]]
+    core = [k for k in names if k in LEVELS]; r0 = m0 = 0
+    for i, t in enumerate(starts):
+        b = _read_levels(out, meta, None, secs, (t, starts[i + 1] if i + 1 < len(starts) else None, m0)); m0 += b.pop('_msgs')
+        r = len(b['price'])
+        for k in core: same(k, np.asarray(c[k])[r0:r0 + r], b[k])
+        r0 += r; del b
+    if r0 != len(next(iter(c.values()))): raise RuntimeError('internal error: the file does not read back exactly; nothing written')
+    rest = [k for k in names if k not in LEVELS]
+    if rest:
+        back = read(out, rest)
+        for k in rest: same(k, np.asarray(c[k]), back[k])
 
 def read(src, columns=None):
     """A file written by write() (path or bytes) -> {column: numpy array}, in the order written. columns: only these.

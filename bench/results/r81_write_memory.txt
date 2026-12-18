@@ -1,0 +1,16 @@
+Round 81 (engineering): price-level write memory. obf 0.27.9. Scripts: bench/proto/r81/mem_parts.py, trace.py, paired.py.
+
+Where the 1-thread peak went (Coinbase ETH 09h, extra MB over the loaded input, fresh process):
+  full write 89 MB; same write with the read-back check stubbed out 59 MB, so the check added 30 MB on top of the encoder.
+  tracemalloc: the read-back held up to 68 MB of numpy arrays (the whole decoded table, 54 MB, plus temporaries); obf6.write's own
+  order check made two full int64 columns (cumsum of an int8, a diff), up to 39 MB traced, though frames had already checked the order.
+Changes (no format change, same bytes):
+  1. frames._check_back reads a levels file back one block (ten minutes) at a time through _read_levels(win=...) and compares slices.
+     A planted wrong value in block 4 and a lost last row were both caught (RuntimeError, nothing written).
+  2. obf6.write(_ordered=True) from frames skips the second order check; the public obf6.write still checks.
+Results (bench/results/W_20261218T182149.json 1 thread, W_20261218T182202.json 2 threads; before: W_20261218T175036/175049):
+  peak write memory, 1 thread: cb 89 -> 43 MB, by 148 -> 82 MB.  2 threads: cb 155 -> 119 MB, by 222 -> 152 MB.
+  write time, paired runs (8 pairs, alternating order, best of 3 each): cb -10.9 ms (95% CI -19.0 to -2.6), by -30.8 ms (-50.4 to -14.3).
+Gates: 13 tests; clean venv with [pandas,itch]; fuzz_files --reseal 300 (247 rejected / 53 read, no crash), 300 plain (all rejected).
+Still behind Pcodec on write memory (17 / 22 MB): what remains is the encoder's block buffers and C tables (one thread), and the
+per-thread malloc heaps (two threads).

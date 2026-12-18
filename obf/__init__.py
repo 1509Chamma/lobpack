@@ -8,7 +8,7 @@
 A venue is a subclass of obf.LevelFeed (price levels) or obf.OrderFeed (single orders) registered with @obf.register; see
 obf/lob.py. Built in: coinbase (level2), bybit (orderbook.N), kraken (level3). obf.obf6 is the price-level block format underneath.
 Command line: obf pack | unpack | info | pack-dir | unpack-dir | venues"""
-__version__ = "0.27.8"
+__version__ = "0.27.9"
 from .lob import (pack, unpack, load, meta, register, Feed, LevelFeed, OrderFeed, LevelMessage, OrderMessage, OrderEvent, Record,
                   OrderBook, REGISTRY, ADD, DELETE, MODIFY, ENTRY)
 from . import venues      # noqa: F401  registers the built-in venues
