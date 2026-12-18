@@ -1,0 +1,499 @@
+{
+ "name": "by_ETH_10",
+ "msgs": 160455,
+ "rows": 1435862,
+ "today": 2616823,
+ "today_ok": true,
+ "L300": {
+  "blocks": 12,
+  "msgs_per_block": [
+   14048,
+   13992,
+   13789,
+   13633,
+   13615,
+   13352,
+   13052,
+   13300,
+   12899,
+   13091,
+   12691,
+   12993
+  ],
+  "hdr": 400,
+  "fullinfo_rule": 2623450,
+  "fullinfo_kind": [
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 2623450,
+  "exact_pu_step_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 2623450,
+  "exact_pu_step_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_norefs_nothr": 2623450,
+  "exact_all_norefs_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_thr3": 2623450,
+  "exact_all_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr": 2623450,
+  "exact_all_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3603010,
+   "plain/delay/refs": 3451381,
+   "plain/step/norefs": 3409918,
+   "plain/step/refs": 3258289,
+   "slot/delay/norefs": 3122259,
+   "slot/delay/refs": 3089313,
+   "slot/step/norefs": 2929167,
+   "slot/step/refs": 2896221,
+   "undo/delay/norefs": 2816542,
+   "undo/delay/refs": 2828280,
+   "undo/step/norefs": 2623450,
+   "undo/step/refs": 2635188
+  },
+  "perstream_bound": 2622460
+ },
+ "L600": {
+  "blocks": 6,
+  "msgs_per_block": [
+   28040,
+   27422,
+   26967,
+   26352,
+   25990,
+   25684
+  ],
+  "hdr": 208,
+  "fullinfo_rule": 2616823,
+  "fullinfo_kind": [
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo",
+   "undo"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 2616823,
+  "exact_pu_step_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 2616823,
+  "exact_pu_step_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_norefs_nothr": 2616823,
+  "exact_all_norefs_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_thr3": 2616823,
+  "exact_all_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr": 2616823,
+  "exact_all_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3609227,
+   "plain/delay/refs": 3455549,
+   "plain/step/norefs": 3415311,
+   "plain/step/refs": 3261633,
+   "slot/delay/norefs": 3116322,
+   "slot/delay/refs": 3082619,
+   "slot/step/norefs": 2922406,
+   "slot/step/refs": 2888703,
+   "undo/delay/norefs": 2810739,
+   "undo/delay/refs": 2821055,
+   "undo/step/norefs": 2616823,
+   "undo/step/refs": 2627139
+  },
+  "perstream_bound": 2616347,
+  "prefix_ratio": {
+   "0": 0.7771
+  },
+  "block_ratio_undo_plain": [
+   0.7605,
+   0.7696,
+   0.7753,
+   0.767,
+   0.7586,
+   0.7662
+  ],
+  "size_matrix": {
+   "plain/delay/norefs": [
+    680144,
+    622342,
+    606326,
+    570575,
+    558136,
+    571496
+   ],
+   "plain/delay/refs": [
+    653593,
+    595426,
+    580829,
+    545800,
+    530478,
+    549215
+   ],
+   "plain/step/norefs": [
+    645381,
+    588808,
+    573780,
+    539021,
+    527179,
+    540934
+   ],
+   "plain/step/refs": [
+    618830,
+    561892,
+    548283,
+    514246,
+    499521,
+    518653
+   ],
+   "slot/delay/norefs": [
+    584214,
+    539480,
+    527437,
+    493300,
+    480352,
+    491331
+   ],
+   "slot/delay/refs": [
+    580285,
+    532886,
+    520203,
+    487886,
+    473934,
+    487217
+   ],
+   "slot/step/norefs": [
+    549451,
+    505946,
+    494891,
+    461746,
+    449395,
+    460769
+   ],
+   "slot/step/refs": [
+    545522,
+    499352,
+    487657,
+    456332,
+    442977,
+    456655
+   ],
+   "undo/delay/norefs": [
+    525592,
+    486685,
+    477388,
+    444964,
+    430886,
+    445016
+   ],
+   "undo/delay/refs": [
+    527542,
+    488561,
+    478941,
+    446663,
+    432720,
+    446420
+   ],
+   "undo/step/norefs": [
+    490829,
+    453151,
+    444842,
+    413410,
+    399929,
+    414454
+   ],
+   "undo/step/refs": [
+    492779,
+    455027,
+    446395,
+    415109,
+    401763,
+    415858
+   ]
+  }
+ },
+ "L1200": {
+  "blocks": 3,
+  "msgs_per_block": [
+   55462,
+   53319,
+   51674
+  ],
+  "hdr": 112,
+  "fullinfo_rule": 2614155,
+  "fullinfo_kind": [
+   "undo",
+   "undo",
+   "undo"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 2614155,
+  "exact_pu_step_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 2614155,
+  "exact_pu_step_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_norefs_nothr": 2614155,
+  "exact_all_norefs_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_thr3": 2614155,
+  "exact_all_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr": 2614155,
+  "exact_all_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3617394,
+   "plain/delay/refs": 3462944,
+   "plain/step/norefs": 3421935,
+   "plain/step/refs": 3267485,
+   "slot/delay/norefs": 3115543,
+   "slot/delay/refs": 3082294,
+   "slot/step/norefs": 2920084,
+   "slot/step/refs": 2886835,
+   "undo/delay/norefs": 2809614,
+   "undo/delay/refs": 2820430,
+   "undo/step/norefs": 2614155,
+   "undo/step/refs": 2624971
+  },
+  "perstream_bound": 2613921
+ },
+ "L1800": {
+  "blocks": 2,
+  "msgs_per_block": [
+   82429,
+   78026
+  ],
+  "hdr": 80,
+  "fullinfo_rule": 2612954,
+  "fullinfo_kind": [
+   "undo",
+   "undo"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 2612954,
+  "exact_pu_step_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 2612954,
+  "exact_pu_step_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_norefs_nothr": 2612954,
+  "exact_all_norefs_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_thr3": 2612954,
+  "exact_all_thr3_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr": 2612954,
+  "exact_all_nothr_choice": [
+   "undo/step/norefs",
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3620732,
+   "plain/delay/refs": 3465440,
+   "plain/step/norefs": 3425261,
+   "plain/step/refs": 3269969,
+   "slot/delay/norefs": 3114338,
+   "slot/delay/refs": 3081081,
+   "slot/step/norefs": 2918867,
+   "slot/step/refs": 2885610,
+   "undo/delay/norefs": 2808425,
+   "undo/delay/refs": 2819063,
+   "undo/step/norefs": 2612954,
+   "undo/step/refs": 2623592
+  },
+  "perstream_bound": 2612808
+ },
+ "L3600": {
+  "blocks": 1,
+  "msgs_per_block": [
+   160455
+  ],
+  "hdr": 48,
+  "fullinfo_rule": 2613873,
+  "fullinfo_kind": [
+   "undo"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 2613873,
+  "exact_pu_step_thr3_choice": [
+   "undo/step/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 2613873,
+  "exact_pu_step_nothr_choice": [
+   "undo/step/norefs"
+  ],
+  "exact_all_norefs_nothr": 2613873,
+  "exact_all_norefs_nothr_choice": [
+   "undo/step/norefs"
+  ],
+  "exact_all_thr3": 2613873,
+  "exact_all_thr3_choice": [
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr": 2613873,
+  "exact_all_nothr_choice": [
+   "undo/step/norefs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3625187,
+   "plain/delay/refs": 3470290,
+   "plain/step/norefs": 3429818,
+   "plain/step/refs": 3274921,
+   "slot/delay/norefs": 3115075,
+   "slot/delay/refs": 3081690,
+   "slot/step/norefs": 2919706,
+   "slot/step/refs": 2886321,
+   "undo/delay/norefs": 2809242,
+   "undo/delay/refs": 2818933,
+   "undo/step/norefs": 2613873,
+   "undo/step/refs": 2623564
+  },
+  "perstream_bound": 2613801
+ }
+}

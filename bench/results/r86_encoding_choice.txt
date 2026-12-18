@@ -1,0 +1,86 @@
+Round 86 (18 Dec 2026, dev data, 8 price-level hours). Question 5 of LITERATURE_GAPS.md: what the per-block encoding choice
+loses against choosing every option by exact coded size. obf dev copy (/home/claude/obf), OBF_THREADS=1. Sizes and
+correctness only, no timing. Code and raw JSON: bench/proto/r86/ (exact.py, analyse.py, refs_prefix.py, marginal.py,
+out_<hour>.json); hypotheses written first in bench/proto/r86/HYPOTHESES.md.
+
+Method. For every 10-minute block, encode_block was run for all 12 combinations of size kind {plain, slot, undo} x exchange
+time {distance from receive time, step} x refs {off, on}, plus the writer's own step estimate (step=None) for plain and undo.
+File size = header (16 + 32 per block bytes) + chosen blocks; the reconstruction of today's rule gives exactly today's
+obf6.write bytes on all 8 hours. Every assembled file below that is quoted as a choice was read back with obf6.read and
+matched the reference tables by SHA-256 (today's file, exact-choice file, exact plain/undo file, and obf6.write refs=True
+on cb_BTC_09/21).
+
+(1) Bytes, 10-minute blocks, % against today's writer
+hour        today      full-info  exact      exact      exact all  exact all  best fixed  per-stream
+                       same rule  plain/undo plain/undo 12, 3%     12, no     for hour   bound vs
+                                  +step, 3%  +step, no  threshold  threshold             exact p/u
+cb_ETH_09   3,247,799  +0.00      +0.00      +0.00      -0.10      -0.10      -0.10      -0.05
+cb_ETH_21   3,542,699  +0.00      +0.00      +0.00      -0.06      -0.06      -0.06      -0.05
+cb_BTC_09   3,973,397  +0.00      +0.00      -2.54      -5.60      -6.00      -6.00      -0.63
+cb_BTC_21   3,740,228  +0.00      +0.00      -2.82      -5.27      -5.64      -5.64      -0.25
+by_BTC_09   3,681,939  +0.00      +0.00      +0.00      -0.01      -0.01      +0.00      -0.01
+by_BTC_21   3,138,224  +0.00      +0.00      +0.00      -0.00      -0.00      +0.00      -0.02
+by_ETH_10   2,616,823  +0.00      +0.00      +0.00      +0.00      +0.00      +0.00      -0.02
+by_ETH_21   3,220,944  +0.00      +0.00      +0.00      +0.00      +0.00      +0.00      -0.02
+all 8      27,162,053  +0.00      +0.00      -0.76      -1.57      -1.68      -1.67
+
+Where the gap comes from:
+- Sampling (10% prefix of each 6-block group): 0 bytes. 0 of 48 blocks differ from the same rule run with both full encodes.
+  Prefix undo/plain ratios 0.777-0.984 against full-block 0.757-0.977; the prefix is always the more pessimistic, as round 67 found.
+- Step estimate (_shift entropy estimate): 0 bytes. It picked the smaller option in all 96 block decisions (plain and undo).
+  Coinbase takes 'distance from receive time', Bybit takes 'step' in every block.
+- 'slot' without undo: chosen in 0 of 48 blocks under any rule (on cb_BTC slot+refs is 0.13% above undo+refs).
+- The 3% read-speed threshold: 0.76% of all bytes, all on Coinbase BTC, where undo saves 2.3-2.9% per block (block ratios
+  0.970-0.977), just under the bar. These are the 12 blocks of 48 where today's kind differs from the exact-size kind.
+- refs (off by default; per block in the format): the rest. On cb_BTC, plain+refs is 5.6% / 5.3% smaller than today and
+  undo+refs only 0.4% below plain+refs; refs and undo catch the same returning sizes. Elsewhere refs on top of undo saves
+  0.0-0.2% (cb_ETH) or costs 0.0-0.6% (Bybit).
+
+(2) A marginal rule (each slower feature, undo or refs, kept only if it is 3% smaller than the best option without it):
+cb_BTC_09 -5.60% (plain+refs in all 6 blocks), cb_BTC_21 -5.27% (plain+refs), every other hour unchanged (undo, no refs);
+all 8 hours -1.54%, against -1.68% for unconstrained exact choice. Read-back checked (obf6.write refs=True gives the same bytes).
+Prefix as predictor of refs (10% prefix of block 0, refs/no-refs): plain 0.970-0.995, undo 0.986-1.008; full blocks plain
+0.936-0.981, undo 0.958-1.006. The prefix is again pessimistic, but the Coinbase BTC margins are thin (undo prefix 0.986 and 0.991).
+
+(3) Best fixed choice. Per hour, the best single combination equals exact per-block choice to within 0.01% (blocks inside an
+hour are alike). One combination for all 8 hours: undo/step/refs is best, -1.42% against today in total and 0.16-0.39%
+above exact on every hour; undo/step/no-refs -0.63%; undo/delay/refs +1.44%. It would carry both read costs on every row.
+
+(4) Block length (exact choice over all 12, no threshold; % against 10 minutes; 12/6/3/2/1 blocks an hour)
+hour        5 min   10 min  20 min  30 min  60 min
+cb_ETH_09   +0.52   0       -0.23   -0.28   -0.36
+cb_ETH_21   +0.47   0       -0.20   -0.24   -0.22
+cb_BTC_09   +0.35   0       -0.15   -0.18   -0.14
+cb_BTC_21   +0.34   0       -0.15   -0.15   -0.06
+by_BTC_09   +0.29   0       -0.10   -0.13   -0.15
+by_BTC_21   +0.34   0       -0.15   -0.24   -0.21
+by_ETH_10   +0.25   0       -0.10   -0.15   -0.11
+by_ETH_21   +0.21   0       -0.05   -0.07   -0.03
+all 8       +0.35   0       -0.14   -0.18   -0.16
+With today's plain/undo 3% rule the pattern is the same except where the threshold flips (cb_BTC_21 at 60 min: -2.79%).
+
+(5) Per-stream choice (optimistic bound: every stream takes the smaller of its plain and undo sizes, as if the format allowed
+it): 0.01-0.05% below exact per-block plain/undo on 6 hours, 0.25% and 0.63% on Coinbase BTC.
+
+Hypotheses (HYPOTHESES.md)
+H1 sampled rule loses nothing against the full-information rule: HELD (0 of 48 blocks, 0 bytes).
+H2 exact choice saves < 1% on every hour, mostly from threshold and refs: SPLIT. Under 0.1% on 6 hours, but 5.6-6.0% on
+   Coinbase BTC; all of it from refs and the 3% threshold, none from sampling.
+H3 step estimate loses < 0.1%: HELD, stronger than stated (never wrong, 0 bytes).
+H4 best fixed per hour within 1% of exact: HELD (within 0.01%). 'One fixed choice loses several % somewhere': REJECTED,
+   undo/step/refs is within 0.4% everywhere, but at the read cost of both features.
+H5 20 min 0.5-2% smaller, 5 min 1-3% larger: REJECTED in size. 20 min -0.05 to -0.23%, 5 min +0.21 to +0.52%.
+H6 per-stream bound under 1%: HELD (max 0.63%).
+
+Engineering pull request: worth one, small. Let the per-block choice consider refs (plain+refs and undo+refs) under the same
+3%-a-feature rule. Measured gain: -5.3% and -5.6% on the two Coinbase BTC hours, no change on the other six, -1.54% overall.
+Blocks without refs read as today; refs blocks read row by row (USAGE.md documents about 2 ns a row more, not measured here).
+Write cost, in encodes: exact choice over kind x refs is 4 full block encodes per block against today's 1 (clear-cut groups)
+or 2 (cb_BTC); the step option needs no extra encodes since the estimate was never wrong, and searching it too would make
+12. A sampled version adds 2 prefix encodes (10% of one block each, so 0.2 block-encodes per 6-block group) and then full
+refs encodes only where the prefix is close: on these hours that is about 1 extra full encode per block on Coinbase BTC and
+none elsewhere, but the cut-off needs checking on more hours because the Coinbase BTC prefix margins are thin.
+Not worth it: changing block length (at most 0.2-0.4% for 20-60 min, at the cost of coarser random access), the per-stream
+choice (format change for at most 0.6%), searching the step option or the 'slot' kind exactly (0 bytes).
+Open: whether the 3% bar for undo on Coinbase BTC (2.3-2.9% given up, 0.76% of all bytes) should become, for example,
+2%, a read-speed policy decision; held-out and busy-hour data were not used.

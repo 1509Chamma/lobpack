@@ -1,0 +1,499 @@
+{
+ "name": "cb_BTC_09",
+ "msgs": 60118,
+ "rows": 1470555,
+ "today": 3973397,
+ "today_ok": true,
+ "L300": {
+  "blocks": 12,
+  "msgs_per_block": [
+   5009,
+   5038,
+   5054,
+   5043,
+   5057,
+   5013,
+   4984,
+   4985,
+   5028,
+   4980,
+   4937,
+   4990
+  ],
+  "hdr": 400,
+  "fullinfo_rule": 3979177,
+  "fullinfo_kind": [
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 3979177,
+  "exact_pu_step_thr3_choice": [
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 3883381,
+  "exact_pu_step_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_norefs_nothr": 3883381,
+  "exact_all_norefs_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_thr3": 3759050,
+  "exact_all_thr3_choice": [
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs"
+  ],
+  "exact_all_nothr": 3747927,
+  "exact_all_nothr_choice": [
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3979177,
+   "plain/delay/refs": 3759050,
+   "plain/step/norefs": 3988047,
+   "plain/step/refs": 3767920,
+   "slot/delay/norefs": 3911280,
+   "slot/delay/refs": 3752325,
+   "slot/step/norefs": 3920150,
+   "slot/step/refs": 3761195,
+   "undo/delay/norefs": 3883381,
+   "undo/delay/refs": 3747927,
+   "undo/step/norefs": 3892251,
+   "undo/step/refs": 3756797
+  },
+  "perstream_bound": 3859222
+ },
+ "L600": {
+  "blocks": 6,
+  "msgs_per_block": [
+   10047,
+   10097,
+   10070,
+   9969,
+   10008,
+   9927
+  ],
+  "hdr": 208,
+  "fullinfo_rule": 3973397,
+  "fullinfo_kind": [
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain",
+   "plain"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 3973397,
+  "exact_pu_step_thr3_choice": [
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 3872473,
+  "exact_pu_step_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_norefs_nothr": 3872473,
+  "exact_all_norefs_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_thr3": 3750850,
+  "exact_all_thr3_choice": [
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs"
+  ],
+  "exact_all_nothr": 3734969,
+  "exact_all_nothr_choice": [
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3973397,
+   "plain/delay/refs": 3750850,
+   "plain/step/norefs": 3982456,
+   "plain/step/refs": 3759909,
+   "slot/delay/norefs": 3901132,
+   "slot/delay/refs": 3740054,
+   "slot/step/norefs": 3910191,
+   "slot/step/refs": 3749113,
+   "undo/delay/norefs": 3872473,
+   "undo/delay/refs": 3734969,
+   "undo/step/norefs": 3881532,
+   "undo/step/refs": 3744028
+  },
+  "perstream_bound": 3848071,
+  "prefix_ratio": {
+   "0": 0.9839
+  },
+  "block_ratio_undo_plain": [
+   0.9768,
+   0.9751,
+   0.9725,
+   0.9728,
+   0.9737,
+   0.9755
+  ],
+  "size_matrix": {
+   "plain/delay/norefs": [
+    888378,
+    668368,
+    644805,
+    567107,
+    592172,
+    612359
+   ],
+   "plain/delay/refs": [
+    849403,
+    631156,
+    607564,
+    530969,
+    554935,
+    576615
+   ],
+   "plain/step/norefs": [
+    889866,
+    669882,
+    646329,
+    568607,
+    593699,
+    613865
+   ],
+   "plain/step/refs": [
+    850891,
+    632670,
+    609088,
+    532469,
+    556462,
+    578121
+   ],
+   "slot/delay/norefs": [
+    874085,
+    656413,
+    631984,
+    556115,
+    581046,
+    601281
+   ],
+   "slot/delay/refs": [
+    847583,
+    629168,
+    605149,
+    529363,
+    553398,
+    575185
+   ],
+   "slot/step/norefs": [
+    875573,
+    657927,
+    633508,
+    557615,
+    582573,
+    602787
+   ],
+   "slot/step/refs": [
+    849071,
+    630682,
+    606673,
+    530863,
+    554925,
+    576691
+   ],
+   "undo/delay/norefs": [
+    867807,
+    651751,
+    627100,
+    551676,
+    576570,
+    597361
+   ],
+   "undo/delay/refs": [
+    846243,
+    628405,
+    604273,
+    528619,
+    552700,
+    574521
+   ],
+   "undo/step/norefs": [
+    869295,
+    653265,
+    628624,
+    553176,
+    578097,
+    598867
+   ],
+   "undo/step/refs": [
+    847731,
+    629919,
+    605797,
+    530119,
+    554227,
+    576027
+   ]
+  }
+ },
+ "L1200": {
+  "blocks": 3,
+  "msgs_per_block": [
+   20144,
+   20039,
+   19935
+  ],
+  "hdr": 112,
+  "fullinfo_rule": 3973321,
+  "fullinfo_kind": [
+   "plain",
+   "plain",
+   "plain"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 3973321,
+  "exact_pu_step_thr3_choice": [
+   "plain/delay/norefs",
+   "plain/delay/norefs",
+   "plain/delay/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 3867673,
+  "exact_pu_step_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_norefs_nothr": 3867673,
+  "exact_all_norefs_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_thr3": 3749217,
+  "exact_all_thr3_choice": [
+   "plain/delay/refs",
+   "plain/delay/refs",
+   "plain/delay/refs"
+  ],
+  "exact_all_nothr": 3729526,
+  "exact_all_nothr_choice": [
+   "undo/delay/refs",
+   "undo/delay/refs",
+   "undo/delay/refs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3973321,
+   "plain/delay/refs": 3749217,
+   "plain/step/norefs": 3982444,
+   "plain/step/refs": 3758340,
+   "slot/delay/norefs": 3896980,
+   "slot/delay/refs": 3734675,
+   "slot/step/norefs": 3906103,
+   "slot/step/refs": 3743798,
+   "undo/delay/norefs": 3867673,
+   "undo/delay/refs": 3729526,
+   "undo/step/norefs": 3876796,
+   "undo/step/refs": 3738649
+  },
+  "perstream_bound": 3846230
+ },
+ "L1800": {
+  "blocks": 2,
+  "msgs_per_block": [
+   30214,
+   29904
+  ],
+  "hdr": 80,
+  "fullinfo_rule": 3973611,
+  "fullinfo_kind": [
+   "plain",
+   "plain"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 3973611,
+  "exact_pu_step_thr3_choice": [
+   "plain/delay/norefs",
+   "plain/delay/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 3866974,
+  "exact_pu_step_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_norefs_nothr": 3866974,
+  "exact_all_norefs_nothr_choice": [
+   "undo/delay/norefs",
+   "undo/delay/norefs"
+  ],
+  "exact_all_thr3": 3749727,
+  "exact_all_thr3_choice": [
+   "plain/delay/refs",
+   "plain/delay/refs"
+  ],
+  "exact_all_nothr": 3728189,
+  "exact_all_nothr_choice": [
+   "undo/delay/refs",
+   "undo/delay/refs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3973611,
+   "plain/delay/refs": 3749727,
+   "plain/step/norefs": 3982725,
+   "plain/step/refs": 3758841,
+   "slot/delay/norefs": 3896301,
+   "slot/delay/refs": 3733501,
+   "slot/step/norefs": 3905415,
+   "slot/step/refs": 3742615,
+   "undo/delay/norefs": 3866974,
+   "undo/delay/refs": 3728189,
+   "undo/step/norefs": 3876088,
+   "undo/step/refs": 3737303
+  },
+  "perstream_bound": 3845917
+ },
+ "L3600": {
+  "blocks": 1,
+  "msgs_per_block": [
+   60118
+  ],
+  "hdr": 48,
+  "fullinfo_rule": 3976434,
+  "fullinfo_kind": [
+   "plain"
+  ],
+  "step_est_loss_bytes": 0,
+  "step_est_wrong": 0,
+  "exact_pu_step_thr3": 3976434,
+  "exact_pu_step_thr3_choice": [
+   "plain/delay/norefs"
+  ],
+  "exact_pu_step_thr3_ok": true,
+  "exact_pu_step_nothr": 3868833,
+  "exact_pu_step_nothr_choice": [
+   "undo/delay/norefs"
+  ],
+  "exact_all_norefs_nothr": 3868833,
+  "exact_all_norefs_nothr_choice": [
+   "undo/delay/norefs"
+  ],
+  "exact_all_thr3": 3751985,
+  "exact_all_thr3_choice": [
+   "plain/delay/refs"
+  ],
+  "exact_all_nothr": 3729846,
+  "exact_all_nothr_choice": [
+   "undo/delay/refs"
+  ],
+  "exact_all_nothr_ok": true,
+  "fixed": {
+   "plain/delay/norefs": 3976434,
+   "plain/delay/refs": 3751985,
+   "plain/step/norefs": 3985452,
+   "plain/step/refs": 3761003,
+   "slot/delay/norefs": 3898453,
+   "slot/delay/refs": 3734309,
+   "slot/step/norefs": 3907471,
+   "slot/step/refs": 3743327,
+   "undo/delay/norefs": 3868833,
+   "undo/delay/refs": 3729846,
+   "undo/step/norefs": 3877851,
+   "undo/step/refs": 3738864
+  },
+  "perstream_bound": 3848315
+ }
+}

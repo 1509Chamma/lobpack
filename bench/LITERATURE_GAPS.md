@@ -96,6 +96,14 @@ under-used, treats optimal partitioning as NP-hard and falls back to heuristics 
 Attack: for each block, compute the exact coded size of every candidate (the bin code makes this cheap) instead of
 sampling, and measure the gain over sampling and over the current fixed rules on the price-level hours.
 
+**Measured (results/r86_encoding_choice.txt, the eight development price-level hours, sizes only).** The sampled choice loses
+nothing: running the same rule with full encodes of every block gives byte-for-byte the same files, and the step estimate picked
+the smaller option in all 96 decisions. Choosing every option per block by exact size saves 1.68% overall, almost all of it on
+Coinbase BTC (5.6-6.0%), from two deliberate read-speed trades: the 3% bar on the slot kinds (0.76%) and price references being
+off by default (the rest). Block length hardly matters (5-minute blocks 0.35% larger, 20-60-minute blocks 0.14-0.18% smaller).
+Worth a small engineering change: let each block also try references, keeping each slower feature only if it saves 3%
+(-5.3% and -5.6% on the Coinbase BTC hours, no change elsewhere, -1.54% overall).
+
 ### 6. Benchmarks that measure whole pipelines, memory and steadiness (fit as a contribution, low effort)
 
 The largest time-series compression study to date asks for benchmarks of complete pipelines rather than components and
