@@ -6,6 +6,7 @@ from lobpack import obf6
 HERE = os.path.dirname(os.path.abspath(__file__))
 BLOCK_FLAGS_AT = 4 + 6 * 8 + 4      # OBF6 block header (docs/SPEC.md): magic, six i64 fields, the stream count, then the u32 flags
 RESERVED_FLAG_BITS = (17, 20, 31)  # one bit of each reserved range a reader must refuse
+BLOCK_DATA_AT = BLOCK_FLAGS_AT + 4 + 2  # a byte inside the first stream entry, just after the flags (docs/SPEC.md section 3)
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
 def test_arrays():
@@ -176,3 +177,45 @@ def test_reader_refuses_blocks_with_unknown_flag_bits():
         bad = bytearray(buf); f = struct.unpack_from('<I', bad, flags_at)[0] | (1 << bit); struct.pack_into('<I', bad, flags_at, f)
         with pytest.raises(ValueError):
             obf6.read(bytes(bad), verify=False)
+
+
+def _info(capsys, path):
+    from lobpack.__main__ import main
+    main(['info', str(path)]); return capsys.readouterr().out
+
+def test_info_describes_dataframe_files(tmp_path, capsys):
+    """`lobpack info` on files from lobpack.write (it used to look for a recording's META section and crash on all of them)"""
+    import pandas as pd
+    msg = np.repeat(np.arange(200), 3); t0 = 1_700_000_000_000_000_000
+    lv = pd.DataFrame(dict(ts_recv=t0 + msg * 10**6, ts_exch=t0 + msg * 10**6 - 5000, msg=msg, side=np.tile(np.array([1, -1, -1], np.int8), 200),
+                           price=np.tile([100.25, 100.5, 100.75], 200), size=np.arange(600) % 7 + 0.5, seq=np.arange(600)))
+    p = tmp_path / 'levels.lobpack'; b = lobpack.write(lv, p); out = _info(capsys, p)
+    assert 'layout levels, 600 rows, 7 columns' in out and '%s bytes' % format(len(b), ',') in out
+    assert re.search(r'price\s+float64\s+codec, 2 decimals', out) and re.search(r'seq\s+int64\s+by itself', out)
+    assert 'price-level blocks: 1 ' in out and '200 messages, 600 rows' in out and 'MTZ1 file description' in out and '0.25.0 or later' in out
+    p = tmp_path / 'columns.lobpack'; lobpack.write(dict(a=np.arange(50), b=np.linspace(0, 1, 50)), p); out = _info(capsys, p)
+    assert 'layout columns, 50 rows, 2 columns' in out and 'COLS columns stored by themselves' in out and 'blocks' not in out
+    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    p = tmp_path / 'itch.lobpack'; lobpack.write(t, p, coder='lobpack'); out = _info(capsys, p)
+    assert 'layout itch, 3,000 rows, 7 columns' in out and 'per-order codec version 1' in out and 'ORDC per-order codec' in out
+    out = _info(capsys, os.path.join(HERE, 'golden', 'levels_0.23.obf'))
+    assert 'layout levels, 1,200 rows' in out and '0.23.0 or 0.24.x' in out and 'META file description' in out
+
+def test_info_describes_recordings(tmp_path, capsys):
+    p = tmp_path / 'cb.lobpack'; p.write_bytes(lobpack.pack(rd('coinbase_320.jsonl'))); out = _info(capsys, p)
+    assert 'venue coinbase, symbol BTC-USD' in out and 'price-level updates' in out and 'ORD1' in out and 'blocks with price references' in out
+    out = _info(capsys, os.path.join(HERE, 'kraken_a2.obf6')); assert 'written before 0.22.0' in out and 'KL32' in out
+    (tmp_path / 'x.txt').write_bytes(b'not a lobpack file at all')
+    try: _info(capsys, tmp_path / 'x.txt'); assert False
+    except SystemExit as e: assert 'not a lobpack file' in str(e)
+
+def test_info_checks_block_checksums(tmp_path, capsys):
+    """a damaged block must give an error, not a description with wrong counts or times (the block headers are read directly)"""
+    t = np.arange(40) * 30 * 10**9      # twenty minutes, so the damaged first block is not the last one, which info decodes
+    buf = bytearray(lobpack.write(dict(ts_recv=t, ts_exch=t, msg=np.arange(40),
+                                       side=np.ones(40, np.int8), price=np.arange(100, 140), size=np.arange(1, 41))))
+    _, first_block, _ = obf6._index(bytes(buf))
+    buf[first_block + BLOCK_DATA_AT] ^= 1
+    p = tmp_path / 'damaged.lobpack'; p.write_bytes(bytes(buf))
+    try: _info(capsys, p); assert False
+    except SystemExit as e: assert 'block 0 fails its checksum' in str(e)

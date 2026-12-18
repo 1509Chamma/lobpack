@@ -9,7 +9,7 @@ JSON lines, and load them as numpy arrays without making text first.
 ```bash
 lobpack pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text
 lobpack unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-lobpack info 10.obf6                       # venue, symbol, time range, counts and sizes
+lobpack info 10.obf6                       # venue, symbol, time range, counts, blocks and bytes per section
 lobpack pack-dir recordings/ packed/       # every recording under a folder, same layout
 lobpack unpack-dir packed/ restored/       # and back, as .jsonl.zst (or .jsonl with --plain)
 lobpack venues                             # the venues this installation knows

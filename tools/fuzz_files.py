@@ -1,8 +1,10 @@
-"""Damage valid files at random and read them: every read must either succeed or raise ValueError, never crash.
+"""Damage valid files at random and read them, and describe them as `lobpack info` does: every read must either succeed or
+raise ValueError, never crash.
 Run it under a build with AddressSanitizer (see .github/workflows/ci.yml) to catch invalid memory access as well."""
 import argparse, os, random, struct, numpy as np
 import lobpack
 from lobpack import obf6
+from lobpack.fileinfo import describe
 
 def samples():
     rng = np.random.default_rng(0); msg = np.repeat(np.arange(200), 4)
@@ -38,14 +40,21 @@ def damage_and_reseal(buf, r):
         struct.pack_into('<Q', b, e, obf6._xxh(bytes(b[i:e])))
     return bytes(b)
 
+def _read(b):
+    """True if the damaged file reads; `info` on it must also give either a description or ValueError"""
+    try: describe(b)
+    except ValueError: pass
+    try: lobpack.read(b); return True
+    except ValueError: return False
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--rounds', type=int, default=1000); ap.add_argument('--reseal', action='store_true', help='recompute checksums after damaging, so the decoders see the damage'); a = ap.parse_args()
     files = samples(); r = random.Random(1); ok = bad = 0
     for i in range(a.rounds):
         if a.reseal:
             b = damage_and_reseal(r.choice(files), r)
-            try: lobpack.read(b); ok += 1
-            except ValueError: bad += 1
+            if _read(b): ok += 1
+            else: bad += 1
             continue
         b = bytearray(r.choice(files))
         for _ in range(r.randint(1, 8)):
@@ -54,8 +63,8 @@ def main():
             if how < 0.6: b[r.randrange(len(b))] ^= 1 << r.randrange(8)
             elif how < 0.8: del b[r.randrange(len(b)):]
             else: b[r.randrange(len(b))] = r.randrange(256)
-        try: lobpack.read(bytes(b)); ok += 1
-        except ValueError: bad += 1
+        if _read(bytes(b)): ok += 1
+        else: bad += 1
     print(f"{a.rounds} damaged files{' (checksums recomputed)' if a.reseal else ''}: {bad} rejected with an error, {ok} read (no crash)")
 
 if __name__ == '__main__': main()

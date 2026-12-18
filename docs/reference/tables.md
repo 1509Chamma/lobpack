@@ -14,3 +14,9 @@ layouts these functions choose between.
 ::: lobpack.scan_polars
 
 ::: lobpack.schema
+
+## Describing a file
+
+`lobpack info FILE` prints this description; from Python it works on the file's bytes, for tables and recordings alike.
+
+::: lobpack.fileinfo.describe

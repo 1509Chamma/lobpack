@@ -195,7 +195,9 @@ pack them to the same bytes again, and a damaged Kraken file must raise ValueErr
     lobpack pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
     lobpack pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
     lobpack unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-    lobpack info 10.obf6
+    lobpack info 10.obf6                       # venue, symbol, times and counts; blocks and bytes per section
+    lobpack info table.lobpack                 # a file from lobpack.write: layout, rows, columns with their dtypes,
+                                               # bytes per section and the versions that can read it
     lobpack pack-dir IN OUT  /  lobpack unpack-dir IN OUT [--plain]
 It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m lobpack` does the same.
 

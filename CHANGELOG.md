@@ -24,6 +24,11 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bit 17 and bits 20-31
   are reserved), so a block kind added later can never be misread as an old one.
+- `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
+  section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
+  per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a
+  one-line error instead of a traceback for files that are not lobpack files or are damaged (every block's checksum is
+  checked). The same description is available from Python as `lobpack.fileinfo.describe(buf)`.
 
 **Changed**
 - `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.

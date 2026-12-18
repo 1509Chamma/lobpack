@@ -1,7 +1,8 @@
 """Command line:
   lobpack pack FILE [-o OUT] [--after PREVIOUS.obf6]     a recording (JSON lines, plain or .zst) -> FILE.obf6, checked before it is written
   lobpack unpack FILE.obf6 [-o OUT]                      the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
-  lobpack info FILE.obf6                                 venue, symbol, time range, counts and sizes
+  lobpack info FILE                                      what a file holds: a recording's venue, symbol and times, or a DataFrame
+                                                     file's layout, rows and columns; blocks, bytes per section and versions
   lobpack pack-dir IN OUT                                every recording under IN into the same layout under OUT
   lobpack unpack-dir IN OUT [--plain]                    and back (.jsonl.zst, or .jsonl with --plain)
   lobpack venues                                         the venues this installation knows
@@ -12,6 +13,7 @@ file, so the feed's checksums need not be stored. Nothing is ever overwritten or
 import sys, os, time
 import zstandard as zs
 from . import lob
+from .fileinfo import describe
 
 class CutShort(Exception): pass
 
@@ -103,14 +105,13 @@ def unpack_dir(src, dst, compress=True):
     print(f'unpacked {n} files; {len(failed)} failed'); return n, failed
 
 def info(path):
-    buf = open(path, 'rb').read(); m = lob.meta(buf)
-    print(f"{path}: {len(buf)} bytes; venue {m.get('venue')}, symbol {m.get('symbol') or m.get('product_id')}, {m.get('lines')} lines ({m.get('text_lines', m.get('other_lines'))} kept as text)")
-    if m.get('schema') != lob.SCHEMA: print('  written before the Feed interface (rounds 14 to 21); it unpacks, and packing its text again gives the current layout'); return
-    d = lob.load(buf); r = d['recv_ns']
-    if len(r): print(f"  {_utc(int(r[0]))} to {_utc(int(r[-1]))}, {len(r)} messages")
-    if d['model'] == 'levels': print(f"  {len(d['price'])} price-level updates, {8*len(buf)/max(len(d['price']),1):.2f} bits each all in")
-    else: print(f"  {len(d['msg'])} order events, {len(d['ids'])} orders, {m.get('checksums_stored')} checksums stored, starting book {m.get('start_book_orders')} orders")
-    for k, v in d['records'].items(): print(f"  {len(v['line'])} {k} lines")
+    """Print what the file at path holds (lobpack.fileinfo.describe); an unreadable or damaged file exits with a one-line error."""
+    try:
+        buf = open(path, 'rb').read(); lines = describe(buf)
+    except OSError as e: raise SystemExit(f'{path}: {e.strerror}')
+    except ValueError as e: raise SystemExit(f'{path}: {e}')
+    print(f'{path}: {len(buf):,} bytes; ' + lines[0])
+    for x in lines[1:]: print(x)
 
 def convert(a):
     """lobpack convert IN OUT [--from parquet|csv|arrow|lobster] [--layout auto|levels|itch|columns] [--rename old=new,old2=new2]"""
