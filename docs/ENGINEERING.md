@@ -102,6 +102,16 @@ A change is done when:
 
 ## Style
 
-Python follows the existing compact style of the package; `ruff check` must pass (configured in `pyproject.toml`). C is C11
+- **Docstrings.** Every public module, class and function has a docstring in the NumPy style (summary line, then Parameters,
+  Returns, Raises and, where it helps, Examples), because the documentation site is built from them. Private helpers get at
+  least one line saying what they are for.
+- **Order within a module.** Docstring, imports, constants, private helpers (`_name`), then the public API. Readers meet the
+  building blocks before the functions that use them.
+- **No magic numbers.** Tunable or meaningful values are named constants at the top of the module, with a comment saying what
+  they are and, where measured, where the measurement is.
+- **Small functions.** A function that does several things is split into named steps; a public function should read as a short
+  list of those steps.
+- **Lint.** `ruff check` must pass (configured in `pyproject.toml`). Older modules still use a denser style; they are brought in
+  line when they are next changed. C is C11
 with GCC/Clang extensions for now; new code should keep a portable fallback for anything that needs AVX2 or BMI2. Comments say
 why, not what, and carry measurements with their source where a choice was measured.

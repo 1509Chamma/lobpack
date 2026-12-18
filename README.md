@@ -106,8 +106,9 @@ A format is only as good as the test it was measured on, so the benchmark is par
 - **Method.** Every format runs on the same tables in separate processes, timed in rotation rather than one after another, with
   repeated runs, medians, tails and confidence intervals, so a difference is only reported when it is larger than the noise.
 
-`bench/README.md` explains how to run it. A simpler way to test a new format, by writing a reader and a writer and running the
-whole suite against them, is planned.
+Anyone can run the same benchmark on their own format: write a reader and a writer, and `python -m lobpack.benchmarks` measures
+it against lobpack, Parquet, Arrow and Pcodec on a shipped sample or on the public Nasdaq ITCH day. `docs/BENCHMARKS.md` explains
+how; `bench/README.md` covers the full research benchmark behind the numbers above.
 
 ## Status
 

@@ -8,7 +8,7 @@ version = "0.28.0"
 description = "Compact, fast, lossless storage for limit order book data: raw feed recordings and pandas/Polars tables"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["numpy>=1.22", "zstandard>=0.21"]
+dependencies = ["numpy>=1.22", "zstandard>=0.21", "tomli>=2.0; python_version < '3.11'"]
 license = {text = "MIT"}
 classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :: Python :: 3", "Programming Language :: C",
                "Topic :: Office/Business :: Financial :: Investment", "Topic :: System :: Archiving :: Compression"]
@@ -24,11 +24,12 @@ test = ["pytest>=7", "pandas>=2.0", "polars>=1.0", "pcodec>=1.0"]
 lobpack = "lobpack.__main__:cli"
 
 [tool.setuptools]
-packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental", "lobpack.tests"]
+packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental", "lobpack.benchmarks", "lobpack.tests"]
 
 [tool.setuptools.package-data]
 "lobpack" = ["obf6.c"]
 "lobpack.experimental" = ["ordc.c"]
+"lobpack.benchmarks" = ["_itch.c", "default.toml"]
 "lobpack.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]
 
 [tool.ruff]

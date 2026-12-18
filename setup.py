@@ -8,5 +8,6 @@ flags = shlex.split(os.environ.get("LOBPACK_CFLAGS", "-O3 -march=native"))
 class BuildLib(build_ext):
     def get_export_symbols(self, ext): return []           # a ctypes library, not a Python module: no PyInit_ to export
 setup(ext_modules=[Extension("lobpack._libobf6", sources=["lobpack/obf6.c"], extra_compile_args=flags + ["-w"]),
-                   Extension("lobpack.experimental._libordc", sources=["lobpack/experimental/ordc.c"], extra_compile_args=flags + ["-w"])],
+                   Extension("lobpack.experimental._libordc", sources=["lobpack/experimental/ordc.c"], extra_compile_args=flags + ["-w"]),
+                   Extension("lobpack.benchmarks._libitch", sources=["lobpack/benchmarks/_itch.c"], extra_compile_args=["-O2", "-w"])],
       cmdclass={"build_ext": BuildLib})

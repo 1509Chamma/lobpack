@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 ## Unreleased
 
 **Added**
+- `lobpack.benchmarks`: a standard benchmark anyone can run against their own format. A format is a class with a writer and a
+  reader; the suite measures size, exactness, write and read time (median and worst) and peak memory against lobpack, Parquet,
+  Arrow and Pcodec, on a sample that ships with the package or on the public Nasdaq ITCH day (downloaded once, never
+  redistributed). `python -m lobpack.benchmarks`; see `docs/BENCHMARKS.md`.
 - Engineering rules (`docs/ENGINEERING.md`): Conventional Commit messages, branch names, pull requests, versions and the
   definition of done, checked in CI by `tools/check_commit_msg.py` and `ruff`.
 - Decision records (`docs/decisions/`) for the main design choices.
