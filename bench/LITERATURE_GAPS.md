@@ -82,6 +82,15 @@ size tables chosen by whether the level exists, plus a "second size before" kind
 the file, for a few extra operations per size; the adaptive coder would cost 50-300 operations per size against 5-10 today, so it
 suits only an optional archive profile.
 
+**Measured for every price-level stream (results/r94_levels_floor.txt, the eight development hours, bits only).** After sizes,
+prices are the remaining bits: 29-51% of the file (about 10.8 bits a row on Coinbase BTC, more than its sizes). A book-aware
+model that codes the next level by its rank, gap and age in the replayed book saves 12-25% of price bits, 3.7-12.4% of the
+file (Coinbase BTC -24%, Bybit BTC -22%, ETH -12 to -15%), decodes exactly, and loses nothing by resetting the book every
+block. Times, the nanosecond remainder and row counts are already at their floor. Together with sizes, adaptive coding would
+save 9.5% of the file on Coinbase ETH and 14.5% on Bybit BTC; static per-block tables about 1.6% and 4.1%. A static per-block
+rank code for prices would save about 10% of price bits on sparse books but loses on dense ones, and makes the reader replay the
+book; six price tables split by row position and whether the previous row was a removal save 2-3% of price bits on Bybit.
+
 ### 4. The entropy floor of timestamps (high fit, testable, low-medium effort)
 
 Timestamps are the largest part of both formats' output (about 44% in itchpress; 21.4 of 32.7 bits an event on QQQ here,

@@ -1,0 +1,208 @@
+Round 94 (18 Dec 2026): where are the remaining bits of a price-level file, and how far is each non-size stream from a good
+adaptive model? DEV data only (OOS_PLAN.md): the eight price-level hours in bench/data/held (Coinbase BTC/ETH 09h+21h, Bybit
+BTCUSDT 09h+21h, ETHUSDT 10h+21h), prices and sizes divided by their common divisor as obf.write does. Bits and correctness only,
+no timings. Scripts and raw outputs in bench/proto/r94/: HYPOTHESES.md (written before measuring), prep.py, lp.py (lobpack per
+stream, lp.json), models.py + book.py + run.py (models, res_<hour>.json), decode_check.py, combine.py (table.txt).
+
+Method
+- lobpack today: obf6.write as obf.write calls it (refs off, slot and step chosen per block), stats per stream; time_record split
+  into its 10 ns bits, sg gap bits and sl offset bits per message from each block header. All 8 files decode back exactly.
+- Every model is sequential (predicts before it sees the symbol, then updates), counts reset at each 600 s block as lobpack's
+  blocks; values are coded by lobpack's bin code (adaptive bin + raw low bits at 1 bit each).
+  prices, lobpack symbols: lobpack's own price symbol (bin*2+removed), order 0 and with contexts (side, row index 1/2/3+,
+    previous symbol, previous removed).
+  prices, book-aware: replays the book per side (only from rows already coded). First row of a side: "better than the best?"
+    (context: spread bucket), if so the distance; else, and for every later row, a walk away from the reference (the best, or
+    the previous row's price + 1): before each existing level, "new price in the gap before it?" (context: first row, levels
+    walked, rank from best, gap size), if so the offset in the gap; else "is it this level?" (context: rank from best, time since
+    the level last changed, the level's size, levels walked); then the removed flag given the level (rank, age, size) or 'new'.
+    This is the queue-reactive idea (activity at a level depends on its rank and its state) turned into a code.
+    Checked decodable: decode_check.py rebuilds every price of 4 hours from (kind, levels skipped, offset, removed) and a book
+    replayed from decoded rows only: 0 mismatches. Book reset at each block (blocks stay independent) costs nothing: it is equal
+    or slightly better than a book carried across blocks (8.13 vs 8.16 b/row on cb_BTC_09), so no checkpoint is needed.
+  mixture: fixed-share Bayesian mixture of the book model and the lobpack-symbol model, weights per first/other row.
+  counts: value (exact below 64) given previous counts of both sides / this message's bid count.
+  times: ns remainder order 0 over 1000 values; receive gap given previous gap bin(s) and previous message rows; exchange time as
+    delay given previous delay, delay change given previous change (and this gap), or exchange step given previous step with
+    the receive gap given the exchange step. The best decomposition per hour is reported.
+  static: two-pass per-block table estimate (in-sample entropy per block and table, 6 bits per used table entry, raw bits as
+    coded), always compared against the same estimate of today's symbols (which is within 1% of the real streams).
+- Sizes are not re-modelled: r91's measured adaptive/static results exist only for cb_ETH_09 and by_BTC_09.
+
+Per hour, bits per row (rows = price-level rows incl. removals); %% = share of lobpack file. "best adaptive" = best of the sequential models in run.py;
+"static ctx" = per-600s-block two-pass table estimate with contexts (6 bits/table entry), shown as change vs the same estimate of today's symbols.
+
+cb_BTC_09: file 3,973,397 B, 60,118 messages, 1,470,555 rows, 772,565 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)          10.82   50.1%          8.13      12.4%    -10.9% (rank code)  book (reset per block)
+  counts per side                         0.42    2.0%          0.42       0.0%                 -3.6%  order0
+  receive ns remainder                    0.41    1.9%          0.41       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.14    5.3%          1.14       0.0%                 +0.0%  lobpack today
+     (receive gap alone)                  0.54    2.5%          0.57
+     (exch offset alone)                  0.61    2.8%          0.61
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)               8.81   40.8%
+  headers, tables, sections               0.01    0.0%
+  total                                  21.62
+  price detail: lobpack 10.82 b/row; book model 8.16 = walk 4.69 + offsets 2.79 + removed flag 0.68; book reset/block 8.13; mixture 8.14; lp symbols adaptive order0 10.76, ctx 10.72; static: today est 10.75, ctx6 10.72, rank code 9.58
+  rows by kind: existing level 52.5% (k=0 35%, mean levels skipped 17.5), new price in a gap 47.1%, new best 0.4%, beyond last 0.01%; removals of unknown levels 119,369 of 697,990 removals
+  book bits/row by kind: existing 4.67, new in gap 12.03, new best 11.20
+
+cb_BTC_21: file 3,740,228 B, 59,601 messages, 1,423,583 rows, 732,119 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)          10.80   51.4%          8.25      12.1%     -9.6% (rank code)  book (reset per block)
+  counts per side                         0.43    2.1%          0.43       0.0%                 -3.7%  order0
+  receive ns remainder                    0.42    2.0%          0.42       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.17    5.6%          1.17       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  0.55    2.6%          0.59
+     (exch offset alone)                  0.63    3.0%          0.63
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)               8.18   38.9%
+  headers, tables, sections               0.01    0.0%
+  total                                  21.02
+  price detail: lobpack 10.80 b/row; book model 8.35 = walk 4.85 + offsets 2.84 + removed flag 0.66; book reset/block 8.25; mixture 8.32; lp symbols adaptive order0 10.73, ctx 10.72; static: today est 10.73, ctx6 10.70, rank code 9.70
+  rows by kind: existing level 51.3% (k=0 29%, mean levels skipped 17.4), new price in a gap 48.3%, new best 0.4%, beyond last 0.01%; removals of unknown levels 118,375 of 691,464 removals
+  book bits/row by kind: existing 4.80, new in gap 12.09, new best 11.70
+
+cb_ETH_09: file 3,247,799 B, 58,730 messages, 1,393,128 rows, 882,648 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           6.03   32.3%          5.26       4.2%  -0.3% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.43    2.3%          0.43       0.0%                 -3.2%  order0
+  receive ns remainder                    0.42    2.3%          0.42       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.22    6.5%          1.22       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  0.59    3.1%          0.61
+     (exch offset alone)                  0.63    3.4%          0.64
+  time escapes+padding                    0.00    0.0%
+  sizes (r91)                            10.53   56.5%          9.55       5.3%           -2.5% (r91)  r91 mixture
+  headers, tables, sections               0.01    0.1%
+  total                                  18.65
+  price detail: lobpack 6.03 b/row; book model 5.27 = walk 3.68 + offsets 0.72 + removed flag 0.86; book reset/block 5.26; mixture 5.26; lp symbols adaptive order0 5.97, ctx 5.99; static: today est 5.96, ctx6 5.94, rank code 6.37
+  rows by kind: existing level 63.3% (k=0 40%, mean levels skipped 6.8), new price in a gap 34.4%, new best 2.2%, beyond last 0.03%; removals of unknown levels 111,859 of 510,480 removals
+  book bits/row by kind: existing 4.55, new in gap 6.51, new best 6.09
+
+cb_ETH_21: file 3,542,699 B, 59,040 messages, 1,442,706 rows, 957,806 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           5.90   30.0%          5.18       3.7%  -0.3% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.42    2.2%          0.42       0.0%                 -3.6%  order0
+  receive ns remainder                    0.41    2.1%          0.41       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.19    6.0%          1.19       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  0.57    2.9%          0.59
+     (exch offset alone)                  0.62    3.1%          0.62
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)              11.72   59.6%
+  headers, tables, sections               0.01    0.0%
+  total                                  19.64
+  price detail: lobpack 5.90 b/row; book model 5.18 = walk 3.71 + offsets 0.62 + removed flag 0.86; book reset/block 5.18; mixture 5.18; lp symbols adaptive order0 5.83, ctx 5.86; static: today est 5.83, ctx6 5.81, rank code 6.20
+  rows by kind: existing level 66.3% (k=0 39%, mean levels skipped 6.7), new price in a gap 31.7%, new best 2.0%, beyond last 0.03%; removals of unknown levels 100,707 of 484,900 removals
+  book bits/row by kind: existing 4.56, new in gap 6.43, new best 6.09
+
+by_BTC_09: file 3,223,259 B, 166,983 messages, 1,919,729 rows, 1,400,867 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           5.31   39.6%          4.13       8.8%  -3.3% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.69    5.2%          0.67       0.2%                 -4.7%  ctx
+  receive ns remainder                    0.87    6.5%          0.87       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.27    9.5%          1.27       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  1.12    8.3%          1.18
+     (exch offset alone)                  0.15    1.1%          1.02
+  time escapes+padding                    0.00    0.0%
+  sizes (r91)                             5.28   39.3%          4.54       5.5%           -6.4% (r91)  r91 mixture
+  headers, tables, sections               0.01    0.1%
+  total                                  13.43
+  price detail: lobpack 5.31 b/row; book model 4.13 = walk 3.17 + offsets 0.36 + removed flag 0.60; book reset/block 4.13; mixture 4.13; lp symbols adaptive order0 5.26, ctx 5.05; static: today est 5.26, ctx6 5.09, rank code 5.52
+  rows by kind: existing level 73.0% (k=0 44%, mean levels skipped 5.1), new price in a gap 16.9%, new best 0.4%, beyond last 9.74%; removals of unknown levels 76 of 518,862 removals
+  book bits/row by kind: existing 4.07, new in gap 5.48, new best 8.11
+
+by_BTC_21: file 2,754,280 B, 150,814 messages, 1,597,046 rows, 1,164,204 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           5.33   38.6%          4.18       8.3%  -3.0% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.73    5.3%          0.70       0.2%                 -5.7%  ctx
+  receive ns remainder                    0.94    6.8%          0.94       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.44   10.4%          1.44       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  1.27    9.2%          1.32
+     (exch offset alone)                  0.18    1.3%          1.12
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)               5.34   38.7%
+  headers, tables, sections               0.01    0.1%
+  total                                  13.80
+  price detail: lobpack 5.33 b/row; book model 4.18 = walk 3.23 + offsets 0.33 + removed flag 0.62; book reset/block 4.18; mixture 4.18; lp symbols adaptive order0 5.28, ctx 5.10; static: today est 5.28, ctx6 5.12, rank code 5.59
+  rows by kind: existing level 72.9% (k=0 42%, mean levels skipped 5.4), new price in a gap 16.9%, new best 0.4%, beyond last 9.82%; removals of unknown levels 53 of 432,842 removals
+  book bits/row by kind: existing 4.18, new in gap 5.36, new best 7.34
+
+by_ETH_10: file 2,616,823 B, 160,455 messages, 1,435,862 rows, 1,360,146 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           4.27   29.3%          3.65       4.2%  -2.2% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.85    5.8%          0.80       0.4%                 -6.4%  ctx
+  receive ns remainder                    1.12    7.7%          1.12       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.66   11.4%          1.66       0.0%                 -0.0%  lobpack today
+     (receive gap alone)                  1.43    9.8%          1.52
+     (exch offset alone)                  0.22    1.5%          1.29
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)               6.68   45.8%
+  headers, tables, sections               0.01    0.1%
+  total                                  14.58
+  price detail: lobpack 4.27 b/row; book model 3.65 = walk 3.37 + offsets 0.02 + removed flag 0.26; book reset/block 3.65; mixture 3.65; lp symbols adaptive order0 4.22, ctx 4.13; static: today est 4.22, ctx6 4.13, rank code 4.26
+  rows by kind: existing level 94.7% (k=0 36%, mean levels skipped 5.4), new price in a gap 2.7%, new best 0.2%, beyond last 2.39%; removals of unknown levels 4 of 75,716 removals
+  book bits/row by kind: existing 3.68, new in gap 4.06, new best 7.63
+
+by_ETH_21: file 3,220,944 B, 161,185 messages, 1,846,431 rows, 1,722,485 kept, roundtrip ok
+  stream                         lobpack b/row  % file best adaptive gain %file   static ctx vs today  best model
+  prices (level + removed flag)           4.15   29.7%          3.60       4.0%  -3.1% (row idx x prev rem)  mix book+lp symbols
+  counts per side                         0.72    5.1%          0.68       0.3%                 -6.5%  ctx
+  receive ns remainder                    0.87    6.3%          0.87       0.0%                     0  1000 distinct values
+  receive gap + exch offset               1.33    9.5%          1.33       0.0%                 -0.0%  exch step|prev + gap|exch step
+     (receive gap alone)                  1.16    8.3%          1.20
+     (exch offset alone)                  0.17    1.2%          1.05
+  time escapes+padding                    0.00    0.0%
+  sizes (not modelled here)               6.88   49.3%
+  headers, tables, sections               0.01    0.1%
+  total                                  13.96
+  price detail: lobpack 4.15 b/row; book model 3.60 = walk 3.26 + offsets 0.03 + removed flag 0.30; book reset/block 3.60; mixture 3.60; lp symbols adaptive order0 4.10, ctx 3.97; static: today est 4.10, ctx6 3.97, rank code 4.24
+  rows by kind: existing level 93.3% (k=0 38%, mean levels skipped 4.9), new price in a gap 3.4%, new best 0.3%, beyond last 3.01%; removals of unknown levels 14 of 123,946 removals
+  book bits/row by kind: existing 3.66, new in gap 3.71, new best 6.13
+
+Summary, % of file saved per stream (best adaptive vs lobpack today), and static-ctx change of that stream:
+  hour         prices   counts    times     ns   prices %row static pr static ct  static t
+  cb_BTC_09     12.4%     0.0%     0.0%   0.0%         24.8%    -10.9%     -3.6%      0.0%
+  cb_BTC_21     12.1%     0.0%     0.0%   0.0%         23.6%     -9.6%     -3.7%     -0.0%
+  cb_ETH_09      4.2%     0.0%     0.0%   0.0%         12.8%     -0.3%     -3.2%     -0.0%
+  cb_ETH_21      3.7%     0.0%     0.0%   0.0%         12.2%     -0.3%     -3.6%     -0.0%
+  by_BTC_09      8.8%     0.2%     0.0%   0.0%         22.3%     -3.3%     -4.7%     -0.0%
+  by_BTC_21      8.3%     0.2%     0.0%   0.0%         21.5%     -3.0%     -5.7%     -0.0%
+  by_ETH_10      4.2%     0.4%     0.0%   0.0%         14.5%     -2.2%     -6.4%     -0.0%
+  by_ETH_21      4.0%     0.3%     0.0%   0.0%         13.3%     -3.1%     -6.5%     -0.0%
+
+Static rank code with the book reset per block (block-independent) vs carried: within 0.03 b/row of the numbers above
+(cb_BTC_09 9.59 vs 9.58; by_BTC_09 5.52 vs 5.52).
+
+Combined (hours with r91 size results), % of file saved by the best adaptive model of each stream:
+  cb_ETH_09: prices 4.2 + sizes 5.3 + counts 0 + times 0 = 9.5% of file  (18.65 -> 16.88 b/row)
+  by_BTC_09: prices 8.8 + sizes 5.5 + counts 0.2 + times 0 = 14.5% of file (13.43 -> 11.48 b/row)
+Static per-block tables, same hours: prices -0.3% / -3.3% of price bits (contexts row index x previous removed; the rank code
+is worse there), sizes -2.5% / -6.4% (r91), counts -3.2% / -4.7%: about 1.6% / 4.1% of the file
+(0.1+1.4+0.1 and 1.3+2.5+0.2), against 9.5% / 14.5% adaptive.
+
+Hypotheses
+H1 partly: prices are the biggest non-size stream, but larger than guessed: 29-51% of the file (Coinbase BTC 50-51%, bigger
+   than its sizes at 39-41%); times (ns + gap + offset) 8-11% on Coinbase, 16-19% on Bybit; counts 2-6%.
+H2 refuted: an adaptive model of lobpack's own price symbols saves only 0.5-5% of price bits (contexts help on Bybit, not on
+   Coinbase); lobpack's per-block Huffman is already near what its symbol alphabet allows.
+H3 partly: the book-aware model saves 12-25% of price bits: 24.8/23.6% Coinbase BTC, 12.8/12.2% Coinbase ETH, 22.3/21.5% Bybit
+   BTC, 14.5/13.3% Bybit ETH. The split is by how sparse the book is in ticks (BTC vs ETH), not by venue: on Coinbase BTC 47%
+   of rows are new prices inside gaps (12 b/row) and existing levels sit 17 levels deep on average.
+H4 held: counts gain 0-0.4% of file adaptively; static tables by previous count -3 to -6.5% of count bits.
+H5 held: the ns remainder takes all 1000 values and no model beats 10 bits; no receive-gap model beats lobpack's split
+   Huffman+raw code (best model 0.57 vs lobpack 0.54 b/row on cb_BTC_09).
+H6 refuted: the offset given the previous offset saves nothing; lobpack's per-block choice of delay or exchange step is at the
+   floor of every model tried (Bybit: 0.15-0.22 b/row, step mode).
+H7 partly: static gets most of the (tiny) count gain; for prices it gets ~40% of the adaptive gain on Coinbase BTC (rank code
+   -10.9/-9.6% of price bits, ~5% of file), ~15% on Bybit (-3.0 to -3.3%, simple contexts) and ~2% on Coinbase ETH.
+H8 held: the largest realistic gain after sizes is in prices, and on Bybit BTC and Coinbase BTC it is larger than r91's size gain.
+
+Best next engineering target
+- Static (the format's design): a rank code for prices, "levels skipped among existing levels / new price in the gap / removed",
+  with per-block tables by first row, chosen per block (it loses 3-7% on dense books, wins 10-11% on Coinbase BTC):
+  about -5% of the file on sparse-tick books. Reader cost: a replayed sorted level set per side and a walk of k levels per row
+  (mean k 5-17), so it is no longer an 8-rows-at-a-time table decode. Cheaper and venue-independent: 6 price tables by
+  (row index 1/2/3+ x previous row removed): -2 to -3% of price bits on Bybit (~1% of file), no book needed.
+- Adaptive: the book-aware price walk is the single biggest adaptive gain (3.7-12.4% of the file, vs 5.2-5.5% for r91's sizes).
+- Times and counts: nothing left worth engineering (<0.5% of file).
