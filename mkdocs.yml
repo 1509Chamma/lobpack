@@ -76,6 +76,7 @@ nav:
           - decisions/0006-snapshot-layout.md
           - decisions/0007-runtime-cpu-dispatch.md
           - decisions/0008-paged-per-order-streams.md
+          - decisions/0009-chained-delta-checkpoints.md
       - Proofs and open problems: proofs.md
   - API reference:
       - reference/index.md

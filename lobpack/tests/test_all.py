@@ -96,19 +96,26 @@ def test_itch_layout_experimental():
         pass
 
 
-def test_golden_files_still_read():
-    """the compatibility promise: files written by 0.23.0 in stable layouts read back to the same content in every later version"""
-    import os, json, hashlib, numpy as np, lobpack
+def _values_hash(d):
+    import hashlib
+    return hashlib.sha256(b''.join(k.encode() + str(np.asarray(v).dtype).encode() + np.ascontiguousarray(v).tobytes() for k, v in d.items())).hexdigest()
+
+def test_golden_files_still_read(monkeypatch):
+    """the compatibility promise: files written by 0.23.0 in stable layouts read back to the same content in every later version;
+    files marked "grid": "test" were written on the small page and checkpoint grid of _small_grid and are read with it"""
+    import json, hashlib
     G = os.path.join(os.path.dirname(__file__), 'golden'); man = json.load(open(os.path.join(G, 'MANIFEST.json')))
     for name, m in man['files'].items():
         b = open(os.path.join(G, name), 'rb').read()
         if m['kind'] == 'recording':
             out = lobpack.unpack(b); out = out.encode() if isinstance(out, str) else out
             assert hashlib.sha256(out).hexdigest() == m['sha256_of_unpacked'], name
+        elif m.get('grid') == 'test':
+            __import__('pytest').importorskip('pcodec')
+            with monkeypatch.context() as mp:
+                _small_grid(mp); assert _values_hash(lobpack.read(b)) == m['sha256_of_values'], name
         else:
-            d = lobpack.read(b)
-            h = hashlib.sha256(b''.join(k.encode() + str(np.asarray(v).dtype).encode() + np.ascontiguousarray(v).tobytes() for k, v in d.items())).hexdigest()
-            assert h == m['sha256_of_values'], name
+            assert _values_hash(lobpack.read(b)) == m['sha256_of_values'], name
 
 
 def test_itch_both_coders_read():
@@ -436,3 +443,76 @@ def test_itch_index_empty_book_at_checkpoints(monkeypatch):
     t['shares'][1::2] = 0; t['price'][1::2] = 0; t['side'][1::2] = 0
     b = lobpack.write(t, index=True); assert b'ORSK' in obf6.sections(b)
     for a, z in ((0, n), (255, 1025), (512, 513), (2999, 3000)): _same(lobpack.read(b, rows=(a, z)), {k: v[a:z] for k, v in t.items()})
+
+# ---- checkpoints stored as chained deltas (ORSK version 2)
+def _state_of(st):
+    return (st.ref, st.shares, st.price)
+
+def _truth_states(S, b):
+    """the replay state at every checkpoint, from a replay of the whole file (not from the checkpoints)"""
+    secs = obf6.sections(b); pg = S.Paged(secs[b'ORDC']); ck = S.Checkpoints(secs[b'ORSK'], pg)
+    _, _, states = S._page_states(pg.head, pg.all_streams())
+    return ck, [states[ck.event(j)] for j in range(len(ck))]
+
+def test_itch_delta_checkpoints_rebuild_every_state_exactly(monkeypatch):
+    """every checkpoint rebuilt from its chain (full, then deltas) equals the replay state, for chains of every length; range reads
+    starting at, just before and just after every checkpoint, and at the ends of chains, equal slices of a whole read"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    S = _small_grid(monkeypatch); monkeypatch.setattr(S, 'CK_SPACING', ((1_000_000, 256),)); t = _itch_small(); n = len(t['ts'])
+    sizes = {}
+    for every in (1, 2, 3, 32):
+        monkeypatch.setattr(S, 'CK_FULL_EVERY', every); b = lobpack.write(t, index=True); ck, truth = _truth_states(S, b)
+        assert ck.version == 2 and len(ck) == 11
+        assert ck.kind.tolist() == [S.KIND_DELTA if j % every else S.KIND_FULL for j in range(len(ck))]
+        for j in range(len(ck)):
+            got = ck.state(j); assert all(np.array_equal(x, y) and x.dtype == y.dtype for x, y in zip(_state_of(got), _state_of(truth[j]))), (every, j)
+            assert got.ts == truth[j].ts and got.prev_ref == truth[j].prev_ref and np.array_equal(got.pos, truth[j].pos)
+        for a, c in zip(ck.states(), truth):      # the sequential rebuild used by the write's check and two-thread reads
+            assert all(np.array_equal(x, y) for x, y in zip(_state_of(a), _state_of(c)))
+        for th in ('1', '2'):
+            monkeypatch.setenv('LOBPACK_THREADS', th); _same(lobpack.read(b), t)
+        for j in range(len(ck)):
+            e = ck.event(j)
+            for i in (e - 1, e, e + 1):
+                for w in (0, 1, 300):
+                    _same(lobpack.read(b, rows=(i, i + w)), {k: v[i:min(i + w, n)] for k, v in t.items()})
+        sizes[every] = len(obf6.sections(b)[b'ORSK'])
+    assert sizes[32] < sizes[3] < sizes[2] < sizes[1]      # deltas are smaller than full checkpoints on this book
+
+def test_itch_delta_body_edge_cases():
+    """deltas round-trip when the book empties, fills from empty, loses one order or nearly all (bitmap and gap list), and when
+    shares go up or down; a state whose survivors are not a prefix in base order is refused (the writer stores it in full)"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    from lobpack.experimental import ordc_seek as S
+    st = lambda r, sh, px: S._State(None, 0, 0, 0, None, np.array(r, np.uint64), np.array(sh, np.int32), np.array(px, np.uint32))
+    big = st(np.arange(1, 401, dtype=np.uint64) * np.uint64(7) + np.uint64(2**63), np.arange(400) % 9 + 1, 5000 + np.arange(400) % 13)
+    cases = [(st([], [], []), st([5, 9], [100, 1], [10, 12])), (big, st([], [], [])),
+             (big, st(big.ref[1:], big.shares[1:], big.price[1:])), (big, st(big.ref[::40], big.shares[::40], big.price[::40])),
+             (big, st(np.r_[big.ref[:100], np.array([2**64 - 1, 3], np.uint64)], np.r_[big.shares[:100] + np.arange(100) % 3 - 1, [7, 0]], np.r_[big.price[:100], [1, 2**32 - 1]])),
+             (big, big)]
+    flags = set()
+    for base, tgt in cases:
+        d = S._delta_body(base, tgt); flags.add(d[0] & (S.D_GONE_BITMAP | S.D_GONE_GAPS))
+        got = S._delta_back(_state_of(base), d, len(tgt.ref))
+        assert all(np.array_equal(x, y) and x.dtype == y.dtype for x, y in zip(got, _state_of(tgt)))
+        with pytest.raises(ValueError): S._delta_back(_state_of(base), d, len(tgt.ref) + 1)
+        with pytest.raises(ValueError): S._delta_back(_state_of(base), d + b'\0', len(tgt.ref))
+    assert flags == {0, S.D_GONE_BITMAP, S.D_GONE_GAPS}
+    assert S._delta_body(big, st(big.ref[::-1], big.shares[::-1], big.price[::-1])) is None
+    assert S._delta_body(big, st(big.ref, big.shares, big.price + 1)) is None
+    for bad in (b'', bytes([16]), bytes([S.D_GONE_BITMAP | S.D_GONE_GAPS]), bytes([S.D_GONE_BITMAP]) + b'\xff' * 50 + b'\x01'):
+        with pytest.raises(ValueError): S._delta_back(_state_of(big), bad, 0)
+
+def test_itch_checkpoint_version_1_still_reads(monkeypatch):
+    """a file with full checkpoints only (ORSK version 1, written before deltas) gives the same whole reads and range reads"""
+    pytest = __import__('pytest'); pytest.importorskip('pcodec')
+    S = _small_grid(monkeypatch); t = _itch_small(); n = len(t['ts'])
+    b = open(os.path.join(HERE, 'golden', 'itch_v3_orsk1_small_grid.obf'), 'rb').read(); secs = obf6.sections(b)
+    ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])); assert ck.version == 1 and (ck.kind == S.KIND_FULL).all() and len(ck) == 5
+    for th in ('1', '2'):
+        monkeypatch.setenv('LOBPACK_THREADS', th); _same(lobpack.read(b), t)
+    S.verify(secs[b'ORDC'], secs[b'ORSK'])
+    for i in (0, 511, 512, 513, 1500, 2559, 2560, 2999):
+        _same(lobpack.read(b, rows=(i, i + 700)), {k: v[i:min(i + 700, n)] for k, v in t.items()})
+    bad = bytearray(secs[b'ORSK']); bad[0] = 3
+    with pytest.raises(ValueError, match='version 3'): S.Checkpoints(bytes(bad), S.Paged(secs[b'ORDC']))

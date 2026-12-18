@@ -24,13 +24,16 @@ def samples():
     try:
         out.append(lobpack.write(t, coder='pcodec'))
         small_grid(); out.append(lobpack.write(t, index=True))      # paged streams, seek table and checkpoints (section ORSK)
+        out.append(open(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'golden', 'itch_v3_orsk1_small_grid.obf'), 'rb').read())
     except ImportError: pass
     return out
 
 def small_grid():
-    """pages of 128 events and checkpoints every 512, so the 3,000-event sample has 24 pages and 5 checkpoints to damage"""
+    """pages of 128 events and checkpoints every 256, a full one every 4, so the 3,000-event sample has 24 pages and 11 checkpoints
+    (3 full, 8 deltas) to damage"""
     from lobpack.experimental import ordc_seek as S
-    S.PAGE_EVENTS, S.CHUNK_EVENTS, S.PAGES_PER_CHUNK, S.CK_GRID, S.CK_SPACING = 128, 512, 4, 512, ((1_000_000, 512),)
+    S.PAGE_EVENTS, S.CHUNK_EVENTS, S.PAGES_PER_CHUNK, S.CK_GRID, S.CK_SPACING = 128, 512, 4, 256, ((1_000_000, 256),)
+    S.CK_FULL_EVERY = 4
 
 def read_some(b, r):
     """a whole read, then for files with a seek table a row range and a time range (the parts a range read touches). Each read
@@ -46,15 +49,17 @@ def read_some(b, r):
         except ValueError as e: refused = refused or e
     if refused: raise refused
 
-def damage_and_reseal(buf, r):
-    """damage the payload of one block or section, then recompute the checksums that cover it, so that the decoder itself
-    sees the damaged bytes (a file damaged on purpose would look like this)"""
+def damage_and_reseal(buf, r, tag=None):
+    """damage the payload of one block or section (only sections tagged tag, if given), then recompute the checksums that cover
+    it, so that the decoder itself sees the damaged bytes (a file damaged on purpose would look like this)"""
     b = bytearray(buf); k = struct.unpack_from('<I', b, 4)[0]; hl = 8 + 32 * k; o = hl + 8
     parts = []                                                   # (kind, start, end, index)
     for i in range(k):
         ln = struct.unpack_from('<q', b, 8 + 32 * i + 8)[0]; parts.append(('block', o, o + ln, i)); o += ln
     while o + 20 <= len(b):
         ln = struct.unpack_from('<Q', b, o + 4)[0]; parts.append(('section', o + 12, o + 12 + ln, o)); o += 20 + ln
+    if tag is not None:
+        parts = [p for p in parts if p[0] == 'section' and bytes(b[p[3]:p[3] + 4]) == tag]
     kind, s, e, i = r.choice(parts)
     if e <= s: return bytes(b)
     for _ in range(r.randint(1, 6)):
@@ -76,11 +81,13 @@ def _read(b, r):
     except ValueError: return False
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--rounds', type=int, default=1000); ap.add_argument('--reseal', action='store_true', help='recompute checksums after damaging, so the decoders see the damage'); a = ap.parse_args()
-    files = samples(); r = random.Random(1); ok = bad = 0
+    ap = argparse.ArgumentParser(); ap.add_argument('--rounds', type=int, default=1000); ap.add_argument('--reseal', action='store_true', help='recompute checksums after damaging, so the decoders see the damage')
+    ap.add_argument('--section', help='with --reseal: damage only this section (e.g. ORSK) of the files that have it'); a = ap.parse_args()
+    tag = a.section.encode() if a.section else None
+    files = [f for f in samples() if tag is None or tag in f]; r = random.Random(1); ok = bad = 0
     for i in range(a.rounds):
         if a.reseal:
-            b = damage_and_reseal(r.choice(files), r)
+            b = damage_and_reseal(r.choice(files), r, tag)
             if _read(b, r): ok += 1
             else: bad += 1
             continue

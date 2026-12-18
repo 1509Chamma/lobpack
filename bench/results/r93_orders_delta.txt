@@ -1,0 +1,601 @@
+Round 93 (engineering): replay checkpoints of the per-order index stored as chained deltas (ORSK version 2).
+Branch feat/orders-delta-checkpoints against feat/orders-seek (pull request #6, full checkpoints, ORSK version 1), the baseline
+built side by side as lobpack_base from that branch's head. Script: bench/orders_delta.py in the branch (helpers from
+bench/orders_seek.py); raw per-run times in r93_orders_delta.json (run A). Hot runs (file bytes in memory), paired: every round
+runs every variant once in a rotating order, and range reads run every variant on the same random target, rotating the order
+from target to target; medians with 95% bootstrap intervals of the median and of the per-round paired difference. Every range
+read and every whole read was checked equal to the input (a slice of it for range reads). Stocks as round 90: QQQ (locate 6449)
+and AA (2) through bench/harness.itch_table; AAPL (bench/proto/r87/ev/14.ev, ~39,600 live orders, the deepest book available);
+A (1, 86,743 events, ~180 live orders, thin). Variants: "no index" (default write), "full (base)" (pull request #6, index=True),
+"delta/P" (this branch, index=True, a full checkpoint every P checkpoints; 32 is the shipped default).
+
+MACHINE LOAD (read this first). 2 cores, shared with a portability agent and a research agent that take no timings but do use CPU.
+ Run A (20:25-20:29 UTC): 1-minute load 1.01-1.13 throughout, i.e. this benchmark's own process and little else; this is the run
+   the summary quotes. It ran the reader before one last micro-change (pcodec.standalone imported once instead of per column, and
+   one fewer copy per column), which the profile below puts at about 3% of a QQQ chain rebuild.
+ Run B (20:30-20:32 UTC, the final code): QQQ ran at load 0.67-1.6; from AA on, other agents' jobs (a byte-identity build check,
+   a test suite and a recording replay) held one to two cores (load 1.73-2.32). B's QQQ agrees with A (delta/32 range reads
+   +0.33-0.42 ms vs full, A +0.40-0.51); B's AA, AAPL and A timings are noisy (AAPL p95 up to 23 ms, A writes 16-53 ms) and are
+   kept only as the raw record. B's two-thread whole reads of QQQ are no faster than one thread: a core was busy.
+ Run 0 (20:22-20:25 UTC, load 0.76-0.97): the reader before the pooled chain (_Chain), which applied each delta to whole arrays.
+   It is the paired evidence for that change: AAPL delta/32 range reads +0.91-0.96 ms vs full in run 0, +0.67-0.82 ms in run A;
+   rebuilding one checkpoint 2.14 ms median (3.54 max) in run 0, 1.99 (2.92) in run A. A development profile (20 repetitions of
+   rebuilding AAPL's last checkpoint, one full body and 11 deltas, not paired) gave 3.26 ms before and 2.53 ms after.
+
+SUMMARY (run A)
+ Size. index=True vs the default file, and the checkpoint section alone (default writes are byte-identical to the baseline):
+                full checkpoints (PR #6)        delta/32 (this branch)          delta/16           delta/8
+   QQQ          +10.36%  ORSK 3.280 bits/ev     +0.74%  ORSK 0.286 bits/ev      +1.15% (0.414)     +1.78% (0.609)
+   AA           +1.05%   0.315                  +0.62%  0.175                   +0.62% (0.175)     +0.66% (0.188)
+   AAPL         +20.21%  8.172                  +0.45%  0.994                   +0.45% (0.994)     +2.26% (1.651)
+   A            +0.45%   0.139                  +0.44%  0.135                   +0.44% (0.135)     +0.44% (0.135)
+   The checkpoint section shrinks to 8.7% (QQQ), 12.2% (AAPL), 55% (AA) and 97% (A: one full checkpoint and one delta) of its
+   size with full checkpoints, as round 87 found (thin books gain little, deep books almost all). AAPL's whole file with the index is now within 0.45% of the plain file because
+   the paged streams are 0.11 bits/event smaller than version 2's (round 90). QQQ has 52 checkpoints (full ones at 0 and 32), the
+   others 12 or 2, so only QQQ can tell the periods 16 and 32 apart.
+ Range reads, 1 thread, 200 random targets per kind, median / p95 ms; the difference is the paired median vs full checkpoints:
+   QQQ   1 s    full 7.44 / 9.00   delta/32 7.95 / 9.91 (+0.51 [+0.40, +0.63])   delta/16 7.38 (-0.07 [-0.14, +0.06])   delta/8 7.31 (-0.19)
+         1 min  full 8.20 / 9.89   delta/32 8.69 / 10.32 (+0.50 [+0.35, +0.63])  delta/16 8.22 (-0.01 [-0.14, +0.13])   delta/8 8.04 (-0.29)
+         event  full 6.95 / 8.11   delta/32 7.27 / 8.77 (+0.40 [+0.27, +0.51])   delta/16 6.94 (+0.02 [-0.06, +0.11])   delta/8 6.77 (-0.11)
+         deltas applied per read (delta/32): median 10-12, max 31. Whole read (no index, 1 thread) 113.5 ms: delta/32 is 13-16x faster.
+   AAPL  1 s    full 6.91 / 9.30   delta/32 7.42 / 10.43 (+0.67 [+0.50, +0.79])
+         1 min  full 6.97 / 9.19   delta/32 7.55 / 10.44 (+0.74 [+0.62, +0.88])
+         event  full 6.54 / 8.27   delta/32 7.26 / 9.49 (+0.82 [+0.61, +0.94])
+         deltas applied: median 4-5, max 11. Whole read 66.2 ms: delta/32 8.8-9.1x faster. (delta/16 = delta/32 here; delta/8 +0.29-0.33)
+   AA    1 s    full 1.57 / 2.02   delta/32 1.86 / 2.36 (+0.26 [+0.23, +0.29])
+         1 min  full 1.92 / 2.23   delta/32 2.16 / 2.63 (+0.30 [+0.26, +0.32])
+         event  full 1.58 / 1.85   delta/32 1.81 / 2.15 (+0.28 [+0.26, +0.30])
+         deltas applied: median 4-5, max 11. Whole read 11.65 ms: delta/32 5.4-6.4x faster. (delta/8 +0.16-0.19)
+   A     every kind +0.06-0.07 ms on 1.06-1.29 ms (one delta at most); whole read 2.45 ms: 1.8-2.1x faster.
+   Rebuilding one checkpoint from the file (median / max over checkpoints): QQQ 0.81 / 1.82 ms vs 0.13 / 0.17 full; AAPL
+   1.99 / 2.92 vs 0.70 / 0.87; AA 0.21 / 0.34 vs 0.02 / 0.06; A 0.06 / 0.07 vs 0.03 / 0.04. The cost is per delta (about 55 us on
+   QQQ: four to six Pcodec calls and some numpy work each), not per order.
+ Whole reads of index files, delta/32 vs full checkpoints: no difference beyond noise except AAPL on two threads (+1.15 ms
+   [+0.45, +3.01], the two-thread read rebuilds the middle checkpoint from its chain) and QQQ on one thread (-0.53 [-0.76, -0.25]).
+   Against the plain file: one thread QQQ +3.7 ms (+3%), AAPL +2.0 (+3%), AA +0.44 (+4%), A +0.37 (+15%); two threads QQQ +16.4 ms
+   (+25%, [+14.0, +18.7]), AAPL +8.9 (+22%), AA +0.40 (+3%), A +0.39 (+16%). These are pull request #6's costs of paged streams,
+   unchanged by deltas.
+ Writes (include the read-back check, which now rebuilds every checkpoint from the written bytes), delta/32 vs full: QQQ -25 ms
+   [-31, -9] and -8 [-34, +37] on one and two threads, AAPL -34 [-52, +38] and -16 [-26, -6], AA +2.0 [+0.9, +5.2] and +6.0
+   [+0.4, +10.8], A +0.0 [-0.8, +0.8] and +0.8 [+0.4, +1.9]: deltas cost about what full checkpoints cost to write. Against the
+   plain file: QQQ +206 ms (+26%) / +219 (+37%), AAPL +66 (+13%) / +107 (+29%), AA +30 (+41%) / +30 (+48%), A +8 (+48%) / +9 (+54%).
+
+PERIOD OF FULL CHECKPOINTS. Every 8, 16 or 32. On QQQ, 16 instead of 32 costs +0.41% of the file and saves 0.4-0.5 ms per range
+ read (5-6%, back to the cost of full checkpoints); 8 costs +1.04% and is 0.1-0.3 ms faster than full checkpoints. On AAPL, 8
+ instead of 32 costs +1.81% of the file and saves 0.4-0.5 ms. Shipped: 32 (the research rule), because the size is what decides
+ whether the index can be the default; 16 is the alternative if range-read latency on deep many-checkpoint files matters more.
+
+COULD THE INDEX BE THE DEFAULT? (evidence only; the decision is the reviewer's)
+ Candidate rule: write the index by default when the table has at least 2^20 events (about a million; files of about 4 MB or more),
+ keep index=False possible, and leave smaller tables opt-in.
+ For it: on QQQ (3.4M events) and AAPL (1.7M) the index costs 0.74% and 0.45% of the file and makes a one-second, one-minute or
+ single-event read 9-16x faster than a whole read; one-thread whole reads cost 3% more.
+ Against it: writes are 13-37% slower (the read-back check replays every checkpoint segment, and paged streams take one Pcodec call
+ per page), and two-thread whole reads of index files are 22-25% slower than of plain files (round 90: one Pcodec call per page
+ under the GIL). A default flip would make the commonest whole read of large files slower until that is fixed.
+ Below the line: AA (395k events) gains 5-6x on range reads for 0.62% of the file but writes are 41% slower; A (87k) gains only
+ 2x. A looser rule of 2^18 events would include AA.
+
+RAW LOGS
+
+---- run A (quoted above)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['1.01', '0.90', '0.93'], 2026-12-18T20:25:45Z
+baseline /tmp/od/base/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/orders-delta/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events, mean live orders at checkpoints 6601, full ones at [0, 32]
+size  no index       13,421,149 B   31.131 bits/event    +0.00% vs no index
+size  full (base)    14,811,521 B   34.356 bits/event   +10.36% vs no index  ORSK 1,414,171 B = 3.2802 bits/event
+size  delta/8        13,659,942 B   31.685 bits/event    +1.78% vs no index    -7.77% vs full  ORSK 262,592 B = 0.6091 bits/event
+size  delta/16       13,575,626 B   31.489 bits/event    +1.15% vs no index    -8.34% vs full  ORSK 178,276 B = 0.4135 bits/event
+size  delta/32       13,520,814 B   31.362 bits/event    +0.74% vs no index    -8.71% vs full  ORSK 123,464 B = 0.2864 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.134 ms, max 0.166 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.814 ms, max 1.817 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.08', '0.92', '0.93'], after ['1.08', '0.93', '0.93']):
+  no index     median   113.51 ms [95% CI 112.78-114.10]
+  full (base)  median   117.35 ms [95% CI 116.49-118.27]
+  delta/32     median   116.82 ms [95% CI 116.33-118.19]; vs full (base) -0.53 ms [-0.76, -0.25]; vs no index +3.71 ms [+3.13, +4.03]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.08', '0.93', '0.93'], after ['1.08', '0.93', '0.93']):
+  no index     median    65.09 ms [95% CI 64.53-66.15]
+  full (base)  median    80.15 ms [95% CI 77.87-81.69]
+  delta/32     median    81.23 ms [95% CI 80.12-83.36]; vs full (base) +1.70 ms [-1.63, +5.60]; vs no index +16.40 ms [+14.01, +18.66]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.08', '0.93', '0.93'], after ['1.06', '0.93', '0.93']):
+  no index     median    805.7 ms, min 799.1, max 808.8
+  full (base)  median   1039.1 ms, min 1019.6, max 1039.7
+  delta/32     median   1011.8 ms, min 1008.6, max 1023.6; vs full (base) -24.6 ms [-30.7, -8.6]; vs no index +206.1 ms [+202.2, +222.1]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.06', '0.93', '0.93'], after ['1.13', '0.95', '0.94']):
+  no index     median    595.1 ms, min 582.6, max 615.9
+  full (base)  median    834.2 ms, min 821.2, max 856.0
+  delta/32     median    821.7 ms, min 813.8, max 870.9; vs full (base) -8.2 ms [-34.3, +36.6]; vs no index +218.6 ms [+203.5, +276.0]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 113.51 ms (median of 15); load before ['1.13', '0.95', '0.94']:
+  1 s: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    7.442 ms, p95    8.996  (whole read / median  15.3x)
+    delta/8      median    7.305 ms, p95    8.969  (whole read / median  15.5x); vs full -0.188 ms [-0.217, -0.152]
+    delta/16     median    7.383 ms, p95    9.035  (whole read / median  15.4x); vs full -0.070 ms [-0.143, +0.056]
+    delta/32     median    7.946 ms, p95    9.914  (whole read / median  14.3x); vs full +0.509 ms [+0.401, +0.629]
+  1 min: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    8.196 ms, p95    9.888  (whole read / median  13.8x)
+    delta/8      median    8.038 ms, p95    9.731  (whole read / median  14.1x); vs full -0.288 ms [-0.334, -0.216]
+    delta/16     median    8.220 ms, p95    9.937  (whole read / median  13.8x); vs full -0.006 ms [-0.141, +0.130]
+    delta/32     median    8.688 ms, p95   10.323  (whole read / median  13.1x); vs full +0.497 ms [+0.346, +0.632]
+  single event: deltas applied (delta/32) median 10, max 31; all reads equal to slices
+    full (base)  median    6.948 ms, p95    8.111  (whole read / median  16.3x)
+    delta/8      median    6.772 ms, p95    8.051  (whole read / median  16.8x); vs full -0.107 ms [-0.194, -0.032]
+    delta/16     median    6.942 ms, p95    8.291  (whole read / median  16.4x); vs full +0.018 ms [-0.063, +0.108]
+    delta/32     median    7.266 ms, p95    8.773  (whole read / median  15.6x); vs full +0.399 ms [+0.267, +0.512]
+
+== 2: 394,502 events, 12 checkpoints every 32768 events, mean live orders at checkpoints 272, full ones at [0]
+size  no index        1,593,477 B   32.314 bits/event    +0.00% vs no index
+size  full (base)     1,610,245 B   32.654 bits/event    +1.05% vs no index  ORSK 15,538 B = 0.3151 bits/event
+size  delta/8         1,603,983 B   32.527 bits/event    +0.66% vs no index    -0.39% vs full  ORSK 9,276 B = 0.1881 bits/event
+size  delta/16        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+size  delta/32        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.024 ms, max 0.058 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.208 ms, max 0.340 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.08', '0.95', '0.94'], after ['1.08', '0.95', '0.94']):
+  no index     median    11.65 ms [95% CI 11.52-11.96]
+  full (base)  median    12.08 ms [95% CI 12.03-12.22]
+  delta/32     median    12.00 ms [95% CI 11.93-12.37]; vs full (base) -0.01 ms [-0.11, +0.22]; vs no index +0.44 ms [+0.34, +0.56]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.08', '0.95', '0.94'], after ['1.08', '0.95', '0.94']):
+  no index     median    11.51 ms [95% CI 11.47-11.59]
+  full (base)  median    12.00 ms [95% CI 11.88-12.15]
+  delta/32     median    11.95 ms [95% CI 11.84-12.09]; vs full (base) +0.03 ms [-0.10, +0.08]; vs no index +0.40 ms [+0.27, +0.54]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.08', '0.95', '0.94'], after ['1.08', '0.96', '0.94']):
+  no index     median     73.8 ms, min 64.7, max 80.2
+  full (base)  median    101.9 ms, min 92.8, max 106.0
+  delta/32     median    104.9 ms, min 95.5, max 109.4; vs full (base) +2.0 ms [+0.9, +5.2]; vs no index +30.1 ms [+29.0, +32.7]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.08', '0.96', '0.94'], after ['1.08', '0.96', '0.94']):
+  no index     median     62.0 ms, min 56.6, max 63.0
+  full (base)  median     87.1 ms, min 78.9, max 91.3
+  delta/32     median     90.3 ms, min 84.8, max 102.4; vs full (base) +6.0 ms [+0.4, +10.8]; vs no index +29.5 ms [+24.9, +39.0]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 11.65 ms (median of 15); load before ['1.08', '0.96', '0.94']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    1.570 ms, p95    2.016  (whole read / median   7.4x)
+    delta/8      median    1.753 ms, p95    2.246  (whole read / median   6.6x); vs full +0.159 ms [+0.132, +0.182]
+    delta/16     median    1.855 ms, p95    2.400  (whole read / median   6.3x); vs full +0.262 ms [+0.226, +0.299]
+    delta/32     median    1.855 ms, p95    2.362  (whole read / median   6.3x); vs full +0.258 ms [+0.229, +0.287]
+  1 min: deltas applied (delta/32) median 5, max 10; all reads equal to slices
+    full (base)  median    1.923 ms, p95    2.225  (whole read / median   6.1x)
+    delta/8      median    2.053 ms, p95    2.554  (whole read / median   5.7x); vs full +0.187 ms [+0.164, +0.198]
+    delta/16     median    2.137 ms, p95    2.625  (whole read / median   5.5x); vs full +0.280 ms [+0.250, +0.308]
+    delta/32     median    2.155 ms, p95    2.632  (whole read / median   5.4x); vs full +0.295 ms [+0.261, +0.323]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    1.577 ms, p95    1.846  (whole read / median   7.4x)
+    delta/8      median    1.695 ms, p95    2.072  (whole read / median   6.9x); vs full +0.159 ms [+0.132, +0.190]
+    delta/16     median    1.809 ms, p95    2.157  (whole read / median   6.4x); vs full +0.285 ms [+0.258, +0.306]
+    delta/32     median    1.813 ms, p95    2.151  (whole read / median   6.4x); vs full +0.282 ms [+0.260, +0.302]
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events, mean live orders at checkpoints 39578, full ones at [0]
+size  no index        7,520,361 B   36.317 bits/event    +0.00% vs no index
+size  full (base)     9,040,324 B   43.657 bits/event   +20.21% vs no index  ORSK 1,692,155 B = 8.1717 bits/event
+size  delta/8         7,689,952 B   37.136 bits/event    +2.26% vs no index   -14.94% vs full  ORSK 341,783 B = 1.6505 bits/event
+size  delta/16        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+size  delta/32        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.704 ms, max 0.867 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 1.989 ms, max 2.918 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.07', '0.96', '0.95'], after ['1.07', '0.96', '0.95']):
+  no index     median    66.17 ms [95% CI 66.07-66.82]
+  full (base)  median    68.34 ms [95% CI 68.03-69.25]
+  delta/32     median    67.98 ms [95% CI 67.58-68.30]; vs full (base) -0.35 ms [-1.03, -0.29]; vs no index +1.99 ms [+1.15, +2.13]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.07', '0.96', '0.95'], after ['1.06', '0.96', '0.95']):
+  no index     median    41.31 ms [95% CI 39.97-42.27]
+  full (base)  median    48.54 ms [95% CI 46.81-49.69]
+  delta/32     median    50.14 ms [95% CI 48.33-52.04]; vs full (base) +1.15 ms [+0.45, +3.01]; vs no index +8.94 ms [+7.69, +10.03]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.06', '0.96', '0.95'], after ['1.13', '0.98', '0.95']):
+  no index     median    517.7 ms, min 470.2, max 520.4
+  full (base)  median    591.3 ms, min 540.6, max 620.1
+  delta/32     median    579.0 ms, min 521.1, max 600.4; vs full (base) -33.7 ms [-52.0, +38.4]; vs no index +66.3 ms [+2.4, +108.8]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.13', '0.98', '0.95'], after ['1.12', '0.98', '0.95']):
+  no index     median    367.7 ms, min 342.1, max 554.2
+  full (base)  median    500.8 ms, min 484.9, max 597.6
+  delta/32     median    478.4 ms, min 470.7, max 581.3; vs full (base) -16.3 ms [-26.0, -6.4]; vs no index +107.1 ms [+27.1, +136.4]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 66.17 ms (median of 15); load before ['1.12', '0.98', '0.95']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    6.908 ms, p95    9.300  (whole read / median   9.6x)
+    delta/8      median    7.294 ms, p95    9.851  (whole read / median   9.1x); vs full +0.292 ms [+0.198, +0.446]
+    delta/16     median    7.676 ms, p95   10.668  (whole read / median   8.6x); vs full +0.720 ms [+0.503, +0.846]
+    delta/32     median    7.421 ms, p95   10.425  (whole read / median   8.9x); vs full +0.672 ms [+0.498, +0.792]
+  1 min: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    6.971 ms, p95    9.185  (whole read / median   9.5x)
+    delta/8      median    7.392 ms, p95    9.692  (whole read / median   9.0x); vs full +0.313 ms [+0.167, +0.421]
+    delta/16     median    7.640 ms, p95   10.575  (whole read / median   8.7x); vs full +0.831 ms [+0.642, +1.010]
+    delta/32     median    7.548 ms, p95   10.442  (whole read / median   8.8x); vs full +0.736 ms [+0.619, +0.880]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    6.540 ms, p95    8.267  (whole read / median  10.1x)
+    delta/8      median    6.766 ms, p95    9.203  (whole read / median   9.8x); vs full +0.332 ms [+0.260, +0.497]
+    delta/16     median    7.201 ms, p95    9.494  (whole read / median   9.2x); vs full +0.770 ms [+0.599, +0.984]
+    delta/32     median    7.256 ms, p95    9.488  (whole read / median   9.1x); vs full +0.815 ms [+0.613, +0.941]
+
+== 1: 86,743 events, 2 checkpoints every 32768 events, mean live orders at checkpoints 178, full ones at [0]
+size  no index          394,090 B   36.346 bits/event    +0.00% vs no index
+size  full (base)       395,866 B   36.509 bits/event    +0.45% vs no index  ORSK 1,509 B = 0.1392 bits/event
+size  delta/8           395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/16          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/32          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.031 ms, max 0.036 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.059 ms, max 0.071 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.08', '0.98', '0.95'], after ['1.08', '0.98', '0.95']):
+  no index     median     2.45 ms [95% CI 2.43-2.47]
+  full (base)  median     2.83 ms [95% CI 2.81-2.83]
+  delta/32     median     2.83 ms [95% CI 2.81-2.85]; vs full (base) +0.01 ms [-0.03, +0.04]; vs no index +0.37 ms [+0.36, +0.45]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.08', '0.98', '0.95'], after ['1.08', '0.98', '0.95']):
+  no index     median     2.43 ms [95% CI 2.40-2.47]
+  full (base)  median     2.85 ms [95% CI 2.82-2.86]
+  delta/32     median     2.83 ms [95% CI 2.79-2.84]; vs full (base) -0.01 ms [-0.06, +0.02]; vs no index +0.39 ms [+0.34, +0.44]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.08', '0.98', '0.95'], after ['1.08', '0.98', '0.95']):
+  no index     median     16.4 ms, min 16.1, max 17.6
+  full (base)  median     24.2 ms, min 23.7, max 25.1
+  delta/32     median     24.2 ms, min 23.9, max 25.0; vs full (base) +0.0 ms [-0.8, +0.8]; vs no index +7.8 ms [+7.1, +8.4]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.08', '0.98', '0.95'], after ['1.08', '0.98', '0.95']):
+  no index     median     16.6 ms, min 16.1, max 18.8
+  full (base)  median     24.2 ms, min 23.6, max 26.0
+  delta/32     median     25.0 ms, min 24.4, max 26.6; vs full (base) +0.8 ms [+0.4, +1.9]; vs no index +8.9 ms [+8.1, +9.0]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 2.45 ms (median of 15); load before ['1.08', '0.98', '0.95']:
+  1 s: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.235 ms, p95    1.710  (whole read / median   2.0x)
+    delta/8      median    1.317 ms, p95    1.750  (whole read / median   1.9x); vs full +0.069 ms [+0.058, +0.083]
+    delta/16     median    1.320 ms, p95    1.770  (whole read / median   1.9x); vs full +0.058 ms [+0.051, +0.072]
+    delta/32     median    1.316 ms, p95    1.783  (whole read / median   1.9x); vs full +0.070 ms [+0.060, +0.082]
+  1 min: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.292 ms, p95    1.762  (whole read / median   1.9x)
+    delta/8      median    1.381 ms, p95    1.846  (whole read / median   1.8x); vs full +0.065 ms [+0.051, +0.078]
+    delta/16     median    1.390 ms, p95    1.883  (whole read / median   1.8x); vs full +0.067 ms [+0.056, +0.082]
+    delta/32     median    1.357 ms, p95    1.854  (whole read / median   1.8x); vs full +0.068 ms [+0.059, +0.079]
+  single event: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.057 ms, p95    1.487  (whole read / median   2.3x)
+    delta/8      median    1.154 ms, p95    1.643  (whole read / median   2.1x); vs full +0.065 ms [+0.052, +0.078]
+    delta/16     median    1.161 ms, p95    1.600  (whole read / median   2.1x); vs full +0.072 ms [+0.056, +0.081]
+    delta/32     median    1.139 ms, p95    1.589  (whole read / median   2.1x); vs full +0.053 ms [+0.042, +0.076]
+
+load at the end ['1.08', '0.98', '0.95']
+
+---- run B (final code; other agents' jobs from AA on, see MACHINE LOAD)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['0.67', '0.77', '0.87'], 2026-12-18T20:30:00Z
+baseline /tmp/od/base/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/orders-delta/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events, mean live orders at checkpoints 6601, full ones at [0, 32]
+size  no index       13,421,149 B   31.131 bits/event    +0.00% vs no index
+size  full (base)    14,811,521 B   34.356 bits/event   +10.36% vs no index  ORSK 1,414,171 B = 3.2802 bits/event
+size  delta/8        13,659,942 B   31.685 bits/event    +1.78% vs no index    -7.77% vs full  ORSK 262,592 B = 0.6091 bits/event
+size  delta/16       13,575,626 B   31.489 bits/event    +1.15% vs no index    -8.34% vs full  ORSK 178,276 B = 0.4135 bits/event
+size  delta/32       13,520,814 B   31.362 bits/event    +0.74% vs no index    -8.71% vs full  ORSK 123,464 B = 0.2864 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.127 ms, max 0.169 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.777 ms, max 1.757 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['0.95', '0.83', '0.89'], after ['1.03', '0.85', '0.90']):
+  no index     median   112.54 ms [95% CI 111.92-113.13]
+  full (base)  median   116.42 ms [95% CI 115.65-118.71]
+  delta/32     median   116.49 ms [95% CI 115.95-116.95]; vs full (base) -0.59 ms [-2.21, +0.23]; vs no index +3.76 ms [+2.92, +4.59]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.03', '0.85', '0.90'], after ['1.19', '0.88', '0.91']):
+  no index     median   115.61 ms [95% CI 114.91-119.98]
+  full (base)  median   120.40 ms [95% CI 119.09-123.07]
+  delta/32     median   120.12 ms [95% CI 119.66-122.17]; vs full (base) +0.66 ms [-2.37, +1.77]; vs no index +4.62 ms [+3.57, +5.67]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.19', '0.88', '0.91'], after ['1.32', '0.92', '0.92']):
+  no index     median    772.5 ms, min 690.0, max 777.1
+  full (base)  median    998.9 ms, min 987.4, max 1004.5
+  delta/32     median    996.3 ms, min 972.3, max 1006.6; vs full (base) -4.4 ms [-22.0, +13.5]; vs no index +219.2 ms [+206.2, +310.9]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.32', '0.92', '0.92'], after ['1.62', '1.01', '0.95']):
+  no index     median    729.8 ms, min 710.9, max 829.1
+  full (base)  median   1002.4 ms, min 972.2, max 1012.8
+  delta/32     median    999.8 ms, min 901.8, max 1014.2; vs full (base) -12.1 ms [-102.7, +27.6]; vs no index +206.4 ms [+171.6, +284.4]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 112.54 ms (median of 15); load before ['1.62', '1.01', '0.95']:
+  1 s: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    7.248 ms, p95    8.604  (whole read / median  15.5x)
+    delta/8      median    7.124 ms, p95    8.698  (whole read / median  15.8x); vs full -0.106 ms [-0.154, -0.034]
+    delta/16     median    7.319 ms, p95    8.780  (whole read / median  15.4x); vs full +0.068 ms [-0.034, +0.168]
+    delta/32     median    7.708 ms, p95    9.347  (whole read / median  14.6x); vs full +0.424 ms [+0.297, +0.535]
+  1 min: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    6.993 ms, p95    8.599  (whole read / median  16.1x)
+    delta/8      median    6.968 ms, p95    8.330  (whole read / median  16.2x); vs full -0.076 ms [-0.154, +0.015]
+    delta/16     median    7.110 ms, p95    8.779  (whole read / median  15.8x); vs full +0.105 ms [-0.031, +0.179]
+    delta/32     median    7.361 ms, p95    9.313  (whole read / median  15.3x); vs full +0.392 ms [+0.249, +0.491]
+  single event: deltas applied (delta/32) median 10, max 31; all reads equal to slices
+    full (base)  median    6.132 ms, p95    7.495  (whole read / median  18.4x)
+    delta/8      median    6.102 ms, p95    7.372  (whole read / median  18.4x); vs full +0.037 ms [-0.055, +0.091]
+    delta/16     median    6.301 ms, p95    7.662  (whole read / median  17.9x); vs full +0.153 ms [+0.059, +0.268]
+    delta/32     median    6.536 ms, p95    8.185  (whole read / median  17.2x); vs full +0.327 ms [+0.185, +0.429]
+
+== 2: 394,502 events, 12 checkpoints every 32768 events, mean live orders at checkpoints 272, full ones at [0]
+size  no index        1,593,477 B   32.314 bits/event    +0.00% vs no index
+size  full (base)     1,610,245 B   32.654 bits/event    +1.05% vs no index  ORSK 15,538 B = 0.3151 bits/event
+size  delta/8         1,603,983 B   32.527 bits/event    +0.66% vs no index    -0.39% vs full  ORSK 9,276 B = 0.1881 bits/event
+size  delta/16        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+size  delta/32        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.024 ms, max 0.053 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.197 ms, max 0.313 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.73', '1.07', '0.97'], after ['1.73', '1.07', '0.97']):
+  no index     median    10.26 ms [95% CI 10.10-10.40]
+  full (base)  median    10.98 ms [95% CI 10.90-11.18]
+  delta/32     median    10.91 ms [95% CI 10.85-11.02]; vs full (base) -0.09 ms [-0.18, +0.00]; vs no index +0.66 ms [+0.60, +0.74]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.73', '1.07', '0.97'], after ['1.73', '1.07', '0.97']):
+  no index     median    10.36 ms [95% CI 10.32-10.54]
+  full (base)  median    11.23 ms [95% CI 11.04-11.34]
+  delta/32     median    11.10 ms [95% CI 11.02-11.19]; vs full (base) -0.14 ms [-0.20, -0.01]; vs no index +0.71 ms [+0.51, +0.79]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['1.73', '1.07', '0.97'], after ['1.75', '1.09', '0.98']):
+  no index     median     67.9 ms, min 66.3, max 73.2
+  full (base)  median     97.3 ms, min 93.1, max 100.8
+  delta/32     median     98.0 ms, min 95.3, max 104.7; vs full (base) +2.5 ms [-1.0, +3.9]; vs no index +29.7 ms [+28.8, +31.9]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['1.75', '1.09', '0.98'], after ['1.75', '1.09', '0.98']):
+  no index     median     68.5 ms, min 65.7, max 71.0
+  full (base)  median     92.5 ms, min 91.7, max 102.8
+  delta/32     median     96.0 ms, min 92.5, max 101.4; vs full (base) +1.7 ms [+0.1, +6.8]; vs no index +27.2 ms [+25.3, +32.8]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 10.26 ms (median of 15); load before ['1.75', '1.09', '0.98']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    1.670 ms, p95    2.100  (whole read / median   6.1x)
+    delta/8      median    1.850 ms, p95    2.318  (whole read / median   5.5x); vs full +0.156 ms [+0.136, +0.190]
+    delta/16     median    1.987 ms, p95    2.486  (whole read / median   5.2x); vs full +0.267 ms [+0.248, +0.299]
+    delta/32     median    1.946 ms, p95    2.417  (whole read / median   5.3x); vs full +0.264 ms [+0.246, +0.292]
+  1 min: deltas applied (delta/32) median 5, max 10; all reads equal to slices
+    full (base)  median    1.825 ms, p95    2.095  (whole read / median   5.6x)
+    delta/8      median    1.926 ms, p95    2.351  (whole read / median   5.3x); vs full +0.152 ms [+0.128, +0.171]
+    delta/16     median    2.032 ms, p95    2.404  (whole read / median   5.1x); vs full +0.281 ms [+0.251, +0.315]
+    delta/32     median    2.027 ms, p95    2.456  (whole read / median   5.1x); vs full +0.277 ms [+0.249, +0.295]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    1.445 ms, p95    1.803  (whole read / median   7.1x)
+    delta/8      median    1.620 ms, p95    1.999  (whole read / median   6.3x); vs full +0.148 ms [+0.117, +0.168]
+    delta/16     median    1.701 ms, p95    2.082  (whole read / median   6.0x); vs full +0.264 ms [+0.239, +0.288]
+    delta/32     median    1.698 ms, p95    2.084  (whole read / median   6.0x); vs full +0.248 ms [+0.219, +0.283]
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events, mean live orders at checkpoints 39578, full ones at [0]
+size  no index        7,520,361 B   36.317 bits/event    +0.00% vs no index
+size  full (base)     9,040,324 B   43.657 bits/event   +20.21% vs no index  ORSK 1,692,155 B = 8.1717 bits/event
+size  delta/8         7,689,952 B   37.136 bits/event    +2.26% vs no index   -14.94% vs full  ORSK 341,783 B = 1.6505 bits/event
+size  delta/16        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+size  delta/32        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.719 ms, max 0.820 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 1.905 ms, max 2.884 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['1.79', '1.12', '0.99'], after ['1.80', '1.13', '1.00']):
+  no index     median    65.06 ms [95% CI 64.76-65.55]
+  full (base)  median    67.61 ms [95% CI 67.27-67.69]
+  delta/32     median    67.29 ms [95% CI 66.83-68.17]; vs full (base) -0.30 ms [-1.06, +1.02]; vs no index +2.33 ms [+2.21, +2.63]
+whole read, 2 thread(s), 15 paired rounds (load before ['1.80', '1.13', '1.00'], after ['1.80', '1.13', '1.00']):
+  no index     median    66.99 ms [95% CI 66.30-68.27]
+  full (base)  median    68.66 ms [95% CI 68.35-69.10]
+  delta/32     median    69.06 ms [95% CI 68.64-69.59]; vs full (base) +0.53 ms [-0.46, +1.24]; vs no index +2.55 ms [+1.71, +4.13]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['1.80', '1.13', '1.00'], after ['1.83', '1.16', '1.01']):
+  no index     median    496.0 ms, min 463.7, max 515.3
+  full (base)  median    581.8 ms, min 541.9, max 612.7
+  delta/32     median    564.0 ms, min 531.3, max 568.2; vs full (base) -16.3 ms [-50.8, -10.7]; vs no index +67.6 ms [+46.7, +72.3]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['1.83', '1.16', '1.01'], after ['1.86', '1.19', '1.02']):
+  no index     median    516.6 ms, min 470.4, max 536.7
+  full (base)  median    586.0 ms, min 581.9, max 598.6
+  delta/32     median    581.6 ms, min 569.4, max 586.7; vs full (base) -5.6 ms [-23.5, -0.4]; vs no index +52.9 ms [+46.0, +111.4]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 65.06 ms (median of 15); load before ['1.86', '1.19', '1.02']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    7.105 ms, p95    9.685  (whole read / median   9.2x)
+    delta/8      median    7.481 ms, p95   10.582  (whole read / median   8.7x); vs full +0.298 ms [+0.175, +0.384]
+    delta/16     median    7.812 ms, p95   11.060  (whole read / median   8.3x); vs full +0.673 ms [+0.488, +0.799]
+    delta/32     median    7.851 ms, p95   11.151  (whole read / median   8.3x); vs full +0.781 ms [+0.580, +0.961]
+  1 min: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median   13.173 ms, p95   21.340  (whole read / median   4.9x)
+    delta/8      median   14.768 ms, p95   23.104  (whole read / median   4.4x); vs full +0.436 ms [+0.192, +0.588]
+    delta/16     median   15.336 ms, p95   23.505  (whole read / median   4.2x); vs full +1.186 ms [+0.713, +1.531]
+    delta/32     median   15.284 ms, p95   23.275  (whole read / median   4.3x); vs full +1.178 ms [+0.819, +1.394]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    7.141 ms, p95   16.629  (whole read / median   9.1x)
+    delta/8      median    7.495 ms, p95   17.218  (whole read / median   8.7x); vs full +0.212 ms [+0.084, +0.364]
+    delta/16     median    7.688 ms, p95   20.210  (whole read / median   8.5x); vs full +0.522 ms [+0.363, +0.746]
+    delta/32     median    7.798 ms, p95   18.385  (whole read / median   8.3x); vs full +0.527 ms [+0.316, +0.771]
+
+== 1: 86,743 events, 2 checkpoints every 32768 events, mean live orders at checkpoints 178, full ones at [0]
+size  no index          394,090 B   36.346 bits/event    +0.00% vs no index
+size  full (base)       395,866 B   36.509 bits/event    +0.45% vs no index  ORSK 1,509 B = 0.1392 bits/event
+size  delta/8           395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/16          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/32          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.029 ms, max 0.034 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.052 ms, max 0.065 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['2.26', '1.34', '1.07'], after ['2.26', '1.34', '1.07']):
+  no index     median     2.27 ms [95% CI 2.25-2.29]
+  full (base)  median     2.60 ms [95% CI 2.59-2.64]
+  delta/32     median     2.62 ms [95% CI 2.60-2.75]; vs full (base) +0.01 ms [+0.00, +0.17]; vs no index +0.33 ms [+0.30, +0.43]
+whole read, 2 thread(s), 15 paired rounds (load before ['2.26', '1.34', '1.07'], after ['2.26', '1.34', '1.07']):
+  no index     median     2.25 ms [95% CI 2.23-2.29]
+  full (base)  median     2.62 ms [95% CI 2.60-2.71]
+  delta/32     median     2.59 ms [95% CI 2.57-2.64]; vs full (base) -0.05 ms [-0.07, -0.03]; vs no index +0.35 ms [+0.30, +0.37]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['2.26', '1.34', '1.07'], after ['2.26', '1.34', '1.07']):
+  no index     median     27.8 ms, min 15.6, max 36.3
+  full (base)  median     28.4 ms, min 22.1, max 50.4
+  delta/32     median     41.9 ms, min 22.4, max 53.4; vs full (base) +1.4 ms [+0.3, +8.8]; vs no index +6.9 ms [+0.1, +24.3]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['2.26', '1.34', '1.07'], after ['2.26', '1.34', '1.07']):
+  no index     median     32.0 ms, min 15.0, max 49.7
+  full (base)  median     24.3 ms, min 21.6, max 59.4
+  delta/32     median     43.5 ms, min 21.8, max 61.6; vs full (base) +0.2 ms [-8.5, +17.5]; vs no index +6.9 ms [-9.3, +12.3]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 2.27 ms (median of 15); load before ['2.26', '1.34', '1.07']:
+  1 s: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.283 ms, p95    5.403  (whole read / median   1.8x)
+    delta/8      median    1.347 ms, p95    5.613  (whole read / median   1.7x); vs full +0.049 ms [+0.033, +0.073]
+    delta/16     median    1.326 ms, p95    5.512  (whole read / median   1.7x); vs full +0.049 ms [+0.030, +0.066]
+    delta/32     median    1.352 ms, p95    5.658  (whole read / median   1.7x); vs full +0.054 ms [+0.035, +0.066]
+  1 min: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.350 ms, p95    5.720  (whole read / median   1.7x)
+    delta/8      median    1.475 ms, p95    5.800  (whole read / median   1.5x); vs full +0.076 ms [+0.058, +0.097]
+    delta/16     median    1.456 ms, p95    5.678  (whole read / median   1.6x); vs full +0.064 ms [+0.050, +0.081]
+    delta/32     median    1.426 ms, p95    5.767  (whole read / median   1.6x); vs full +0.069 ms [+0.050, +0.083]
+  single event: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.258 ms, p95    5.471  (whole read / median   1.8x)
+    delta/8      median    1.346 ms, p95    5.553  (whole read / median   1.7x); vs full +0.055 ms [+0.040, +0.075]
+    delta/16     median    1.290 ms, p95    5.455  (whole read / median   1.8x); vs full +0.052 ms [+0.019, +0.064]
+    delta/32     median    1.327 ms, p95    5.537  (whole read / median   1.7x); vs full +0.058 ms [+0.038, +0.083]
+
+load at the end ['2.32', '1.37', '1.08']
+
+---- run 0 (reader before the pooled chain)
+machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 2 cores, Python 3.13.18, load ['0.76', '0.85', '0.92'], 2026-12-18T20:22:30Z
+baseline /tmp/od/base/lobpack_base/__init__.py (0.28.0); branch /home/claude/wt/orders-delta/lobpack/__init__.py
+
+== 6449: 3,448,973 events, 52 checkpoints every 65536 events, mean live orders at checkpoints 6601, full ones at [0, 32]
+size  no index       13,421,149 B   31.131 bits/event    +0.00% vs no index
+size  full (base)    14,811,521 B   34.356 bits/event   +10.36% vs no index  ORSK 1,414,171 B = 3.2802 bits/event
+size  delta/8        13,659,942 B   31.685 bits/event    +1.78% vs no index    -7.77% vs full  ORSK 262,592 B = 0.6091 bits/event
+size  delta/16       13,575,626 B   31.489 bits/event    +1.15% vs no index    -8.34% vs full  ORSK 178,276 B = 0.4135 bits/event
+size  delta/32       13,520,814 B   31.362 bits/event    +0.74% vs no index    -8.71% vs full  ORSK 123,464 B = 0.2864 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.126 ms, max 0.167 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.831 ms, max 1.878 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['0.79', '0.85', '0.92'], after ['0.81', '0.86', '0.92']):
+  no index     median   112.97 ms [95% CI 112.00-113.19]
+  full (base)  median   115.18 ms [95% CI 114.59-116.23]
+  delta/32     median   115.63 ms [95% CI 115.20-115.94]; vs full (base) -0.11 ms [-0.64, +1.04]; vs no index +2.87 ms [+2.31, +3.47]
+whole read, 2 thread(s), 15 paired rounds (load before ['0.81', '0.86', '0.92'], after ['0.81', '0.86', '0.92']):
+  no index     median    66.95 ms [95% CI 65.57-68.42]
+  full (base)  median    79.30 ms [95% CI 76.77-81.74]
+  delta/32     median    79.41 ms [95% CI 78.19-81.33]; vs full (base) -0.55 ms [-1.73, +3.77]; vs no index +12.37 ms [+10.26, +14.30]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['0.81', '0.86', '0.92'], after ['0.85', '0.86', '0.92']):
+  no index     median    791.8 ms, min 785.5, max 805.6
+  full (base)  median   1017.6 ms, min 999.2, max 1022.4
+  delta/32     median   1016.6 ms, min 996.6, max 1033.5; vs full (base) -1.0 ms [-16.8, +18.6]; vs no index +218.3 ms [+204.8, +247.9]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['0.85', '0.86', '0.92'], after ['0.88', '0.87', '0.92']):
+  no index     median    599.1 ms, min 556.7, max 662.8
+  full (base)  median    843.1 ms, min 795.4, max 852.4
+  delta/32     median    821.7 ms, min 771.8, max 832.8; vs full (base) -10.3 ms [-80.6, +26.3]; vs no index +216.0 ms [+158.9, +275.1]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 112.97 ms (median of 15); load before ['0.88', '0.87', '0.92']:
+  1 s: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    7.601 ms, p95    9.718  (whole read / median  14.9x)
+    delta/8      median    7.606 ms, p95    9.249  (whole read / median  14.9x); vs full -0.229 ms [-0.329, -0.080]
+    delta/16     median    7.695 ms, p95    9.484  (whole read / median  14.7x); vs full +0.026 ms [-0.154, +0.166]
+    delta/32     median    8.083 ms, p95   10.345  (whole read / median  14.0x); vs full +0.529 ms [+0.365, +0.670]
+  1 min: deltas applied (delta/32) median 12, max 31; all reads equal to slices
+    full (base)  median    9.045 ms, p95   10.350  (whole read / median  12.5x)
+    delta/8      median    8.996 ms, p95   10.375  (whole read / median  12.6x); vs full -0.251 ms [-0.331, -0.174]
+    delta/16     median    8.914 ms, p95   10.720  (whole read / median  12.7x); vs full -0.056 ms [-0.184, +0.045]
+    delta/32     median    9.518 ms, p95   11.220  (whole read / median  11.9x); vs full +0.514 ms [+0.264, +0.608]
+  single event: deltas applied (delta/32) median 10, max 31; all reads equal to slices
+    full (base)  median    7.214 ms, p95    9.495  (whole read / median  15.7x)
+    delta/8      median    7.073 ms, p95    9.343  (whole read / median  16.0x); vs full -0.107 ms [-0.180, -0.049]
+    delta/16     median    7.200 ms, p95    9.791  (whole read / median  15.7x); vs full +0.069 ms [-0.009, +0.168]
+    delta/32     median    7.544 ms, p95    9.949  (whole read / median  15.0x); vs full +0.360 ms [+0.174, +0.461]
+
+== 2: 394,502 events, 12 checkpoints every 32768 events, mean live orders at checkpoints 272, full ones at [0]
+size  no index        1,593,477 B   32.314 bits/event    +0.00% vs no index
+size  full (base)     1,610,245 B   32.654 bits/event    +1.05% vs no index  ORSK 15,538 B = 0.3151 bits/event
+size  delta/8         1,603,983 B   32.527 bits/event    +0.66% vs no index    -0.39% vs full  ORSK 9,276 B = 0.1881 bits/event
+size  delta/16        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+size  delta/32        1,603,327 B   32.513 bits/event    +0.62% vs no index    -0.43% vs full  ORSK 8,620 B = 0.1748 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.025 ms, max 0.056 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.226 ms, max 0.355 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['0.92', '0.88', '0.93'], after ['0.92', '0.88', '0.93']):
+  no index     median    11.24 ms [95% CI 11.03-11.38]
+  full (base)  median    11.84 ms [95% CI 11.69-11.97]
+  delta/32     median    11.75 ms [95% CI 11.49-11.79]; vs full (base) -0.19 ms [-0.25, -0.10]; vs no index +0.51 ms [+0.32, +0.62]
+whole read, 2 thread(s), 15 paired rounds (load before ['0.92', '0.88', '0.93'], after ['0.92', '0.88', '0.93']):
+  no index     median    10.87 ms [95% CI 10.80-11.17]
+  full (base)  median    11.52 ms [95% CI 11.37-11.78]
+  delta/32     median    11.59 ms [95% CI 11.40-11.71]; vs full (base) +0.03 ms [-0.07, +0.24]; vs no index +0.65 ms [+0.54, +0.91]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['0.92', '0.88', '0.93'], after ['0.93', '0.88', '0.93']):
+  no index     median     76.9 ms, min 68.6, max 82.1
+  full (base)  median    103.8 ms, min 97.0, max 108.1
+  delta/32     median    105.9 ms, min 103.9, max 110.6; vs full (base) +1.6 ms [+0.2, +8.5]; vs no index +29.1 ms [+27.4, +33.3]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['0.93', '0.88', '0.93'], after ['0.93', '0.88', '0.93']):
+  no index     median     63.0 ms, min 58.2, max 65.0
+  full (base)  median     90.5 ms, min 84.3, max 101.3
+  delta/32     median     91.8 ms, min 86.4, max 101.5; vs full (base) +2.6 ms [-4.1, +5.0]; vs no index +29.7 ms [+24.9, +37.1]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 11.24 ms (median of 15); load before ['0.93', '0.88', '0.93']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    1.695 ms, p95    2.238  (whole read / median   6.6x)
+    delta/8      median    1.911 ms, p95    2.402  (whole read / median   5.9x); vs full +0.158 ms [+0.136, +0.175]
+    delta/16     median    2.015 ms, p95    2.622  (whole read / median   5.6x); vs full +0.283 ms [+0.254, +0.308]
+    delta/32     median    2.013 ms, p95    2.590  (whole read / median   5.6x); vs full +0.273 ms [+0.231, +0.317]
+  1 min: deltas applied (delta/32) median 5, max 10; all reads equal to slices
+    full (base)  median    1.900 ms, p95    2.282  (whole read / median   5.9x)
+    delta/8      median    2.023 ms, p95    2.509  (whole read / median   5.6x); vs full +0.155 ms [+0.132, +0.191]
+    delta/16     median    2.125 ms, p95    2.653  (whole read / median   5.3x); vs full +0.300 ms [+0.265, +0.329]
+    delta/32     median    2.103 ms, p95    2.553  (whole read / median   5.3x); vs full +0.277 ms [+0.251, +0.319]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    1.472 ms, p95    1.775  (whole read / median   7.6x)
+    delta/8      median    1.533 ms, p95    1.931  (whole read / median   7.3x); vs full +0.144 ms [+0.122, +0.169]
+    delta/16     median    1.650 ms, p95    2.031  (whole read / median   6.8x); vs full +0.261 ms [+0.230, +0.283]
+    delta/32     median    1.644 ms, p95    2.012  (whole read / median   6.8x); vs full +0.246 ms [+0.210, +0.280]
+
+== 14.ev: 1,656,597 events, 12 checkpoints every 131072 events, mean live orders at checkpoints 39578, full ones at [0]
+size  no index        7,520,361 B   36.317 bits/event    +0.00% vs no index
+size  full (base)     9,040,324 B   43.657 bits/event   +20.21% vs no index  ORSK 1,692,155 B = 8.1717 bits/event
+size  delta/8         7,689,952 B   37.136 bits/event    +2.26% vs no index   -14.94% vs full  ORSK 341,783 B = 1.6505 bits/event
+size  delta/16        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+size  delta/32        7,553,994 B   36.480 bits/event    +0.45% vs no index   -16.44% vs full  ORSK 205,825 B = 0.9940 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.745 ms, max 0.829 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 2.140 ms, max 3.535 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['0.94', '0.89', '0.93'], after ['0.94', '0.89', '0.93']):
+  no index     median    68.18 ms [95% CI 67.21-69.61]
+  full (base)  median    71.27 ms [95% CI 70.79-72.95]
+  delta/32     median    69.84 ms [95% CI 69.50-70.29]; vs full (base) -1.46 ms [-2.94, -0.27]; vs no index +1.91 ms [+0.56, +2.84]
+whole read, 2 thread(s), 15 paired rounds (load before ['0.94', '0.89', '0.93'], after ['0.94', '0.89', '0.93']):
+  no index     median    42.60 ms [95% CI 41.73-46.79]
+  full (base)  median    50.20 ms [95% CI 49.04-51.38]
+  delta/32     median    51.15 ms [95% CI 49.87-52.32]; vs full (base) +1.29 ms [-2.21, +1.43]; vs no index +7.53 ms [+3.87, +9.92]
+write (includes the read-back check), 1 thread(s), 5 paired rounds (load before ['0.94', '0.89', '0.93'], after ['0.95', '0.89', '0.93']):
+  no index     median    522.9 ms, min 503.2, max 533.3
+  full (base)  median    609.3 ms, min 577.8, max 622.2
+  delta/32     median    604.5 ms, min 592.4, max 642.8; vs full (base) +4.6 ms [-4.7, +21.2]; vs no index +93.6 ms [+69.5, +110.8]
+write (includes the read-back check), 2 thread(s), 5 paired rounds (load before ['0.95', '0.89', '0.93'], after ['0.96', '0.90', '0.93']):
+  no index     median    382.6 ms, min 335.4, max 401.1
+  full (base)  median    512.2 ms, min 471.2, max 538.8
+  delta/32     median    502.2 ms, min 469.7, max 513.6; vs full (base) -13.5 ms [-25.6, +1.4]; vs no index +119.1 ms [+107.7, +134.3]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 68.18 ms (median of 15); load before ['0.96', '0.90', '0.93']:
+  1 s: deltas applied (delta/32) median 4, max 11; all reads equal to slices
+    full (base)  median    7.277 ms, p95    9.542  (whole read / median   9.4x)
+    delta/8      median    7.633 ms, p95   10.090  (whole read / median   8.9x); vs full +0.183 ms [-0.021, +0.366]
+    delta/16     median    8.100 ms, p95   11.531  (whole read / median   8.4x); vs full +0.744 ms [+0.574, +1.131]
+    delta/32     median    8.147 ms, p95   11.502  (whole read / median   8.4x); vs full +0.911 ms [+0.601, +1.077]
+  1 min: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    7.273 ms, p95    9.865  (whole read / median   9.4x)
+    delta/8      median    7.560 ms, p95   10.178  (whole read / median   9.0x); vs full +0.122 ms [-0.012, +0.331]
+    delta/16     median    8.172 ms, p95   11.740  (whole read / median   8.3x); vs full +0.889 ms [+0.731, +1.217]
+    delta/32     median    8.142 ms, p95   11.400  (whole read / median   8.4x); vs full +0.936 ms [+0.616, +1.217]
+  single event: deltas applied (delta/32) median 5, max 11; all reads equal to slices
+    full (base)  median    6.879 ms, p95    8.784  (whole read / median   9.9x)
+    delta/8      median    7.087 ms, p95    9.639  (whole read / median   9.6x); vs full +0.088 ms [+0.002, +0.313]
+    delta/16     median    7.674 ms, p95   10.385  (whole read / median   8.9x); vs full +0.820 ms [+0.609, +1.195]
+    delta/32     median    7.805 ms, p95   10.442  (whole read / median   8.7x); vs full +0.958 ms [+0.616, +1.301]
+
+== 1: 86,743 events, 2 checkpoints every 32768 events, mean live orders at checkpoints 178, full ones at [0]
+size  no index          394,090 B   36.346 bits/event    +0.00% vs no index
+size  full (base)       395,866 B   36.509 bits/event    +0.45% vs no index  ORSK 1,509 B = 0.1392 bits/event
+size  delta/8           395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/16          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+size  delta/32          395,816 B   36.505 bits/event    +0.44% vs no index    -0.01% vs full  ORSK 1,459 B = 0.1346 bits/event
+      default writes (no index) are byte-identical to the baseline: True
+rebuild one checkpoint, full (base)  median 0.032 ms, max 0.040 ms (median of 5 passes)
+rebuild one checkpoint, delta/32     median 0.062 ms, max 0.075 ms (median of 5 passes)
+whole read, 1 thread(s), 15 paired rounds (load before ['0.97', '0.90', '0.93'], after ['0.97', '0.90', '0.93']):
+  no index     median     2.44 ms [95% CI 2.43-2.45]
+  full (base)  median     2.80 ms [95% CI 2.78-2.84]
+  delta/32     median     2.80 ms [95% CI 2.77-2.83]; vs full (base) +0.00 ms [-0.04, +0.03]; vs no index +0.36 ms [+0.33, +0.41]
+whole read, 2 thread(s), 15 paired rounds (load before ['0.97', '0.90', '0.93'], after ['0.97', '0.90', '0.93']):
+  no index     median     2.42 ms [95% CI 2.38-2.45]
+  full (base)  median     2.81 ms [95% CI 2.80-2.83]
+  delta/32     median     2.79 ms [95% CI 2.77-2.80]; vs full (base) -0.02 ms [-0.08, +0.01]; vs no index +0.39 ms [+0.34, +0.43]
+write (includes the read-back check), 1 thread(s), 9 paired rounds (load before ['0.97', '0.90', '0.93'], after ['0.97', '0.90', '0.93']):
+  no index     median     17.1 ms, min 16.7, max 17.7
+  full (base)  median     24.5 ms, min 24.2, max 24.9
+  delta/32     median     25.0 ms, min 24.6, max 26.2; vs full (base) +0.5 ms [+0.1, +0.8]; vs no index +7.9 ms [+7.5, +8.3]
+write (includes the read-back check), 2 thread(s), 9 paired rounds (load before ['0.97', '0.91', '0.93'], after ['0.97', '0.91', '0.93']):
+  no index     median     17.5 ms, min 16.9, max 18.1
+  full (base)  median     25.4 ms, min 24.8, max 28.3
+  delta/32     median     25.4 ms, min 25.1, max 26.5; vs full (base) +0.1 ms [-1.0, +0.4]; vs no index +8.2 ms [+8.0, +8.4]
+range reads, 1 thread, 200 random targets each (window start = the time of a uniformly random event); a whole read of the file without an index takes 2.44 ms (median of 15); load before ['0.97', '0.91', '0.93']:
+  1 s: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.268 ms, p95    1.737  (whole read / median   1.9x)
+    delta/8      median    1.346 ms, p95    1.734  (whole read / median   1.8x); vs full +0.056 ms [+0.041, +0.069]
+    delta/16     median    1.329 ms, p95    1.761  (whole read / median   1.8x); vs full +0.051 ms [+0.039, +0.062]
+    delta/32     median    1.330 ms, p95    1.755  (whole read / median   1.8x); vs full +0.053 ms [+0.034, +0.064]
+  1 min: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.251 ms, p95    1.703  (whole read / median   1.9x)
+    delta/8      median    1.341 ms, p95    1.752  (whole read / median   1.8x); vs full +0.058 ms [+0.049, +0.069]
+    delta/16     median    1.337 ms, p95    1.762  (whole read / median   1.8x); vs full +0.064 ms [+0.050, +0.077]
+    delta/32     median    1.328 ms, p95    1.749  (whole read / median   1.8x); vs full +0.052 ms [+0.041, +0.063]
+  single event: deltas applied (delta/32) median 0, max 1; all reads equal to slices
+    full (base)  median    1.148 ms, p95    1.536  (whole read / median   2.1x)
+    delta/8      median    1.194 ms, p95    1.692  (whole read / median   2.0x); vs full +0.053 ms [+0.046, +0.062]
+    delta/16     median    1.169 ms, p95    1.543  (whole read / median   2.1x); vs full +0.056 ms [+0.043, +0.069]
+    delta/32     median    1.193 ms, p95    1.609  (whole read / median   2.0x); vs full +0.060 ms [+0.045, +0.074]
+
+load at the end ['0.97', '0.91', '0.93']

@@ -57,6 +57,14 @@
    "layout": "itch",
    "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
    "written_by": "0.28.0"
+  },
+  "itch_v3_orsk1_small_grid.obf": {
+   "kind": "table",
+   "layout": "itch",
+   "sha256_of_values": "7af236470fddf5a90030888f13f9994c16ea4e2c5e13396011800e8274b90ec1",
+   "written_by": "feat/orders-seek (pull request #6, before release)",
+   "grid": "test",
+   "note": "per-order layout version 3 with ORSK version 1 (full checkpoints only), written on the test grid of test_all._small_grid (pages of 128 events, checkpoints every 512); read it with that grid"
   }
  },
  "note": "each file lists the version that wrote it; every later version must read it to the same values"

@@ -3,9 +3,11 @@
 Layout version 3 of section ORDC stores each of the 16 streams as Pcodec "wrapped" data: chunks on a grid of ``CHUNK_EVENTS``
 events, cut into pages at every ``PAGE_EVENTS`` events. A seek table in the same section gives, for every page, the time of
 its first event, how many values of each stream it holds and the byte length of each stream's page, so any page can be found
-and decoded by itself. Section ORSK holds the full replay state (the live orders) every K events, K picked by book depth, so a
-read of events [i, j) decodes only the pages from the checkpoint before i up to j and replays from that checkpoint.
-See docs/SPEC.md (sections 10g and 10h) and docs/decisions/0008-paged-per-order-streams.md.
+and decoded by itself. Section ORSK holds the replay state (the live orders) every K events, K picked by book depth, so a
+read of events [i, j) decodes only the pages from the checkpoint before i up to j and replays from that checkpoint. Checkpoints
+are stored as a chain: each one a delta against the one before, with a full one every ``CK_FULL_EVERY``, so rebuilding one
+decodes a full checkpoint and at most ``CK_FULL_EVERY - 1`` deltas.
+See docs/SPEC.md (sections 10g and 10h) and docs/decisions/0008 and 0009.
 """
 import ctypes as ct
 import math
@@ -26,7 +28,15 @@ CK_SPACING = ((1_000, 1 << 15), (16_000, 1 << 16))      # (mean live orders belo
 CK_SPACING_DEEP = 1 << 17         # books of 16,000 live orders or more
 PCODEC_LEVEL = 8                  # as the version 2 coder
 VERSION = 3                       # the layout version this module writes and reads (the "version" of the file description)
-CK_VERSION = 1                    # ORSK body version 1: full checkpoints only (chained deltas will be version 2)
+CK_VERSION = 2                    # the ORSK version written: full and delta checkpoints (version 1, full only, still reads)
+CK_VERSIONS = (1, 2)              # ORSK versions this module reads
+CK_FULL_EVERY = 32                # a full checkpoint at least every so many (bench/results/r93_orders_delta.txt)
+KIND_FULL, KIND_DELTA = 0, 1      # a checkpoint's kind in the ORSK version 2 table
+D_GONE_BITMAP = 1                 # delta flag bits: removed base orders as a bitmap over the base,
+D_GONE_GAPS = 2                   # ... or as gaps between their positions (whichever is smaller),
+D_CHANGED = 4                     # survivors whose shares changed,
+D_NEW = 8                         # orders added since the base
+D_ALL = D_GONE_BITMAP | D_GONE_GAPS | D_CHANGED | D_NEW
 V3_MARKER = (1 << 64) - 1         # at byte 24 of ORDC: readers of versions 1 and 2 take it as a stream length and reject the section
 THREADS_MIN_EVENTS = ordc.CK_MIN  # whole-file reads use two threads from this many events, as for section ORCK
 GAP = ordc.STREAMS.index('gap')   # one value per event: page b of this stream is events [b * PAGE_EVENTS, (b + 1) * PAGE_EVENTS)
@@ -35,6 +45,8 @@ _COLS = ordc._COLS
 _HEAD = struct.Struct('<QQQQ')    # n, g, first, marker
 _GRID = struct.Struct('<IIBI')    # page events, chunk events, times sorted, Pcodec header bytes
 _CKHEAD = struct.Struct('<BII')   # version, spacing, checkpoint count
+_U32 = struct.Struct('<I')
+_PC = None                        # pcodec.standalone once imported (_standalone)
 
 ordc.L.ordc_range.restype = ct.c_int64
 ordc.L.ordc_range.argtypes = [ct.c_int64, ct.c_uint64, ct.c_uint64, ct.c_void_p, ct.c_void_p, ct.c_int64, ct.c_int64, ct.c_int64,
@@ -233,53 +245,252 @@ def _seek_table(page_ts, pos, page_bytes, meta_bytes):
     return enc(np.concatenate(parts))
 
 
-def _checkpoint_section(spacing, states):
-    """section ORSK: the spacing, a table of the fixed fields of every checkpoint, then the full bodies"""
-    ev = sorted(states); m = len(ev)
-    bodies = [_full_body(states[i]) for i in ev]
-    sides = sorted(set(int(s) for i in ev for s in np.flatnonzero(states[i].last_px)))
-    head = _CKHEAD.pack(CK_VERSION, spacing, m) + struct.pack('<H', len(sides)) + bytes(sides)
-    diffs = lambda v: _zz(np.diff(np.array(v, np.uint64).view(np.int64), prepend=np.int64(0)))
-    cols = [diffs([states[i].ts for i in ev]), diffs([states[i].prev_ref for i in ev]), diffs([states[i].prev_match for i in ev]),
-            np.array([len(states[i].ref) for i in ev], np.uint64), np.array([len(b) for b in bodies], np.uint64)]
-    cols += [diffs([states[i].last_px[s] for i in ev]) for s in sides]
-    table = enc(np.concatenate(cols)) if m else b''
-    return head + struct.pack('<Q', len(table)) + table + b''.join(bodies)
+def _standalone():
+    """pcodec.standalone, imported once (pcodec is optional; a chain of deltas decodes several columns per checkpoint)"""
+    global _PC
+    if _PC is None:
+        from pcodec import standalone
+        _PC = standalone
+    return _PC
 
 
-def _body_columns(st):
-    """the live orders as three whole-number columns: reference gaps (zigzag), shares, price gaps in price units (zigzag)"""
-    gaps = lambda v: _zz(np.diff(v, prepend=np.int64(0)))
-    return [gaps(st.ref.view(np.int64)), st.shares.astype(np.int64).view(np.uint64), gaps(st.price.astype(np.int64))]
+def _blob(col):
+    """one column of a checkpoint body: u32 byte length and a Pcodec standalone blob of its values as i64 (none if empty).
+    Pcodec, not the package's own coder: 17-30 times faster to write at -5% to +5% of its size per order."""
+    from pcodec import standalone, ChunkConfig
+    b = standalone.simple_compress(np.ascontiguousarray(col).view(np.int64), ChunkConfig(compression_level=PCODEC_LEVEL)) if len(col) else b''
+    return _U32.pack(len(b)) + b
+
+
+def _unblob(body, o, n=None):
+    """Read one column written by _blob.
+
+    Parameters
+    ----------
+    body : bytes
+    o : int
+        Where the column's length word starts.
+    n : int, optional
+        The number of values it must hold.
+
+    Returns
+    -------
+    values : uint64 array
+    o : int
+        Where the next column starts.
+    """
+    try:
+        ln = _U32.unpack_from(body, o)[0]; o += 4
+        if o + ln > len(body):
+            raise ValueError('damaged checkpoint')
+        v = _standalone().simple_decompress(body[o:o + ln]) if ln else np.zeros(0, np.int64)
+    except (struct.error, RuntimeError) as e:
+        raise ValueError('damaged checkpoint (%s)' % e) from None
+    if v.dtype != np.int64 or (n is not None and len(v) != n):
+        raise ValueError('damaged checkpoint')
+    return v.view(np.uint64), o + ln
+
+
+def _order_columns(ref, shares, price, first_ref=0):
+    """live orders as three whole-number columns: reference gaps (zigzag, the first from first_ref), shares, price gaps in
+    price units (zigzag, the first from 0)"""
+    gaps = lambda v, b0: _zz(np.diff(v, prepend=np.array(b0, np.uint64).view(np.int64)))
+    return [gaps(ref.view(np.int64), first_ref), shares.astype(np.int64).view(np.uint64), gaps(price.astype(np.int64), 0)]
+
+
+def _orders_back(cols, first_ref=0):
+    """inverse of _order_columns: (ref uint64, shares int32, price uint32)"""
+    dr, dsh, dpx = cols
+    return ((np.uint64(first_ref) + np.cumsum(_uz(dr)).view(np.uint64)).astype(np.uint64), dsh.view(np.int64).astype(np.int32),
+            np.cumsum(_uz(dpx)).astype(np.uint32))
 
 
 def _full_body(st):
-    """A full checkpoint body: the three columns of _body_columns, each as u32 byte length and a Pcodec standalone blob (none for
-    an empty book). Pcodec, not the package's own coder: 17-30 times faster to write at -5% to +5% of its size per order."""
-    from pcodec import standalone, ChunkConfig
-    blobs = [standalone.simple_compress(c.view(np.int64), ChunkConfig(compression_level=PCODEC_LEVEL)) if len(c) else b''
-             for c in _body_columns(st)]
-    return b''.join(struct.pack('<I', len(b)) + b for b in blobs)
+    """a full checkpoint body: the live orders as the three columns of _order_columns"""
+    return b''.join(_blob(c) for c in _order_columns(st.ref, st.shares, st.price))
 
 
-def _body_back(body, n):
-    """the three columns of a full body, checked to hold n values each"""
-    from pcodec import standalone
+def _full_back(body, n):
+    """the live orders (ref, shares, price) of a full body, checked to hold n orders"""
     cols, o = [], 0
-    try:
-        for _ in range(3):
-            ln = struct.unpack_from('<I', body, o)[0]; o += 4
-            if o + ln > len(body):
-                raise ValueError('damaged checkpoint')
-            v = np.asarray(standalone.simple_decompress(bytes(body[o:o + ln]))) if ln else np.zeros(0, np.int64); o += ln
-            if len(v) != n or v.dtype != np.int64:
-                raise ValueError('damaged checkpoint')
-            cols.append(v.view(np.uint64))
-    except (struct.error, RuntimeError) as e:
-        raise ValueError('damaged checkpoint (%s)' % e) from None
+    for _ in range(3):
+        v, o = _unblob(body, o, n); cols.append(v)
     if o != len(body):
         raise ValueError('damaged checkpoint')
-    return cols
+    return _orders_back(cols)
+
+
+def _first_ref(ref):
+    """where the reference gaps of a delta's new orders start: the base's last live reference, or 0 for an empty book"""
+    return int(ref[-1]) if len(ref) else 0
+
+
+def _positions(gaps, size):
+    """increasing positions below size from their gaps minus one (the first from -1), as int64; rejects damage"""
+    if len(gaps) and int(gaps.max()) >= size:
+        raise ValueError('damaged checkpoint: position out of range')
+    at = np.cumsum(gaps.astype(np.int64) + 1) - 1
+    if len(at) and at[-1] >= size:
+        raise ValueError('damaged checkpoint: position out of range')
+    return at
+
+
+def _gaps(at):
+    """inverse of _positions"""
+    return (np.diff(at, prepend=-1) - 1).astype(np.uint64)
+
+
+def _delta_body(base, st):
+    """A delta checkpoint body: st coded against base, the checkpoint before it.
+
+    The live orders after a stretch of events are the base's orders that survived it, in the base's order and at their prices,
+    then the orders added since, in arrival order (decision 0004's ranks need nothing else). A delta stores which base orders
+    went (a bitmap over them or the gaps between their positions, whichever is smaller), the survivors whose shares changed and
+    by how much, and the new orders as a full body does.
+
+    Returns
+    -------
+    bytes or None
+        None if st is not of that form (the writer then stores a full checkpoint).
+    """
+    ref, sh, px = base.ref, base.shares, base.price
+    keep = np.isin(ref, st.ref); nk = int(keep.sum())
+    if not (np.array_equal(st.ref[:nk], ref[keep]) and np.array_equal(st.price[:nk], px[keep])):
+        return None
+    gone = np.flatnonzero(~keep); flags = 0; out = []
+    if len(gone):
+        bitmap = np.packbits(~keep, bitorder='little').tobytes(); gaps = _blob(_gaps(gone))
+        flags |= D_GONE_BITMAP if len(bitmap) <= len(gaps) else D_GONE_GAPS
+        out.append(bitmap if flags & D_GONE_BITMAP else gaps)
+    moved = np.flatnonzero(sh[keep] != st.shares[:nk])
+    if len(moved):
+        flags |= D_CHANGED
+        out += [_blob(_gaps(moved)), _blob(_zz(st.shares[:nk][moved].astype(np.int64) - sh[keep][moved].astype(np.int64)))]
+    if len(st.ref) > nk:
+        flags |= D_NEW
+        out += [_blob(c) for c in _order_columns(st.ref[nk:], st.shares[nk:], st.price[nk:], _first_ref(ref))]
+    return bytes([flags]) + b''.join(out)
+
+
+def _gone(body, o, flags, nb):
+    """which of nb base orders a delta keeps: (bool mask or None for all, offset after the removed-order part)"""
+    if flags & D_GONE_BITMAP:
+        nby = (nb + 7) // 8
+        if o + nby > len(body):
+            raise ValueError('damaged checkpoint')
+        bits = np.unpackbits(np.frombuffer(body, np.uint8, nby, o), bitorder='little')
+        if bits[nb:].any():
+            raise ValueError('damaged checkpoint: bits past the base orders')
+        return bits[:nb] == 0, o + nby
+    if flags & D_GONE_GAPS:
+        g, o = _unblob(body, o); keep = np.ones(nb, bool); keep[_positions(g, nb)] = False
+        return keep, o
+    return None, o
+
+
+class _Chain:
+    """The live orders along a chain of checkpoints, as positions into a pool of every order the chain has seen, so that a delta
+    moves positions and shares but copies no references or prices (on AAPL, about 40,000 live orders, rebuilding a checkpoint
+    from a full one and 11 deltas took 2.5 ms this way against 3.3 ms applying each delta to whole arrays; see
+    bench/results/r93_orders_delta.txt)."""
+
+    def __init__(self, ref, shares, price):
+        self.refs, self.prices, self.pooled = [ref], [price], len(ref)
+        self.at = np.arange(len(ref)); self.shares = shares.astype(np.int64); self.last = _first_ref(ref)
+
+    def apply(self, body, n):
+        """Apply one delta body (section 10h) that must leave n live orders. Raises ValueError on damage."""
+        if not body or body[0] & ~D_ALL or body[0] & D_GONE_BITMAP and body[0] & D_GONE_GAPS:
+            raise ValueError('damaged checkpoint')
+        flags = body[0]; keep, o = _gone(body, 1, flags, len(self.at))
+        if keep is not None:
+            self.at, self.shares = self.at[keep], self.shares[keep]
+        if flags & D_CHANGED:
+            g, o = _unblob(body, o); d, o = _unblob(body, o, len(g)); self.shares[_positions(g, len(self.at))] += _uz(d)
+            if self.shares.min() < -(1 << 31) or self.shares.max() >= 1 << 31:
+                raise ValueError('damaged checkpoint: shares out of range')
+        fresh = n - len(self.at)
+        if fresh < 0 or (fresh > 0) != bool(flags & D_NEW):
+            raise ValueError('damaged checkpoint: live order count does not match')
+        if fresh:
+            cols = []
+            for _ in range(3):
+                v, o = _unblob(body, o, fresh); cols.append(v)
+            ref, shares, price = _orders_back(cols, self.last)
+            self.refs.append(ref); self.prices.append(price); self.last = int(ref[-1])
+            self.at = np.concatenate([self.at, np.arange(self.pooled, self.pooled + fresh)]); self.pooled += fresh
+            self.shares = np.concatenate([self.shares, shares])
+        elif keep is not None:
+            self.last = self._ref_at(self.at[-1]) if len(self.at) else 0
+        if o != len(body):
+            raise ValueError('damaged checkpoint')
+
+    def _ref_at(self, i):
+        for r in self.refs:
+            if i < len(r):
+                return int(r[i])
+            i -= len(r)
+        raise IndexError(i)
+
+    def orders(self):
+        """the live orders (ref uint64, shares int32, price uint32)"""
+        if len(self.refs) > 1:
+            self.refs, self.prices = [np.concatenate(self.refs)], [np.concatenate(self.prices)]
+        return self.refs[0][self.at], self.shares.astype(np.int32), self.prices[0][self.at]
+
+
+def _delta_back(base, body, n):
+    """Apply a delta body to the base's live orders.
+
+    Parameters
+    ----------
+    base : tuple of arrays
+        The live orders (ref, shares, price) of the checkpoint before.
+    body : bytes
+    n : int
+        The number of live orders the result must have (from the checkpoint table).
+
+    Returns
+    -------
+    tuple of arrays
+        The live orders (ref, shares, price).
+    """
+    ch = _Chain(*base); ch.apply(body, n)
+    return ch.orders()
+
+
+def _same_orders(a, b):
+    return all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def _checkpoint_bodies(states):
+    """The body and kind of every checkpoint: a delta against the one before where that is possible and decodes back exactly,
+    with a full checkpoint first and then whenever CK_FULL_EVERY checkpoints have passed since the last full one."""
+    bodies, kinds, since = [], [], CK_FULL_EVERY
+    for j, st in enumerate(states):
+        d = _delta_body(states[j - 1], st) if j and since < CK_FULL_EVERY else None
+        if d is not None and not _same_orders(_delta_back((states[j - 1].ref, states[j - 1].shares, states[j - 1].price), d, len(st.ref)),
+                                              (st.ref, st.shares, st.price)):
+            d = None      # never expected (the replay keeps survivors in order); a full checkpoint is always right
+        if d is None:
+            bodies.append(_full_body(st)); kinds.append(KIND_FULL); since = 1
+        else:
+            bodies.append(d); kinds.append(KIND_DELTA); since += 1
+    return bodies, kinds
+
+
+def _checkpoint_section(spacing, states):
+    """section ORSK (version 2): the spacing, a table of the fixed fields and kind of every checkpoint, then the bodies"""
+    ev = sorted(states); m = len(ev); sts = [states[i] for i in ev]
+    bodies, kinds = _checkpoint_bodies(sts)
+    sides = sorted(set(int(s) for st in sts for s in np.flatnonzero(st.last_px)))
+    head = _CKHEAD.pack(CK_VERSION, spacing, m) + struct.pack('<H', len(sides)) + bytes(sides)
+    diffs = lambda v: _zz(np.diff(np.array(v, np.uint64).view(np.int64), prepend=np.int64(0)))
+    cols = [diffs([st.ts for st in sts]), diffs([st.prev_ref for st in sts]), diffs([st.prev_match for st in sts]),
+            np.array([len(st.ref) for st in sts], np.uint64), np.array([len(b) for b in bodies], np.uint64), np.array(kinds, np.uint64)]
+    cols += [diffs([st.last_px[s] for st in sts]) for s in sides]
+    table = enc(np.concatenate(cols)) if m else b''
+    return head + struct.pack('<Q', len(table)) + table + b''.join(bodies)
 
 
 def encode(head, s, threads=1):
@@ -436,7 +647,7 @@ class Paged:
 
 
 class Checkpoints:
-    """A parsed section ORSK: the spacing and, per checkpoint, its fixed fields and where its body lies. Decodes no body."""
+    """A parsed section ORSK: the spacing and, per checkpoint, its fixed fields, its kind and where its body lies. Decodes no body."""
 
     def __init__(self, payload, paged):
         b = bytes(payload)
@@ -447,7 +658,7 @@ class Checkpoints:
 
     def _parse(self, b, paged):
         ver, k, m = _CKHEAD.unpack_from(b, 0); o = _CKHEAD.size
-        if ver != CK_VERSION:
+        if ver not in CK_VERSIONS:
             raise ValueError('checkpoint section version %d is not known to this lobpack: upgrade it, or read the whole file' % ver)
         n = paged.head['n']
         if k <= 0 or k % PAGE_EVENTS or m * k >= max(n, 1) and m:
@@ -456,18 +667,23 @@ class Checkpoints:
         tl = struct.unpack_from('<Q', b, o)[0]; o += 8
         if len(self.sides) != ns or o + tl > len(b) or ns > 256:
             raise ValueError('damaged checkpoints')
+        fixed = 5 + (ver >= 2)      # version 2 adds each checkpoint's kind
         v, q = dec(b[o:o + tl], 0) if m else (np.zeros(0, np.uint64), 0)
-        if q != tl or len(v) != m * (5 + ns):
+        if q != tl or len(v) != m * (fixed + ns):
             raise ValueError('damaged checkpoints')
-        col = v.reshape(5 + ns, m); undiff = lambda c: np.cumsum(_uz(c)).view(np.uint64)
+        col = v.reshape(fixed + ns, m); undiff = lambda c: np.cumsum(_uz(c)).view(np.uint64)
         self.ts, self.prev_ref, self.prev_match = undiff(col[0]), undiff(col[1]), undiff(col[2])
         if m and max(col[3].max(), col[4].max()) >= 1 << 62:
             raise ValueError('damaged checkpoints')
-        self.live, blen = col[3].astype(np.int64), col[4].astype(np.int64); self.last_px = [undiff(c) for c in col[5:]]
+        self.live, blen = col[3].astype(np.int64), col[4].astype(np.int64); self.last_px = [undiff(c) for c in col[fixed:]]
+        self.kind = col[5].astype(np.int64) if ver >= 2 else np.full(m, KIND_FULL, np.int64)
+        if m and (self.kind[0] != KIND_FULL or not np.isin(self.kind, (KIND_FULL, KIND_DELTA)).all()):
+            raise ValueError('damaged checkpoints: unknown kind, or a first checkpoint that is not full')
         if o + tl + int(blen.sum()) != len(b) or (self.live > n).any():
             raise ValueError('damaged checkpoints')
-        self.b, self.spacing, self.paged = b, k, paged
+        self.b, self.spacing, self.paged, self.version = b, k, paged, ver
         self.at = o + tl + np.r_[0, np.cumsum(blen)].astype(np.int64)
+        self.full = np.maximum.accumulate(np.where(self.kind == KIND_FULL, np.arange(m), 0)) if m else self.kind
 
     def __len__(self):
         return len(self.live)
@@ -476,15 +692,36 @@ class Checkpoints:
         """the event the j-th checkpoint stands before"""
         return (j + 1) * self.spacing
 
-    def state(self, j):
-        """the j-th checkpoint as a _State, stream positions from the seek table"""
-        dr, dsh, dpx = _body_back(self.b[self.at[j]:self.at[j + 1]], int(self.live[j]))
+    def _body(self, j):
+        return self.b[self.at[j]:self.at[j + 1]]
+
+    def _chain(self, j, chain=None):
+        """the chain after checkpoint j: a new one from its body if it is full, else chain (at checkpoint j - 1) with its delta"""
+        if self.kind[j] == KIND_FULL:
+            return _Chain(*_full_back(self._body(j), int(self.live[j])))
+        chain.apply(self._body(j), int(self.live[j]))
+        return chain
+
+    def _state(self, j, orders):
+        """checkpoint j as a _State, with its fixed fields from the table and stream positions from the seek table"""
         lp = np.zeros(256, np.uint64)
         for s, v in zip(self.sides, self.last_px):
             lp[s] = v[j]
-        pos = self.paged.pos[self.event(j) // PAGE_EVENTS]
-        return _State(pos, self.ts[j], self.prev_ref[j], self.prev_match[j], lp, np.cumsum(_uz(dr)).view(np.uint64),
-                      dsh.astype(np.int32), np.cumsum(_uz(dpx)).astype(np.uint32))
+        return _State(self.paged.pos[self.event(j) // PAGE_EVENTS], self.ts[j], self.prev_ref[j], self.prev_match[j], lp, *orders)
+
+    def state(self, j):
+        """the j-th checkpoint as a _State: the full checkpoint at or before it, then every delta up to it (at most CK_FULL_EVERY - 1
+        in files this module writes)"""
+        chain = None
+        for c in range(int(self.full[j]), j + 1):
+            chain = self._chain(c, chain)
+        return self._state(j, chain.orders())
+
+    def states(self):
+        """every checkpoint as a _State, in order, each delta applied once"""
+        chain = None
+        for j in range(len(self)):
+            chain = self._chain(j, chain); yield self._state(j, chain.orders())
 
     def before(self, i):
         """index of the last checkpoint at or before event i, or -1 (replay from the start)"""
@@ -568,7 +805,7 @@ def verify(payload, ckb, threads=1):
     if not ckb:
         return
     pg = Paged(payload); head = pg.head; n = head['n']; ck = Checkpoints(ckb, pg); streams = pg.all_streams(threads)
-    states = [None] + [ck.state(j).to_c() for j in range(len(ck))]
+    states = [None] + [st.to_c() for st in ck.states()]
     edges = [0] + [ck.event(j) for j in range(len(ck))] + [n]
     seg = lambda s: _replay(head, streams, edges[s], edges[s + 1], o0=edges[s + 1], start=states[s],
                             expect=states[s + 1] if s + 1 < len(states) else None)

@@ -248,21 +248,44 @@ stream (one value per event) and add the gaps to the page's first time.
 
 ## 10h. Replay checkpoints for random access (section ORSK, with ORDC version 3, optional)
 
-    u8 version (1) | u32 K | u32 m | u16 s | s x u8 side | u64 t | t bytes: checkpoint table | m bodies, back to back
+    u8 version (1 or 2) | u32 K | u32 m | u16 s | s x u8 side | u64 t | t bytes: checkpoint table | m bodies, back to back
 
 Checkpoint j (0 <= j < m) is the replay state after events [0, (j+1) K): (j+1) K < n, and K is a multiple of P. The table is one
-whole-number column of m (5 + s) values: zigzag differences (from the previous checkpoint, the first from 0) of the time of event
-(j+1)K - 1, of the running reference and of the running match number; the number of live orders; the body's byte length; then
-for each listed side the zigzag differences of the last add price on that side (0 if none yet). Every other side's last price
-is 0. The stream positions are those of the seek table at page (j+1)K / P. A body is the live orders in arrival order as three
-columns, each a u32 byte length and a Pcodec standalone blob of i64 values (level 8; no bytes if there are no live orders): the
-references as zigzag gaps from the previous one (the first from 0), the shares, the prices in price units as zigzag gaps.
-The writer picks K from the book's mean number of live orders at page boundaries: 2^15 events below 1,000, 2^16 below 16,000,
-else 2^17 (bench/results/r87_random_access.txt). Version 1 holds only full checkpoints; a later version may hold checkpoints
-coded against the one before, and readers that do not know a version must say so.
+whole-number column of m (5 + s) values in version 1 and m (6 + s) in version 2: zigzag differences (from the previous
+checkpoint, the first from 0) of the time of event (j+1)K - 1, of the running reference and of the running match number; the
+number of live orders; the body's byte length; in version 2 only, the checkpoint's kind (0 full, 1 delta); then for each listed
+side the zigzag differences of the last add price on that side (0 if none yet). Every other side's last price is 0. The stream
+positions are those of the seek table at page (j+1)K / P. The writer picks K from the book's mean number of live orders at page
+boundaries: 2^15 events below 1,000, 2^16 below 16,000, else 2^17 (bench/results/r87_random_access.txt).
 
-To read events [i, j): take the last checkpoint at or before i (or the empty book at event 0), decode pages from its page to
+A body is made of columns, each a u32 byte length and a Pcodec standalone blob of i64 values (level 8; no bytes if the column has
+no values). Columns of orders always come in threes, in arrival order: the references as zigzag gaps from the previous one, the
+shares, and the prices in price units as zigzag gaps (the first price from 0).
+
+- **Full** (every checkpoint of version 1; kind 0 in version 2): the live orders as three such columns, the first reference gap
+  from 0.
+- **Delta** (kind 1, version 2): checkpoint j coded against checkpoint j - 1, its base. The live orders after a stretch of
+  events are the base's orders that survived it, in the base's order and at the base's prices, followed by the orders added
+  since, in arrival order. The body is a flags byte, then the parts it flags, in this order:
+  - bit 0: removed base orders as a bitmap over the base's L orders, ceil(L / 8) bytes, bit i mod 8 of byte i div 8 set if
+    base order i is gone; bits from L on are 0;
+  - bit 1 (never with bit 0): removed base orders as one column of their positions in the base, each as its gap from the
+    previous one minus 1 (the first from -1);
+  - bit 2: survivors whose shares changed: one column of their positions among the survivors (gaps minus 1, as above), then
+    one column of the zigzag change in shares (new minus old);
+  - bit 3: the added orders as three order columns, the first reference gap from the base's last live order (0 if it had none).
+  Other bits are 0. Without bit 0 or 1 every base order survives; without bit 3 none was added. The survivors plus the added
+  orders must number exactly the table's live count, and shares must stay within a signed 32-bit word.
+
+In version 2, checkpoint 0 is full. The writer stores a delta when the state has the form above (the replay always gives it) and
+a full checkpoint at least every 32 checkpoints, so rebuilding one decodes a full body and at most 31 deltas
+(bench/results/r93_orders_delta.txt); a reader must not rely on that bound, only on checkpoint 0 being full. Readers know
+versions 1 and 2 and must name any other version in their error.
+
+To read events [i, j): take the last checkpoint at or before i (or the empty book at event 0; a delta is rebuilt from the last
+full checkpoint before it and every delta after that one), decode pages from its page to
 the page of event j - 1 of every stream, replay from the checkpoint and keep events from i on. A reader using two threads for
 a whole read may split it at the checkpoint nearest n / 2 and must check that the first half ends in exactly that checkpoint's
-state, as for section ORCK. `write` checks every checkpoint this way before it returns. A range read cannot check the
+state, as for section ORCK. `write` checks every checkpoint this way before it returns, each rebuilt from the bytes written, so
+every delta is checked against the replay too. A range read cannot check the
 checkpoint it starts from against the events before it; section checksums guard the bytes.
