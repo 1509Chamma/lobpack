@@ -1,0 +1,3 @@
+locate 2 n=394502 K=16384: full-removal refs 209757 (53.2% of events); rank bits/ref all-live 5.55 -> doomed-only 5.49; saving 0.031 bits/event. Survivor bitmap (entropy) 0.015 b/ev; add survivor flag 0.045 b/ev (2339 adds survive their segment, 1.28%); mean live at segment start 265, surviving 60.1%; net (bitmap + flag - saving) +0.029 b/ev
+   rank percentiles all [11. 42. 85.] doomed [10. 41. 79.]
+locate 2 n=394502 K=65536: full-removal refs 209757 (53.2% of events); rank bits/ref all-live 5.55 -> doomed-only 5.52; saving 0.015 bits/event. Survivor bitmap (entropy) 0.004 b/ev; add survivor flag 0.018 b/ev (771 adds survive their segment, 0.42%); mean live at segment start 234, surviving 42.0%; net (bitmap + flag - saving) +0.007 b/ev

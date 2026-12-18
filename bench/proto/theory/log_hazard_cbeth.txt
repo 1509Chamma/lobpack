@@ -1,0 +1,3 @@
+decisions 17450744 rows 1393128  ideal 4.4739  A 4.4740  B 4.4730 bits/row  escapes 7527
+C (4-way interleaved binary rANS) 32.02 ns/row 2.56 ns/decision ok=1 size 4.4740 bits/row
+decode A (binary rANS) 30.54 ns/row 2.44 ns/decision ok=1 | B (hazard walk) 45.34 ns/row ok=1

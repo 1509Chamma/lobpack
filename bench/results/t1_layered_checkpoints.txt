@@ -1,0 +1,40 @@
+Round T1 (theory, 18 Dec 2026): layered checkpoints for per-order data. Rank-1 direction of results/theory_agenda.md.
+DEV data only (ITCH 30 Jan 2019: AA locate 2, QQQ 6449, AAPL = bench/proto/r87/ev/14.ev). No timings (op counts only).
+Scripts: bench/proto/theory/t1_layered.py (log_t1.txt), lean/Layered.lean.
+
+MATHS
+Chain rule: a checkpoint C is a function of the events E before it, so H(E) = H(C) + H(E | C): coded first, it costs an ideal
+coder nothing. Practical scheme per K-event segment:
+  layer 1 = survivor bitmap over orders live at the segment start + orders added in the segment and live at its end (fields once);
+  layer 2 = events given layer 1: each add flags "survives the segment" and, if so, takes its fields from layer 1 in arrival
+  order; a delete / replace / full execution names its order by recency rank among the live orders that do NOT survive the
+  segment (the doomed set) instead of among all live orders; executions and partial cancels carry a "full?" flag.
+Lean 4 + Mathlib (checked with `lake env lean` against /home/claude/lean/lobbound's Mathlib, no sorry, file not in the repo):
+  doomedDecode_doomedEncode  decoder's index into the doomed sublist returns exactly the named order;
+  doomedIdx_lt_card          the index is below the number of doomed orders (the decoder's alphabet);
+  doomedIdx_le               index among the doomed <= index among all live orders;
+  codeLength_doomed_le       so any code whose length is monotone in the index never spends more bits;
+  takeSurvivors_spec         surviving adds popping layer-1 entries in arrival order round-trips.
+
+MEASUREMENT (bits per event; ranks by canonical Huffman over lobpack's bin symbols per segment and kind + raw low bits + 4-bit
+table entries; flags and bitmap by static binary arithmetic coding per segment, n*h(p) + 16 bits; decode check = the decoder's
+Fenwick select on the doomed set returns the true order for every doomed-ranked reference)
+
+stock  K      decode  ranks all -> layered (saving)   full? flag  add flag  bitmap   NET     stored today (r93 delta/32)
+AA     2^14   exact   3.014 -> 2.984 (0.030)          0.019       0.052     0.016    +0.057
+AA     2^16   exact   3.006 -> 2.993 (0.014)          0.018       0.022     0.004    +0.030  0.175 (checkpoints every 2^15)
+QQQ    2^14   exact   2.921 -> 2.844 (0.077)          0.013       0.088     0.078    +0.101
+QQQ    2^16   exact   2.916 -> 2.884 (0.032)          0.012       0.043     0.025    +0.047  0.286 (2^16)
+AAPL   2^14   exact   3.786 -> 3.579 (0.207)          0.051       0.147     0.221    +0.212
+AAPL   2^16   exact   3.804 -> 3.674 (0.130)          0.050       0.118     0.104    +0.142  0.994 (2^17)
+
+Reading: at the same or finer spacing the layered index costs 4-7x less than today's stored delta checkpoints
+(QQQ 0.047 vs 0.286 b/ev, AAPL 0.142 vs 0.994, AA 0.030 vs 0.175), and needs no full checkpoints: layer 1 summed over the day is
+about the number of surviving adds (21k-80k entries at 2^16-2^14 here). Against the earlier entropy-only estimate (theory_agenda.md)
+the real prefix-code numbers are 0.016-0.06 b/ev higher, mostly the "full?" flag, counted here as pure cost although it also makes
+a full execution's shares implied (not credited).
+
+NOT YET IN THE NUMBERS (next steps): the flag for survivors whose size changed inside the segment; layer-1 fields are assumed to
+cost what the same fields cost in the add events (moved, not duplicated); a real two-layer codec with real bytes and range-read
+timings against ORSK v2 (r93 protocol). Success criterion from the agenda (<= +0.1 b/ev QQQ, <= +0.15 AAPL at 2^16) is met by
+this estimate; a codec round should confirm it in bytes before any engineering PR.

@@ -1,0 +1,1 @@
+locate 2: executions 5862 (1.49% of events); front of queue at best price 99.2%; recency rank median 14, p90 47; proxy bits all 8.53, front-of-queue ones 8.56

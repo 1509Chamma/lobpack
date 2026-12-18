@@ -1,0 +1,8 @@
+cb_ETH_09 d=0: walk 4.144 b/row (full per-level 3.699); rows reaching depth d 100.0%; ~sequential decisions/row 1.0
+cb_ETH_09 d=1: walk 4.010 b/row (full per-level 3.699); rows reaching depth d 57.5%; ~sequential decisions/row 2.1
+cb_ETH_09 d=2: walk 3.946 b/row (full per-level 3.699); rows reaching depth d 43.8%; ~sequential decisions/row 3.0
+cb_ETH_09 d=3: walk 3.896 b/row (full per-level 3.699); rows reaching depth d 35.1%; ~sequential decisions/row 3.7
+cb_ETH_09 d=4: walk 3.847 b/row (full per-level 3.699); rows reaching depth d 29.3%; ~sequential decisions/row 4.3
+cb_ETH_09 d=6: walk 3.798 b/row (full per-level 3.699); rows reaching depth d 22.7%; ~sequential decisions/row 5.3
+cb_ETH_09 d=8: walk 3.779 b/row (full per-level 3.699); rows reaching depth d 18.8%; ~sequential decisions/row 6.1
+cb_ETH_09 d=12: walk 3.750 b/row (full per-level 3.699); rows reaching depth d 13.7%; ~sequential decisions/row 7.3
