@@ -22,14 +22,9 @@ pip install ".[pandas]"          # lobpack with pandas and Polars
 pip install ".[pandas,itch]"     # also Pcodec, which makes the experimental per-order layout smaller
 ```
 
-Installing builds a portable copy of the C part, for any 64-bit processor. To build one for this processor only, which uses
-AVX2 and BMI2 where it has them (on x86-64 the portable copy reads about a third slower):
-
-```bash
-LOBPACK_NATIVE=1 pip install .
-```
-
-Both builds write byte-identical files.
+Installing builds the C part for any 64-bit processor. On x86-64 it is built twice, a baseline copy and one for processors
+with AVX2 and BMI2 (x86-64-v3: Intel from 2013, AMD from 2015), and lobpack loads the faster copy where the processor runs it.
+Both write byte-identical files. `lobpack info` (with no file) says which copy is in use.
 
 Check that it works:
 

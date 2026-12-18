@@ -271,3 +271,51 @@ def test_price_references_stay_off_unless_asked_for():
     assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(lobpack.write(t)))
     assert any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs='auto')))
     with pytest.raises(ValueError): obf6.write(*a, refs='always')
+_PATH_PROBE = r'''
+import hashlib, os, sys, numpy as np, lobpack
+from lobpack import obf6
+H = os.path.join(os.path.dirname(lobpack.__file__), 'tests'); out = hashlib.sha256()
+def put(b): out.update(b if isinstance(b, bytes) else b''.join(k.encode() + np.ascontiguousarray(v).tobytes() for k, v in sorted(b.items()) if isinstance(v, np.ndarray)))
+for f in ('bybit_400', 'coinbase_320', 'kraken_a'):
+    A = lobpack.pack(open(os.path.join(H, f + '.jsonl'), 'rb').read()); put(A); put(lobpack.load(A))
+rng = np.random.default_rng(3); M = 40000; T = np.cumsum(rng.integers(1, 20_000_000, M)).astype(np.int64) + 10**18; ex = T // 1000 - 7
+nb = rng.integers(0, 12, M).astype(np.int64); na = rng.integers(0, 12, M).astype(np.int64); P = []
+for b, a in zip(nb, na):      # bids strictly best-first, then asks strictly best-first
+    m = 50_000 + int(rng.integers(-40, 40)); P += list(m - np.cumsum(rng.integers(1, 4, b))) + list(m + np.cumsum(rng.integers(1, 4, a)))
+P = np.array(P, np.int64); q = np.where(rng.random(len(P)) < 0.2, 0, rng.integers(1, 10**6, len(P)) * rng.choice([1, 1000, 10**5], len(P)))
+for opt in ({}, dict(refs=True), dict(slot=True), dict(digits=3)):
+    b = obf6.write(T, ex, nb, na, P, q, chunk_s=60, **opt); put(b); put(obf6.read(b)); put(obf6.read(b, threads=2)); put(obf6.read(b, flat=False))
+e = np.load(os.path.join(H, 'itch_A_3000.npy')); b = lobpack.write({k: e[k] for k in e.dtype.names}, coder='lobpack'); put(b); put(lobpack.read(b))
+f = lobpack.cpu_features(); print(f['build'], f['avx2_code'], out.hexdigest())
+'''
+
+def test_baseline_and_x86_64_v3_builds_write_the_same_bytes():
+    """on x86-64 the C core comes twice, baseline and x86-64-v3 (AVX2, BMI2), and the processor picks one at import: both must
+    write the same bytes and read the same values. Runs each in its own process, as LOBPACK_CPU is read at import."""
+    import subprocess, sys
+    import pytest
+    from lobpack import _cpu
+    def run(choice):
+        env = dict(os.environ, LOBPACK_CPU=choice, PYTHONPATH=os.pathsep.join([os.path.dirname(os.path.dirname(lobpack.__file__)), os.environ.get('PYTHONPATH', '')]))
+        r = subprocess.run([sys.executable, '-c', _PATH_PROBE], env=env, capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout.split()
+    base = run('baseline'); assert base[0] in ('baseline', 'native')
+    if base[0] == 'baseline': assert base[1] == 'False', 'the baseline build has the AVX2 paths compiled in'
+    f = lobpack.cpu_features(); assert f['build'] in ('baseline', 'x86-64-v3', 'native')
+    if f['build'] == 'native' or not _cpu.supports_v3() or _cpu._find(_cpu.HERE, '_libobf6_x86v3') is None:
+        pytest.skip('no x86-64-v3 build here, or the processor cannot run it')
+    if os.environ.get('LOBPACK_CPU', 'auto') in ('', 'auto'): assert f['build'] == 'x86-64-v3' and f['avx2_code']   # auto picks the faster copy
+    v3 = run('x86-64-v3'); assert v3[0] == 'x86-64-v3' and base[0] == 'baseline'
+    assert v3[1] == 'True' and v3[2] == base[2], 'the baseline and x86-64-v3 builds wrote different bytes'
+
+def test_ordc_without_pdep_writes_the_same_bytes():
+    """the per-order codec's BMI2 build turns pdep off on AMD Zen 1 and 2 (slow there); the answer must not change"""
+    from lobpack.experimental import ordc
+    e = np.load(os.path.join(HERE, 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
+    on = lobpack.cpu_features()['ordc_pdep']; a = lobpack.write(t, coder='lobpack')
+    try:
+        ordc.L.ordc_use_pdep(0); assert not lobpack.cpu_features()['ordc_pdep']
+        b = lobpack.write(t, coder='lobpack'); back = lobpack.read(b)
+    finally: ordc.L.ordc_use_pdep(int(on))
+    assert a == b and all(np.array_equal(back[k], t[k]) for k in t)

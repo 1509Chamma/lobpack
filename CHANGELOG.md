@@ -52,6 +52,11 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - `read` names an unknown layout in its error ("a newer lobpack reads it") instead of reporting a damaged file, the codec
   (`obf6.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
   not know instead of storing the table column by column.
+- On x86-64 the C core is built twice, for a baseline processor and for x86-64-v3 (AVX2, BMI1, BMI2, LZCNT, POPCNT), and lobpack
+  loads the second where the processor has those features, so wheels run anywhere and still take the AVX2 and BMI2 paths on
+  processors from about 2015 on. `lobpack.cpu_features()` and `lobpack info` (with no file) say which build is in use;
+  `LOBPACK_CPU=baseline` forces the baseline one. Files are byte-for-byte the same either way. The timing and write-memory
+  scripts under `bench/` record the build they ran (`lobpack_build` in each result's manifest).
 - `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
 
 ## 0.28.0 (18 Dec 2026)

@@ -1,16 +1,20 @@
 """EXPERIMENTAL book-aware per-order codec for Nasdaq ITCH event tables: the C transform (ordc.c) and the C stream decoders,
 behind ctypes. ordc_spec.py is the executable specification (pure Python, slow); this module gives the same bytes.
 The stream layout may still change between versions."""
-import ctypes as ct, numpy as np, os, glob, struct
+import ctypes as ct, numpy as np, os, struct
 
 EV = np.dtype([('ts','<u8'),('ref','<u8'),('new_ref','<u8'),('shares','<u4'),('price','<u4'),('type','u1'),('side','u1')])
 STREAMS = ['type','gap','a_side','a_price','a_shares','a_ref','which','esc_ref','full','shares','match','c_flag','c_price','u_ref','u_shares','u_price']
 
 def _lib():
-    here = os.path.dirname(os.path.abspath(__file__))
-    for pat in ('_libordc*.so', '_libordc*.pyd', '_libordc*.dylib', 'libordc.so'):
-        for p in glob.glob(os.path.join(here, pat)): return ct.CDLL(p)
-    raise ImportError('the compiled per-order codec (_libordc) is missing: reinstall the package')
+    from .. import _cpu     # the same copy (baseline or x86-64-v3) as lobpack.obf6
+    lib = _cpu.load(os.path.dirname(os.path.abspath(__file__)), '_libordc')
+    if lib is None:
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libordc.so')
+        if not os.path.exists(p): raise ImportError('the compiled per-order codec (_libordc) is missing: reinstall the package')
+        lib = ct.CDLL(p)
+    if hasattr(lib, 'ordc_use_pdep') and _cpu.cpu_flags() & _cpu.CPU_SLOW_PDEP: lib.ordc_use_pdep(0)     # AMD Zen 1 and 2
+    return lib
 L = _lib()
 NS = len(STREAMS); P = ct.POINTER(ct.c_uint64)
 L.ordc_transform.restype = ct.c_int64; L.ordc_inverse.restype = ct.c_int64; L.ordc_inverse_cols.restype = ct.c_int64

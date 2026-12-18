@@ -73,9 +73,12 @@ def main():
     import platform, pyarrow, pcodec
     man = dict(cpu=open('/proc/cpuinfo').read().split('model name')[1].split('\n')[0].strip(': '), cores=os.cpu_count(),
                python=platform.python_version(), numpy=np.__version__, pyarrow=pyarrow.__version__, pcodec=getattr(pcodec, '__version__', '?'),
-               obf_cflags=os.environ.get('LOBPACK_CFLAGS', '-O3 -march=native'), time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+               time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                note='peak_extra_mb = ru_maxrss after the first call minus ru_maxrss after loading the input; fresh process per cell')
     env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE) + os.pathsep + HERE)
+    import harness as H
+    man['lobpack_build'] = H.lobpack_build(env)      # the build every measuring process loads (they share env)
+    print('lobpack build:', json.dumps(man['lobpack_build']), flush=True)
     res = {}
     only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None      # e.g. ONLY=ours
     for d in DATASETS:

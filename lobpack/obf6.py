@@ -17,11 +17,10 @@ REFS_PER_BLOCK='auto'     # write(refs=REFS_PER_BLOCK): choose price references 
 BLOCK_FLAGS_AT=4+6*8+4      # offset of the u32 flags in a block header: "OBB6", six i64 fields, the stream count (docs/SPEC.md section 3)
 SNAPSHOT_CHANGES=1<<17      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
 def _lib():
-    import glob
-    here=os.path.dirname(os.path.abspath(__file__))
-    for name in [os.path.join(here,'libobf6.so')]+sorted(glob.glob(os.path.join(here,'_libobf6*.so')))+sorted(glob.glob(os.path.join(here,'_libobf6*.pyd'))):
-        if os.path.exists(name): return ct.CDLL(name)
-    raise ImportError('the C part of lobpack is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
+    from . import _cpu      # on x86-64 the baseline or the x86-64-v3 copy, whichever this processor runs (see _cpu.py)
+    lib=_cpu.load(os.path.dirname(os.path.abspath(__file__)),'_libobf6')
+    if lib is None: raise ImportError('the C part of lobpack is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
+    return lib
 L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.obf6_block.restype=ct.c_int64;L.obf6_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_int64;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_scan_changes.restype=ct.c_int64;L.obf6_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_int64;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_int64;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']

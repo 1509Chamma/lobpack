@@ -28,12 +28,17 @@ Files are the same whatever the number of threads.
 
 ## Build flags
 
-By default the C part is built for any 64-bit processor (baseline x86-64 or ARMv8), so a copy runs wherever it is copied.
-`LOBPACK_NATIVE=1` builds it for the processor at hand (`-march=native`, `/arch:AVX2` with MSVC), which may not run on older
-processors; on x86-64 the portable build reads about a third slower. Both write byte-identical files. `LOBPACK_CFLAGS` replaces
-the flags entirely ([usage notes](../USAGE.md)):
+By default the C part is built for any 64-bit processor (baseline x86-64 or ARMv8), so a copy runs wherever it is copied. On
+x86-64 each codec is also built for x86-64-v3 processors (AVX2, BMI1, BMI2, LZCNT, POPCNT), and lobpack loads that copy where
+the processor has them; the baseline copy reads about a third slower. `lobpack.cpu_features()` or `lobpack info` says which
+copy is in use, and `LOBPACK_CPU=baseline`, set before lobpack is imported, forces the baseline one
+([decision 0007](../decisions/0007-runtime-cpu-dispatch.md)). Every copy writes byte-identical files.
+
+`LOBPACK_NATIVE=1` builds a single copy for the processor at hand (`-march=native`, `/arch:AVX2` with MSVC), which may not run
+on older processors. `LOBPACK_CFLAGS` replaces the optimisation flags ([usage notes](../USAGE.md)):
 
 ```bash
+lobpack info                                                 # which copy of the C core is in use
 LOBPACK_NATIVE=1 pip install .
 LOBPACK_CFLAGS="-O1 -g -fsanitize=address" pip install .      # a debugging build
 ```

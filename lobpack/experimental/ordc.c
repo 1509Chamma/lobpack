@@ -7,6 +7,30 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../portable.h"
+#ifndef LOBPACK_BUILD
+#define LOBPACK_BUILD 0
+#endif
+/* pdep finds the k-th set bit in one instruction, except on AMD Zen 1 and Zen 2, where it is slow microcode. A build for those
+   (-march=native there) leaves it out; the x86-64-v3 copy, which runs on any processor with BMI2, keeps it and lobpack/_cpu.py
+   turns it off through ordc_use_pdep on those two. The answer is the same either way. */
+#if defined(LP_BMI2) && !defined(__znver1__) && !defined(__znver2__)
+#define LP_ORDC_PDEP 1
+static int ordc_pdep = 1;
+LP_EXPORT void ordc_use_pdep(int on) { ordc_pdep = on != 0; }
+#else
+LP_EXPORT void ordc_use_pdep(int on) { (void)on; }
+#endif
+/* how this copy was built, for lobpack.cpu_features(): bits 0-3 the kind setup.py gave (0 baseline, 1 x86-64-v3, 2 native),
+   bit 4 BMI2 instructions, bit 5 pdep in use */
+LP_EXPORT int ordc_build(void) {
+  int b = LOBPACK_BUILD;
+#ifdef LP_BMI2
+  b |= 16;
+#endif
+#ifdef LP_ORDC_PDEP
+  b |= ordc_pdep ? 32 : 0;
+#endif
+  return b; }
 
 #pragma pack(push, 1)
 typedef struct { uint64_t ts, ref, new_ref; uint32_t shares, price; uint8_t type, side; } ev_t;
@@ -49,8 +73,8 @@ static inline int64_t bm_above(bm_t *b, int64_t s, int64_t top) {     /* live se
 static inline int64_t bm_kth_newest(bm_t *b, int64_t k, int64_t top) { /* the k-th live seq counting down from top (k >= 1), -1 if none */
     if (k < 1) return -1;
     int64_t w = top >> 6; uint64_t x = b->w[w] & (((top & 63) == 63) ? ~0ULL : ((2ULL << (top & 63)) - 1));
-#if defined(__BMI2__) && defined(LP_X86) && !defined(LOBPACK_GENERIC) && !defined(__znver1__) && !defined(__znver2__)
-    if (w >= 1) {      /* the two newest words at once, picked without a branch (they hold the order in 84% of lookups) */
+#if defined(LP_ORDC_PDEP)
+    if (ordc_pdep && w >= 1) {      /* the two newest words at once, picked without a branch (they hold the order in 84% of lookups) */
         uint64_t x1 = b->w[w - 1]; int64_t c0 = lp_popcount64(x), c1 = c0 + lp_popcount64(x1);
         if (k <= c1) { int64_t i = k > c0; uint64_t y = i ? x1 : x; int64_t kk = k - (i ? c0 : 0);
             return ((w - i) << 6) + lp_ctz64(_pdep_u64(1ULL << (lp_popcount64(y) - kk), y)); }
@@ -60,11 +84,10 @@ static inline int64_t bm_kth_newest(bm_t *b, int64_t k, int64_t top) { /* the k-
     for (;;) {
         int pc = lp_popcount64(x);
         if (pc >= k) {
-#if defined(__BMI2__) && defined(LP_X86) && !defined(LOBPACK_GENERIC) && !defined(__znver1__) && !defined(__znver2__)      /* pdep is one fast instruction except on AMD before Zen 3 */
-            return (w << 6) + lp_ctz64(_pdep_u64(1ULL << (pc - k), x));      /* the (pc-k+1)-th lowest set bit */
-#else
-            for (int i = 1; i < k; i++) x &= ~(1ULL << (63 - lp_clz64(x))); return (w << 6) + 63 - lp_clz64(x);
+#if defined(LP_ORDC_PDEP)
+            if (ordc_pdep) return (w << 6) + lp_ctz64(_pdep_u64(1ULL << (pc - k), x));      /* the (pc-k+1)-th lowest set bit */
 #endif
+            for (int i = 1; i < k; i++) x &= ~(1ULL << (63 - lp_clz64(x))); return (w << 6) + 63 - lp_clz64(x);
         }
         k -= pc; if (--w < 0) return -1;
         while ((w & 63) == 63 && w >= 63 && b->c[w >> 6] < k) { k -= b->c[w >> 6]; w -= 64; if (w < 0) return -1; }

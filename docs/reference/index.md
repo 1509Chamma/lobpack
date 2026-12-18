@@ -8,6 +8,7 @@ benchmark is available straight from `import lobpack`; the benchmark is `import 
 | [Tables](tables.md) | `write`, `read`, `read_pandas`, `read_polars`, `scan_polars`, `schema`: DataFrames in and out |
 | [Recordings](recordings.md) | `pack`, `unpack`, `load`, `meta`: raw feed recordings, byte for byte |
 | [Venues](venues.md) | `register`, `LevelFeed`, `OrderFeed` and the message classes: teaching lobpack a new feed |
+| [Build](build.md) | `cpu_features`: which copy of the C core this process runs |
 | [Benchmarks](benchmarks.md) | `lobpack.benchmarks`: `Format`, `run`, `scoreboard`, `BenchmarkConfig` and the datasets: measuring any format |
 
 The command line is described in the [user guide](../user-guide/recordings.md#on-the-command-line) and by `lobpack --help`.

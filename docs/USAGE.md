@@ -49,12 +49,14 @@ text before it writes anything, and nothing is ever overwritten or deleted. Keep
 
 Licence: MIT (see LICENSE).
 
-The C part builds with GCC, Clang and MSVC, on x86-64 and ARM (Linux, macOS on Apple silicon, Windows). A plain `pip install .`
-targets a baseline processor, so the build (or a wheel made from it) runs on any 64-bit machine, and takes the plain C paths.
-`LOBPACK_NATIVE=1 pip install .` builds for the processor at hand instead (`-march=native`): on x86-64 with AVX2 and BMI2 (any
-Intel or AMD processor since about 2015) the reader is then about 35% faster (8.2 against 11.0 ns a row on Bybit, 6.0 against
-8.2 on Coinbase), but the library will not run on an older processor. `LOBPACK_CFLAGS` replaces the flags altogether. Every
-build writes byte-for-byte the same files.
+The C part builds with GCC, Clang and MSVC, on x86-64 and ARM (Linux, macOS on Apple silicon, Windows). On x86-64 a plain
+`pip install .` (and every wheel) builds it twice: a baseline copy that runs on any 64-bit machine and an x86-64-v3 copy that uses
+AVX2 and BMI2 (any Intel or AMD processor since about 2015). At import lobpack asks the processor and loads the faster copy where
+it runs; there the reader is about 35% faster (8.2 against 11.0 ns a row on Bybit, 6.0 against 8.2 on Coinbase).
+`lobpack.cpu_features()` or `lobpack info` (with no file) says which copy is in use, and `LOBPACK_CPU=baseline` in the
+environment forces the baseline one (`docs/decisions/0007-runtime-cpu-dispatch.md`). `LOBPACK_NATIVE=1 pip install .` builds a
+single copy for the processor at hand (`-march=native`) that will not run on an older one; `LOBPACK_CFLAGS` replaces the flags
+of both copies. Every build writes byte-for-byte the same files.
 
 ## One interface for any order book feed
 Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `lobpack.LevelFeed`; a

@@ -15,7 +15,7 @@ def manifest():
         except Exception: vers[m] = '?'
     gcc = subprocess.run(['gcc', '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     return dict(cpu=cpu, cores=os.cpu_count(), python=platform.python_version(), kernel=platform.release(), libs=vers, gcc=gcc,
-                obf_cflags='-O3 -march=native', threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+                lobpack_build=h.lobpack_build(), threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
 
 def spread(x):
     """how steady the runs were: percentiles of the per-run times, interquartile range and coefficient of variation"""
@@ -87,6 +87,7 @@ def time_decode(name, fmts, n=int(os.environ.get('RUNS', 20))):
 if __name__ == '__main__':
     names = sys.argv[1].split(','); fmts = sys.argv[2].split(',')
     res = dict(manifest=manifest(), results={})
+    print('lobpack build:', json.dumps(res['manifest']['lobpack_build']), flush=True)      # which copy of the C core is timed
     for nm in names:
         rows, o = time_decode(nm, fmts); res['results'][nm] = dict(rows=rows, formats=o)
         print(nm, rows, 'rows')

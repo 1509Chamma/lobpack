@@ -25,8 +25,9 @@ jobs:
   test:
     name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    # ubuntu-latest is x86-64 (GCC), macos-latest is Apple silicon (Clang, arm64), windows-latest is x86-64 (MSVC). The default
-    # build flags are portable (see setup.py), so these test the plain C paths; the fuzz job below also runs the AVX2 ones.
+    # ubuntu-latest is x86-64 (GCC), macos-latest is Apple silicon (Clang, arm64), windows-latest is x86-64 (MSVC). On x86-64
+    # the build has a baseline and an x86-64-v3 copy (see setup.py); the tests run the one the runner's processor picks and
+    # compare it with the baseline copy, byte for byte. The fuzz job below runs each copy under AddressSanitizer.
     strategy:
       fail-fast: false
       matrix:
@@ -42,15 +43,17 @@ jobs:
       - name: Tests
         # run outside the checkout, so the installed package (with its compiled part) is tested, not the source folder
         working-directory: ${{ runner.temp }}
-        run: python -m pytest -q --pyargs lobpack.tests
-      - name: The default build has no AVX instruction (Linux)
-        # a -march in the flags Python was built with once made the default build an AVX2 one on these runners; setup.py now
-        # names -march=x86-64, and this keeps it that way
+        run: |
+          python -m lobpack info
+          python -m pytest -q --pyargs lobpack.tests
+      - name: The baseline copies have no AVX instruction (Linux)
+        # a -march in the flags Python was built with once made the baseline copy an AVX2 one on these runners; setup.py now
+        # names -march=x86-64, and this keeps it that way (the x86-64-v3 copies are the _x86v3 files)
         if: runner.os == 'Linux'
         working-directory: ${{ runner.temp }}
         shell: bash
         run: |
-          libs=$(python -c "import glob, os, lobpack; d = os.path.dirname(lobpack.__file__); print(' '.join(glob.glob(d + '/_libobf6*.so') + glob.glob(d + '/experimental/_libordc*.so')))")
+          libs=$(python -c "import glob, os, lobpack; d = os.path.dirname(lobpack.__file__); print(' '.join(glob.glob(d + '/_libobf6.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
           test -n "$libs"
           for f in $libs; do
             if objdump -d "$f" | grep -q ymm; then echo "$f has AVX code in the baseline build"; exit 1; fi
@@ -68,10 +71,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: plain C
+          - name: plain C helpers
             flags: "-DLOBPACK_GENERIC"
-          - name: AVX2 and BMI2
-            flags: "-march=x86-64-v3"
+            cpu: baseline
+          - name: baseline build
+            flags: ""
+            cpu: baseline
+          - name: x86-64-v3 build, AVX2 and BMI2
+            flags: ""
+            cpu: x86-64-v3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -82,7 +90,10 @@ jobs:
           LOBPACK_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer ${{ matrix.flags }}"
         run: python -m pip install ".[test]"
       - name: Fuzz
+        env:
+          LOBPACK_CPU: ${{ matrix.cpu }}
         run: |
           export LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0
+          (cd "$RUNNER_TEMP" && python -m lobpack info)      # outside the checkout, so the installed package answers
           python tools/fuzz_files.py --rounds 3000
           python tools/fuzz_files.py --rounds 1000 --reseal

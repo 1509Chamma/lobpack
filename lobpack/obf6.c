@@ -13,6 +13,22 @@ typedef int64_t i64; typedef uint64_t u64; typedef uint8_t u8; typedef int32_t i
 #if !defined(__AVX2__) && !defined(NOSIMD)
 #define NOSIMD        // without AVX2 (baseline x86-64, ARM, MSVC without /arch:AVX2) the plain C path is the only one that builds
 #endif
+#ifndef LOBPACK_BUILD
+#define LOBPACK_BUILD 0
+#endif
+/* how this copy was built, for lobpack.cpu_features(): bits 0-3 the kind setup.py gave (0 baseline, 1 x86-64-v3, 2 native),
+   bit 4 the AVX2 paths, bit 5 BMI2 instructions */
+LP_EXPORT int obf6_build(void) {
+  int b = LOBPACK_BUILD;
+#ifndef NOSIMD
+  b |= 16;
+#endif
+#ifdef LP_BMI2
+  b |= 32;
+#endif
+  return b; }
+/* what the processor offers (LP_CPU_* in portable.h); lobpack/_cpu.py asks the baseline copy, which runs everywhere */
+LP_EXPORT int lobpack_cpu(void) { return lp_cpu_features(); }
 #ifndef LB
 #define LB 12
 #endif

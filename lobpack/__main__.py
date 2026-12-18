@@ -3,6 +3,7 @@
   lobpack unpack FILE.obf6 [-o OUT]                      the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
   lobpack info FILE                                      what a file holds: a recording's venue, symbol and times, or a DataFrame
                                                      file's layout, rows and columns; blocks, bytes per section and versions
+  lobpack info                                           the version, and which build of the C core this processor runs
   lobpack pack-dir IN OUT                                every recording under IN into the same layout under OUT
   lobpack unpack-dir IN OUT [--plain]                    and back (.jsonl.zst, or .jsonl with --plain)
   lobpack venues                                         the venues this installation knows
@@ -104,6 +105,16 @@ def unpack_dir(src, dst, compress=True):
             except Exception as e: failed.append((f, str(e))); print('  FAILED', f, e)
     print(f'unpacked {n} files; {len(failed)} failed'); return n, failed
 
+def build_info():
+    """Print the version, which build of the C core is in use and what the processor offers (`lobpack info` with no file)."""
+    import lobpack
+    f = lobpack.cpu_features(); names = ', '.join(k.upper() for k in ('avx2', 'bmi1', 'bmi2', 'lzcnt', 'popcnt') if f[k])
+    print(f"lobpack {lobpack.__version__}; C core: the {f['build']} build" + (' (AVX2 paths)' if f['avx2_code'] else ' (plain C paths)'))
+    if f['x86_64']:
+        print(f"  processor: {names or 'none of AVX2, BMI1, BMI2, LZCNT, POPCNT'}" + ('' if f['os_avx'] else '; the operating system does not enable AVX')
+              + ('; x86-64-v3 capable' if f['x86_64_v3'] else ''))
+    print(f"  LOBPACK_CPU={f['choice']} (auto picks x86-64-v3 where the processor has it; baseline forces the plain build)")
+
 def info(path):
     """Print what the file at path holds (lobpack.fileinfo.describe); an unreadable or damaged file exits with a one-line error."""
     try:
@@ -135,6 +146,7 @@ def main(a):
     if len(a) >= 3 and a[0] == 'pack-dir': pack_dir(a[1], a[2]); return
     if len(a) >= 3 and a[0] == 'unpack-dir': unpack_dir(a[1], a[2], compress='--plain' not in a); return
     if len(a) >= 3 and a[0] == 'convert': convert(a); return
+    if a == ['info']: build_info(); return
     if len(a) < 2 or a[0] not in ('pack', 'unpack', 'info'): raise SystemExit(__doc__)
     cmd, path = a[0], a[1]
     if cmd == 'info': info(path); return

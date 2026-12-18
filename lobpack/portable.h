@@ -103,9 +103,15 @@ LP_INLINE uint64_t lp_bswap64(uint64_t x) {
   x = ((x & 0x0000ffff0000ffffull) << 16) | ((x >> 16) & 0x0000ffff0000ffffull); return (x << 32) | (x >> 32);
 #endif
 }
+/* BMI2 (bzhi, pdep) where the build targets it. GCC and Clang say so with __BMI2__. MSVC has no such macro; its AVX2 builds are
+   lobpack's x86-64-v3 copy, which lobpack/_cpu.py loads only on processors with BMI2 as well, and LOBPACK_NATIVE builds (every
+   processor with AVX2 has BMI2). */
+#if defined(LP_X86) && !defined(LOBPACK_GENERIC) && (defined(__BMI2__) || (defined(LP_MSVC) && defined(__AVX2__)))
+#define LP_BMI2 1
+#endif
 /* the low n bits of x (n at most 64): BMI2's bzhi where the build targets it */
 LP_INLINE uint64_t lp_bzhi(uint64_t x, unsigned n) {
-#if defined(__BMI2__) && defined(LP_X86) && !defined(LOBPACK_GENERIC)
+#if defined(LP_BMI2)
   return _bzhi_u64(x, n);
 #else
   return n >= 64 ? x : (x & ((1ull << n) - 1));
@@ -157,6 +163,43 @@ LP_INLINE int64_t lp_dollars(int64_t a, int64_t b) {
 LP_INLINE int64_t lp_cmov(int64_t c, int64_t a, int64_t b) { __asm__("test %1,%1\n\tcmovne %2,%0" : "+r"(b) : "r"(c), "r"(a) : "cc"); return b; }
 #else
 LP_INLINE int64_t lp_cmov(int64_t c, int64_t a, int64_t b) { return c ? a : b; }
+#endif
+
+/* ---- what the processor can run, for lobpack/_cpu.py to choose between the baseline and the x86-64-v3 copy of a library.
+   Asked with cpuid, which every x86-64 processor has; AVX2 also needs the operating system to save the 256-bit registers on a
+   task switch, which xgetbv tells. Elsewhere (ARM) the answer is 0. */
+#define LP_CPU_AVX2 1
+#define LP_CPU_BMI1 2
+#define LP_CPU_BMI2 4
+#define LP_CPU_LZCNT 8
+#define LP_CPU_POPCNT 16
+#define LP_CPU_OS_AVX 32       /* the OS saves the AVX registers */
+#define LP_CPU_SLOW_PDEP 64    /* AMD Zen 1 and Zen 2 (family 17h), where pdep is microcode taking hundreds of cycles */
+#define LP_CPU_X86_64 128
+#if defined(__x86_64__) || defined(_M_X64)
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+static void lp_cpuid(unsigned leaf, unsigned sub, unsigned r[4]) { int x[4]; __cpuidex(x, (int)leaf, (int)sub); for (int i = 0; i < 4; i++) r[i] = (unsigned)x[i]; }
+static uint64_t lp_xgetbv0(void) { return _xgetbv(0); }
+#else
+static void lp_cpuid(unsigned leaf, unsigned sub, unsigned r[4]) {
+  __asm__ volatile("cpuid" : "=a"(r[0]), "=b"(r[1]), "=c"(r[2]), "=d"(r[3]) : "a"(leaf), "c"(sub)); }
+static uint64_t lp_xgetbv0(void) { unsigned lo, hi; __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0)); return ((uint64_t)hi << 32) | lo; }
+#endif
+static int lp_cpu_features(void) {
+  unsigned r[4], v[4], f = LP_CPU_X86_64; lp_cpuid(0, 0, v); unsigned top = v[0];
+  if (top < 1) return (int)f;
+  lp_cpuid(1, 0, r);
+  if (r[2] >> 23 & 1) f |= LP_CPU_POPCNT;
+  if ((r[2] >> 27 & 1) && (r[2] >> 28 & 1) && (lp_xgetbv0() & 6) == 6) f |= LP_CPU_OS_AVX;     /* OSXSAVE, AVX, XMM and YMM state */
+  unsigned family = (r[0] >> 8 & 15) + ((r[0] >> 8 & 15) == 15 ? (r[0] >> 20 & 255) : 0);
+  if (v[1] == 0x68747541u && v[3] == 0x69746e65u && v[2] == 0x444d4163u && family == 0x17) f |= LP_CPU_SLOW_PDEP;   /* "AuthenticAMD" */
+  if (top >= 7) { lp_cpuid(7, 0, r); if (r[1] >> 5 & 1) f |= LP_CPU_AVX2; if (r[1] >> 3 & 1) f |= LP_CPU_BMI1; if (r[1] >> 8 & 1) f |= LP_CPU_BMI2; }
+  lp_cpuid(0x80000000u, 0, r);
+  if (r[0] >= 0x80000001u) { lp_cpuid(0x80000001u, 0, r); if (r[2] >> 5 & 1) f |= LP_CPU_LZCNT; }
+  return (int)f; }
+#else
+static int lp_cpu_features(void) { return 0; }
 #endif
 
 /* ---- a spin lock around the small pool of reusable buffers */

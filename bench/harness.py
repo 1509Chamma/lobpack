@@ -21,6 +21,21 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('OBF_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
 H = os.path.join(DATA, 'held')
 
+BUILD_VARS = ('LOBPACK_CPU', 'LOBPACK_NATIVE', 'LOBPACK_CFLAGS')      # the environment that decides which C code runs
+
+def lobpack_build(env=None):
+    """Which build of lobpack's C core a benchmark runs, for its manifest: timings of the baseline and the x86-64-v3 copy
+    (or a LOBPACK_NATIVE=1 build) are not comparable. With `env`, asked in a fresh process with that environment, so the
+    answer matches benchmark processes started with it; otherwise in this process."""
+    if env is None: f = lobpack.cpu_features()
+    else:
+        import subprocess
+        code = 'import json, lobpack; print(json.dumps(lobpack.cpu_features()))'
+        f = json.loads(subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, check=True).stdout)
+    src = os.environ if env is None else env
+    return dict(build=f['build'], avx2_code=f['avx2_code'], bmi2_code=f['bmi2_code'], x86_64_v3_cpu=f['x86_64_v3'],
+                version=lobpack.__version__, env={k: src[k] for k in BUILD_VARS if k in src})
+
 def sha(a): a = np.ascontiguousarray(a); return hashlib.sha256(a.dtype.str.encode() + a.tobytes()).hexdigest()
 def same(ref, got):
     bad = [k for k in ref if sha(ref[k]) != sha(np.asarray(got[k]).astype(ref[k].dtype, copy=False))]

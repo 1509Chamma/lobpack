@@ -115,5 +115,6 @@ A change is done when:
   line when they are next changed.
 - **C.** C is C11 and builds with GCC, Clang and MSVC: builtins, 128-bit arithmetic, attributes and exported symbols go through
   `lobpack/portable.h`, and anything that needs AVX2 or BMI2 has a plain C fallback chosen at compile time (`-DNOSIMD` forces
-  it) that gives the same bytes.
+  it) that gives the same bytes. On x86-64 both are built, as a baseline and an x86-64-v3 copy of each library, and the
+  processor picks one at import (`docs/decisions/0007-runtime-cpu-dispatch.md`).
 - **Comments** say why, not what, and carry measurements with their source where a choice was measured.

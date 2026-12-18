@@ -1,83 +1,133 @@
 # Builds the C parts (obf6.c, experimental/ordc.c and the benchmark's ITCH reader) as plain shared libraries that the Python
-# code loads with ctypes.
-# The compiler flags depend on the compiler and on who the build is for:
-#   GCC or Clang (Linux, macOS)  -O3. On x86-64 also -march=x86-64: baseline x86-64, without AVX2 or BMI2, so a wheel runs on
-#                                any 64-bit PC; on ARM (Apple silicon, Graviton) it targets baseline ARMv8.
+# code loads with ctypes. The compiler flags depend on the compiler and on who the build is for:
+#   GCC or Clang (Linux, macOS)  -O3. On x86-64 also -march=x86-64: baseline x86-64, without AVX2 or BMI2, so the library runs
+#                                on any 64-bit PC; on ARM (Apple silicon, Graviton) it targets baseline ARMv8.
 #   MSVC (Windows)               /O2 /std:c11.
-#   LOBPACK_NATIVE=1             also -march=native (-mcpu=native on ARM, /arch:AVX2 with MSVC): the AVX2 and BMI2 paths where the
-#                                processor has them. The library then runs only on processors like this one, so use it for a
-#                                build you run yourself (local work, benchmarks) and never for wheels you hand to others.
-#   LOBPACK_CFLAGS="..."         replaces the flags above (after -march=x86-64 on x86-64, so it may name its own target), e.g. "-O1 -g -fsanitize=address" or "-O3 -march=native -DNOSIMD".
+#   x86-64 also gets a second    each codec is built a second time for x86-64-v3 processors (AVX2, BMI1, BMI2, LZCNT, POPCNT:
+#   copy of each codec           Intel from 2013, AMD from 2015) as _libobf6_x86v3 and _libordc_x86v3. lobpack/_cpu.py asks the
+#                                processor at import which copy it can run and loads that one, so a wheel is portable and fast
+#                                (docs/decisions/0007-runtime-cpu-dispatch.md). LOBPACK_CPU=baseline at run time forces the first.
+#   LOBPACK_NATIVE=1             one library per C file, built with -march=native (-mcpu=native on ARM, /arch:AVX2 with MSVC)
+#                                and no second copy: it runs only on processors like this one, so use it for a build you run
+#                                yourself (local work, benchmarks) and never for wheels you hand to others.
+#   LOBPACK_CFLAGS="..."         replaces -O3 or /O2 above for every copy (each copy still names its target first, so the flags
+#                                may name their own), e.g. "-O1 -g -fsanitize=address" or "-O3 -DNOSIMD".
 # Every build writes the same bytes: the AVX2 and BMI2 paths and their plain C fallbacks give the same results.
 import os, platform, shlex, sys
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext
 
-# the C libraries the Python code loads with ctypes: (module name, source file)
-LIBRARIES = [("lobpack._libobf6", "lobpack/obf6.c"),
-             ("lobpack.experimental._libordc", "lobpack/experimental/ordc.c"),
-             ("lobpack.benchmarks._libitch", "lobpack/benchmarks/_itch.c")]      # the benchmark's ITCH reader
+# The kind of each library, which it reports through obf6_build() and ordc_build() (lobpack/_cpu.py BUILD_KINDS).
+BASELINE, X86V3, NATIVE = 0, 1, 2
+# The C libraries: (module name, source file, whether it gets an x86-64-v3 copy). The ITCH reader only parses bytes.
+LIBRARIES = [("lobpack._libobf6", "lobpack/obf6.c", True),
+             ("lobpack.experimental._libordc", "lobpack/experimental/ordc.c", True),
+             ("lobpack.benchmarks._libitch", "lobpack/benchmarks/_itch.c", False)]
+V3_SUFFIX = "_x86v3"                              # the x86-64-v3 copy of _libobf6 is _libobf6_x86v3
 DEPENDS = ["lobpack/portable.h"]                  # rebuild every library when the portability header changes
 GNU_OPT, MSVC_OPT = ["-O3"], ["/O2", "/std:c11"]  # optimisation flags of every build
-GNU_BASELINE_X86 = ["-march=x86-64"]              # the baseline target, named so no -march in Python's own flags can widen it
+# Both x86-64 copies name their target first: setup.py's flags come after the ones Python was built with (and any CFLAGS),
+# which may name a -march of their own. The GitHub Actions Python on Linux made the baseline copy an AVX2 one without this.
+GNU_BASELINE_X86 = ["-march=x86-64"]
+# The x86-64-v3 copy: the instructions the C code uses, and no more. Not -march=x86-64-v3, which GCC before 11 lacks and which
+# also turns on FMA (fused multiply-add would let the compiler round some floating-point sums differently).
+V3_GNU = ["-mavx2", "-mbmi", "-mbmi2", "-mlzcnt", "-mpopcnt"]
+V3_MSVC = ["/arch:AVX2"]
 GNU_QUIET, MSVC_QUIET = ["-w"], ["/w"]            # the C is checked by the tests and fuzzers, not by compiler warnings
 ARM_MACHINES = ("arm64", "aarch64")               # platform.machine() on Apple silicon and on Linux ARM
 X86_64_MACHINES = ("x86_64", "amd64")             # platform.machine() on x86-64 Linux, macOS and Windows
 
 
-def _native():
-    """Whether LOBPACK_NATIVE asks for a build for this processor only."""
+def native():
+    """Whether LOBPACK_NATIVE asks for one build for this processor only."""
     return os.environ.get("LOBPACK_NATIVE", "") not in ("", "0")
 
 
-def _targets_x86_64(machine):
-    """Whether the libraries are built for x86-64; macOS cross builds (cibuildwheel) name their target in ARCHFLAGS."""
+def targets_x86_64(machine=None):
+    """Whether the libraries are built for x86-64.
+
+    Parameters
+    ----------
+    machine : str, optional
+        The target, as `platform.machine` names it; this machine by default. macOS cross builds (cibuildwheel) name their
+        target in ARCHFLAGS instead, which wins.
+
+    Returns
+    -------
+    bool
+    """
+    machine = (machine or platform.machine()).lower()
     arch = os.environ.get("ARCHFLAGS", "")
     if sys.platform == "darwin" and arch: return "x86_64" in arch and "arm64" not in arch
     return machine in X86_64_MACHINES
 
 
-def cflags(compiler_type, machine=None):
-    """The compiler flags for every C library of the package.
+def cflags(compiler_type, kind=BASELINE, machine=None):
+    """The compiler flags for one copy of a C library.
 
     Parameters
     ----------
     compiler_type : str
         setuptools' name for the compiler: ``'msvc'``, or ``'unix'`` for GCC and Clang.
+    kind : {BASELINE, X86V3, NATIVE}
+        Which copy: the baseline one, the x86-64-v3 one, or the one LOBPACK_NATIVE=1 asks for.
     machine : str, optional
         The target, as `platform.machine` names it; this machine by default.
 
     Returns
     -------
     list of str
-        The flags, which come after the ones Python itself was built with. A GCC or Clang build for x86-64 names
-        ``-march=x86-64`` first (unless LOBPACK_NATIVE is set), so a ``-march`` in Python's flags cannot compile the AVX2
-        paths into a library meant for any processor; LOBPACK_CFLAGS comes after it and may name a target of its own.
+        The target (``-march=x86-64`` for both x86-64 copies with GCC and Clang), the optimisation flags or LOBPACK_CFLAGS,
+        the x86-64-v3 instruction sets for that copy, ``LOBPACK_BUILD=kind`` for the library to report, and the flag that
+        silences warnings.
     """
     machine = (machine or platform.machine()).lower()
     msvc = compiler_type == "msvc"
-    flags = list(GNU_BASELINE_X86) if not msvc and not _native() and _targets_x86_64(machine) else []
+    flags = list(GNU_BASELINE_X86) if kind != NATIVE and not msvc and targets_x86_64(machine) else []
     if "LOBPACK_CFLAGS" in os.environ: flags += shlex.split(os.environ["LOBPACK_CFLAGS"])
     else:
         flags += MSVC_OPT if msvc else GNU_OPT
-        if _native():
+        if kind == NATIVE:
             flags.append("/arch:AVX2" if msvc else "-mcpu=native" if machine in ARM_MACHINES else "-march=native")
-    return flags + (MSVC_QUIET if msvc else GNU_QUIET)
+    if kind == X86V3: flags += V3_MSVC if msvc else V3_GNU
+    return flags + ["/DLOBPACK_BUILD=%d" % kind if msvc else "-DLOBPACK_BUILD=%d" % kind] + (MSVC_QUIET if msvc else GNU_QUIET)
+
+
+def _kinds():
+    """The copies to build of a library that may have an x86-64-v3 copy: (module name suffix, kind)."""
+    if native(): return [("", NATIVE)]
+    if targets_x86_64(): return [("", BASELINE), (V3_SUFFIX, X86V3)]
+    return [("", BASELINE)]
+
+
+def extensions():
+    """Every library to build, each tagged with its kind (``lobpack_kind``) for `BuildLib`.
+
+    Returns
+    -------
+    list of setuptools.Extension
+    """
+    out = []
+    for name, src, has_v3 in LIBRARIES:
+        for suffix, kind in _kinds() if has_v3 else [("", NATIVE if native() else BASELINE)]:
+            e = Extension(name + suffix, sources=[src], depends=DEPENDS); e.lobpack_kind = kind; out.append(e)
+    return out
 
 
 class BuildLib(build_ext):
-    """Builds plain shared libraries for ctypes, with the flags `cflags` chooses for the compiler at hand."""
+    """Builds plain shared libraries for ctypes, each copy with the flags `cflags` gives its kind."""
 
     def get_export_symbols(self, ext):
         """None: a ctypes library, not a Python module, so there is no PyInit_ function to export."""
         return []
 
-    def build_extensions(self):
-        """Set every library's flags for this compiler, then build them."""
-        flags = cflags(self.compiler.compiler_type)
-        for ext in self.extensions: ext.extra_compile_args = flags
-        super().build_extensions()
+    def build_extension(self, ext):
+        """Build one copy, in an object folder of its own: two copies compile the same source file, and the second would
+        otherwise link the first one's objects."""
+        ext.extra_compile_args = cflags(self.compiler.compiler_type, ext.lobpack_kind)
+        temp = self.build_temp; self.build_temp = os.path.join(temp, ext.name)
+        try: super().build_extension(ext)
+        finally: self.build_temp = temp
 
 
-setup(ext_modules=[Extension(name, sources=[src], depends=DEPENDS) for name, src in LIBRARIES],
-      cmdclass={"build_ext": BuildLib})
+setup(ext_modules=extensions(), cmdclass={"build_ext": BuildLib})

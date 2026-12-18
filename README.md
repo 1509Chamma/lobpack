@@ -118,7 +118,7 @@ is experimental and may change. Linux, macOS (Apple silicon) and Windows on 64-b
 ## Install
 
 ```
-pip install .                    # from this folder; set LOBPACK_NATIVE=1 to build the C part for this processor only (faster)
+pip install .                    # from this folder; on x86-64 the AVX2/BMI2 build is chosen at import where the processor has it
 pip install ".[pandas,itch]"     # with pandas, Polars and Pcodec for the per-order layout
 ```
 
