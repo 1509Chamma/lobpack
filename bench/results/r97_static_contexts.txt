@@ -1,0 +1,138 @@
+Round 97 (18 Dec 2026): which static, per-block context splits can lobpack's fast table decoder use, and what do they save in real bytes?
+DEV data only (OOS_PLAN.md): the eight price-level hours (Coinbase BTC/ETH 09h+21h, Bybit BTCUSDT 09h+21h, ETHUSDT 10h+21h) from
+harness.tables as cached by r94/prep.py (prices and sizes divided by their common divisor, as obf.write does). Bytes, correctness and
+operation counts only; no timings were run. Scripts and raw outputs: bench/proto/r97/ (HYPOTHESES.md written first; core.py,
+step1.py baseline check, step2.py candidate splits -> res_<hour>.json (+ res_cb_BTC_*_slot.json), step3.py context maps ->
+cmap_<hour>.json, decheck.py decode check, overhead.py / compact.py table descriptions, combine.py / package.py / package2.py /
+final.py tables).
+
+Method
+- Baseline = obf6.write as obf.write calls it (refs off, slot kind and time step chosen per block), OBF_THREADS=1.
+- Faithful reproduction: every block is parsed and its 21 streams decoded; the price symbols are rebuilt from the data (bin*2+removed,
+  first rows from the side's previous first price), the size ids from size_sym + dictionary + escapes; sizes of the digits / copy /
+  change / back-to-before kinds are rebuilt from the ids and raw bits and checked against the data; the dictionary is rebuilt as enc6
+  does; every stream is re-coded with lobpack's own huf_enc under encode_block's storage rule (kind 0/2/3).
+- A candidate splits one symbol stream into sub-streams by a context the reader can compute; each sub-stream is coded by huf_enc
+  (its own 11-bit table: mx byte, 4-bit lengths, 7 x u32 part sizes, 8 zero bytes) plus a 9-byte stream entry. A "context map"
+  variant (Brotli style) lets the writer merge contexts that are cheaper sharing a table (greedy on entropy + description bytes;
+  map stored as one nibble per context). Every block keeps the split only where it is smaller (one flag bit). Raw-bit streams,
+  times and the other streams are unchanged.
+- New size kind E (id 1345, 'second size before') = the third-last kept size of the row's slot (slot blocks only). The writer
+  switches an eligible row (size = slot's 3rd size, not its 1st or 2nd) when its estimated cost is lower; size_sym, dictionary,
+  escapes, bits_size (the switched rows' raw bits removed, re-packed) and the correction streams are rebuilt and re-coded.
+- Decode check (decheck.py, all 8 hours): a reader that holds only the split sub-streams and raw-bit streams rebuilds every price
+  and removed flag and the merged size-symbol sequence, computing each context from what it has already decoded: 0 mismatches
+  (12,529,040 rows, 8,992,840 kept rows).
+
+Baseline reproduction (H1)
+Every stream of every hour re-codes to exactly lobpack's bytes (0 B difference, e.g. by_BTC_09: pos 938,421 = 938,421, size_sym
+902,116 = 902,116, bits_size 360,813 = 360,813). Price symbols 0 mismatches; sizes checked against the data 0 mismatches
+(1,400,208 of 1,400,867 kept rows on by_BTC_09; the rest are dollar kinds, not recomputed).
+
+Single splits, summed over the 8 hours, % of that stream (per-block choice, plain split without map)
+  pos (non-first price symbols): t3 x remaining3 x prev-removed (18) -3.86%; t3 x rem3 x first-row-removed -3.12%; t4 x rem3 (12)
+     -3.07%; t3 x rem3 (9) -2.96%; t3 x prev-removed -2.06%; remaining3 -1.99%; side -0.1..-0.7%.
+     (t = row index within the side, rem = rows left after it in the side; both known from the counts before any price is read.)
+  pos_first: min(count,3) -0.44%, side -0.24%; prev removed ~0.
+  na: by min(nb of this message,3) -3.45%; nb: by min(previous nb,3) -0.42%.
+  size_sym: AR x bin3 x side (18) -5.69%; AR x bin3 (9) -5.29%; AR (3) -4.37%; B (2, level present) -3.78%; A (slot holds
+     this price, removals ignored) -1.05%; adding slot history count, previous-row-removed or finer bins: no further gain.
+     AR = 0 slot's last kept price is not this price / 1 it is and the level was not removed since / 2 it is and it was removed
+     since (the level came back). bin3 = this row's own price symbol: first row of side / adjacent level (bin 0) / other.
+  E kind alone: -0.09..-0.50% of the file on Bybit and Coinbase ETH (all slot blocks), 0 on Coinbase BTC (no slot blocks).
+  Context maps add 0.03-0.10 points of the file per stream (pos t3_rem3_prevrm 0.97% -> 1.07% of all files; sizes 1.49% -> 1.59%):
+  after merging, pos keeps 5-12 tables (mean 8.4 of 18), sizes 6-11 (mean 8.5 of 18).
+
+Best packages, real bytes per hour (all splits with context maps, per-block choice; sizes include E)
+  A (no per-row chain): pos t4 x rem3 | first side x min(cnt,3) | na by min(nb,3) | nb by previous nb | sizes AR x bin3 x side + E
+  B2 (+ previous row removed in the pos context: a loop-carried chain): as A with pos t4 x rem3 x prev-removed (24 contexts)
+  hour          file B     A saved    A %   B2 saved   B2 %   | A: pos     first    na     nb     sizes
+  by_BTC_09   3,223,259   -128,188  -3.98%  -150,470  -4.67%  | -40,464   -1,448  -1,935   -634  -83,707
+  by_BTC_21   2,754,280   -108,245  -3.93%  -126,162  -4.58%  | -30,257     -652  -4,299 -1,132  -71,905
+  by_ETH_10   2,616,823    -89,319  -3.41%   -98,204  -3.75%  | -19,826     -704  -4,515 -1,565  -62,709
+  by_ETH_21   3,220,944   -104,880  -3.26%  -122,482  -3.80%  | -28,025   -1,308  -5,002 -1,038  -69,507
+  cb_BTC_09   3,973,397    -61,278  -1.54%   -65,688  -1.65%  | -36,115   -1,238    -967      0  -22,958
+  cb_BTC_21   3,740,228    -50,832  -1.36%   -55,455  -1.48%  | -28,463     -607    -883      0  -20,879
+  cb_ETH_09   3,247,799    -62,411  -1.92%   -64,356  -1.98%  | -18,595     -324    -850      0  -42,642
+  cb_ETH_21   3,542,699    -66,259  -1.87%   -67,691  -1.91%  | -19,952     -243  -1,045      0  -45,019
+  all        26,319,429   -671,412  -2.55%  -750,508  -2.85%   (A: 84 KB per hour on average, 89-128 KB on Bybit, 51-66 KB on Coinbase)
+  Sizes only (AR x bin3, no map, + E): -1.41% of all files (Bybit -1.6..-2.5%, Coinbase -0.45..-1.26%).
+  Prices only (t3 x rem3 + first by count, no map): -0.76% (-0.48..-1.12%).
+  Coinbase BTC: today's writer keeps these blocks plain because the slot kinds save 2.5-2.8% (< its 3% rule, kept for read
+  speed). If a block may choose slot+E with the AR contexts, the sizes-only saving there is -3.5/-3.8% and package (no map)
+  -4.3/-4.5% of today's file, but 2.5-2.8 points of that is the slot kind the writer now declines on purpose.
+
+Table descriptions
+  With plain splits (47 non-empty Huffman sub-streams per block instead of 5), descriptions + stream entries cost +0.68..+1.03%
+  of the file (by_BTC_09 25,054 B vs 3,061 B today); this is included in every number above. Context maps cut the number of
+  tables roughly in half. A compact description (zero runs in the code lengths, LEB128 part sizes; bytes computed exactly from
+  huf_enc's lengths, not implemented in C) would take a further 0.14-0.22% of the file off the split package (0.04-0.05% off
+  today's file): not included above.
+
+Reader work added, per row, relative to today's reader (operation counts from the code paths, no timings)
+  The Huffman decode itself does not change: each sub-stream is bulk-decoded (8 interleaved parts) into the arena as today.
+  1. pos by (t, rem) [positional]: a merge pass before dist_run puts the sub-streams back in row order. Per non-first row:
+     ctx from a 15-entry (t,rem) table (1 load), map lookup folded in, cursor load, byte load, byte store, cursor store: ~6 ops,
+     3 memory ops. Rows with t>=4 and rem=2 all share one context, so a side of c rows is <=6 single bytes plus one run copy of
+     c-6 bytes (Coinbase sides average ~12 rows, Bybit ~6). No data-dependent chain.
+  2. pos with previous-row-removed (B2): the context needs bit 0 of the previous row's symbol, so the merge is a serial chain
+     (byte load -> and -> select cursor -> byte load), about one L1 load latency plus 2-3 ops per non-first row (81-92% of rows)
+     on the critical path; it cannot be done 8 rows at a time. It buys 0.30 points of the file overall (0.69 on Bybit BTC).
+  3. first rows by side x min(count,3), na by min(nb,3), nb by previous nb: +2-3 ops per side per message (0.1-0.3 per row);
+     the count loop is already serial.
+  4. sizes AR x bin3 x side: new per-slot state, the price of the slot's last kept row (i32) and a 'gone' bit, 8,192 slots
+     (~40 KB), updated by every row in row order including removals (5-47% of rows are removals: Bybit ETH 5%, Bybit BTC 27%,
+     Coinbase 37-48%). Per removal row ~5 ops (slot index, load, compare, conditional store); per kept row ~12-14 ops (slot index,
+     load, compare -> AR, bin3 from the row's price symbol, context, cursor load, byte load, byte store, cursor store, price store).
+     The size symbol pass (size_run/size_run2), which today runs once per block before the row loop, has to move into the chunk
+     loop after stage B, because its symbols now depend on the chunk's prices. In slot blocks the new state can sit in the same
+     slot table (SLV) the reader already keeps; in plain blocks (Coinbase BTC) it is new state.
+  5. E kind: a third size per slot: +1 load, +1 store per kept row in slot_run, +1 conditional move for the new kind.
+  6. Decode tables: ~30-45 extra 2,048-entry table builds per block (after maps) for 280k-400k rows: ~0.2-0.3 16-bit stores
+     per row. One extra byte per row (pos) and per kept row (sizes) of merge buffer.
+  Package A total: roughly +10-20 simple operations per row, two extra passes per chunk, ~40 KB more reader state; no per-row
+  load chain. B2 adds the per-row chain of item 2. The timing owner should measure A before B2.
+
+Hypotheses (HYPOTHESES.md)
+H1 held: re-coded streams match lobpack exactly (0 B), price symbols and checked sizes 0 mismatches.
+H2 refuted upwards: a 2-table 'level present' split saves 0.9-1.7% of the file on Bybit (predicted 1-2%) and 0.2-0.7% on Coinbase;
+   the 3-way AR context (present / came back after a removal / not this price) does better (Bybit -1.0..-2.0%, Coinbase -0.4..-0.75%),
+   and with bin3 x side and E the sizes package gives -1.6..-2.5% (Bybit) and -0.5..-1.3% (Coinbase). Larger than r91's static
+   estimate on Bybit BTC (-4.8% of size bits) because r91 had no 'came back' state and no price-symbol context.
+H3 refuted on Bybit BTC (E alone -0.09/-0.15%), held for Bybit ETH (-0.36/-0.50%); on Coinbase ETH -0.40% (predicted 'less than
+   Bybit'): wrong direction. Coinbase BTC: none (no slot blocks).
+H4 held: prices -2.5..-4.5% of price bytes on Bybit with prev-removed, -2.4..-2.8% positional only; Coinbase -1.4..-1.8% (better than
+   the predicted 0.3%: the 'rows left in the side' context matters there, not the removed flag).
+H5 partly: counts -1..-3.5% of count bytes on Bybit (0.05-0.20% of the file), ~-0.5% on Coinbase (0.01%).
+H6 held: the chain-free package A gets 89% of B2's saving (2.55% vs 2.85% of all files).
+H7 partly: best package A -3.3..-4.0% on Bybit and -1.4..-1.9% on Coinbase (above the predicted 1.5-3% / 0.5-1.5%); reader work
+   about +10-20 ops per row (above the predicted 3-10); table descriptions are NOT negligible: +0.7-1.0% of the file with plain
+   splits (predicted <0.05%), which is why context maps (and optionally compact descriptions) belong in the package.
+
+Specification for an engineering pull request (package A; B2 as an optional later flag)
+- Version: blocks that use any of this get the block magic "OBB7" (the current reader does not check unknown flag bits, so a new
+  magic is the clean way to make old readers refuse them, as 0.26 did for the 1344 kind). Flags in the existing u32 (bits 20-24):
+  bit 20 POS_CTX, bit 21 FIRST_CTX, bit 22 COUNT_CTX, bit 23 SIZE_CTX, bit 24 SECOND_BEFORE. Keep NS = 21 stream entries.
+- Split stream body (streams 0, 2, 8, 9, 10 when their flag is set): u8 nctx | u8 ntab | ceil(nctx/2) bytes context map (nibble per
+  context, value < ntab) | ntab x {u8 kind, u32 stored, u32 raw} | the ntab bodies, each an ordinary stream (section 4). The parent
+  entry's raw = sum of the parts' raw. Reader checks: map values < ntab, sum of raws, every cursor stays inside its part.
+- Contexts:
+  stream 9 (pos): t = row index within its side (>= 1), r = rows after it in the side; ctx = 3*(min(t,4)-1) + min(r,2) (12).
+  stream 8 (pos_first): ctx = 3*side + min(count of the side,3) - 1 (6; side 1 = bids).
+  stream 2 (na): ctx = min(nb of the same message,3) (4). stream 0 (nb): ctx = min(nb of the previous message,3), 0 for the first (4).
+  stream 10 (size_sym): ctx = 2*(3*AR + B3) + side (18). Slot h = lobpack's (signed price mod 4096, side). Per slot keep the price of
+    its last kept row and a 'gone' bit; a removed row whose price equals that price sets 'gone'; a kept row reads AR = 0 (price
+    differs), 1 (equal, not gone), 2 (equal, gone), then stores its price and clears 'gone'. B3 = 0 if first row of its side, 1 if its
+    price symbol's bin is 0, else 2. The dictionary stays shared by all parts.
+  SECOND_BEFORE (slot blocks): size id 1345 = the third-last kept size of the slot; the slot table keeps three sizes.
+- Writer: per block and per stream, build the sub-streams, merge contexts greedily (entropy + description estimate) into a map,
+  keep the split only if the coded parts are smaller than the plain stream (flag off otherwise); E rows chosen by the existing
+  cost tables (Lz) as for 1344. All blocks stay independent; the state above starts empty at each block.
+- Tests before merging: exact round trip on the 8 dev hours (this prototype's decheck.py is the model); fuzz6 cases for the split
+  container (bad map value, raw sums, a part overrun); then read ns/row by the timing owner, and OOS only with frozen code.
+- Expected: -2.55% of the file over the dev hours (-3.3..-4.0% Bybit, -1.4..-1.9% Coinbase), plus ~0.15-0.2% more with compact
+  table descriptions; B2 another -0.3% at the cost of a per-row load chain.
+
+Caveats: options were chosen on the same 8 dev hours they are reported on (the per-block choice and the ranking are stable across
+all 8 hours, but OOS must confirm); reader costs are operation counts, not timings; E and the Coinbase-BTC slot option were tried
+only within today's slot/plain rule except where stated.

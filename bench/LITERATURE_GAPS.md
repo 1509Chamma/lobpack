@@ -97,6 +97,14 @@ Coinbase, close to the idealised estimates (prices within 0.8%; sizes within 0.7
 but decodes at 250-670 ns a row against 6.7-9.4 for today's reader: 26-99 times slower. Mixing models adds only 0.2-0.6% for
 twice the time. Decision for now: no archive profile; the static per-block versions of the same contexts are the practical path.
 
+**Static context tables, measured in real bytes (results/r97_static_contexts.txt).** Keeping per-block Huffman tables but
+switching them by cheap context saves 2.55% of all development files (Bybit 3.3-4.0%, Coinbase 1.4-1.9%), table descriptions
+included (they cost 0.7-1.0% of the file, so they are not free): sizes split by whether the level exists or came back after a
+removal, its price bin and side, plus a "second size before" kind; non-first prices by row position and rows left; first prices
+by side and side count; counts by the other side's and the previous message's count. The Huffman decode is unchanged; the reader
+does about 10-20 more operations a row. A decoder rebuilt every symbol exactly. The study also found that today's block reader
+does not reject unknown flag bits, so any new block kind needs a new block marker or a reader that checks flags.
+
 ### 4. The entropy floor of timestamps (high fit, testable, low-medium effort)
 
 Timestamps are the largest part of both formats' output (about 44% in itchpress; 21.4 of 32.7 bits an event on QQQ here,
