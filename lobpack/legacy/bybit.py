@@ -2,7 +2,7 @@
 pack(text) -> file bytes;  unpack(file bytes) -> the recording's text again;  obf6.read(file bytes) -> the book updates as arrays.
 Prices are stored in ticks and sizes in lots (the largest unit that divides every value of the recording); meta() gives the units.
 A line that does not fit the expected shape is kept as text in its own section, so any input comes back exactly."""
-import re, json, math, struct, numpy as np, zstandard as zs
+import re, json, numpy as np
 try:
     from .. import obf6
 except ImportError:            # run from inside the folder, not as the installed package

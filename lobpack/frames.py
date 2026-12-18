@@ -14,7 +14,7 @@ other    any table of integer, boolean or float columns, each column stored by i
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.
 """
-import json, struct, sys, os
+import json, struct, os
 import numpy as np
 from . import obf6
 from .columns import enc, dec
@@ -239,6 +239,7 @@ def _write_itch(c, coder=None):
 def _write_itch_body(c, coder):
     """coder 'pcodec' (version 2, default when the pcodec package is installed: 5 to 6% smaller and slightly faster to read)
     or 'lobpack' (version 1: the whole-number coder of this package, no extra dependency)"""
+    if coder == 'obf': coder = 'lobpack'      # the name before 0.28
     ordc, ordc_c = _ordc(); e = np.zeros(len(c['ts']), ordc.EV)
     for k in ITCH: e[k] = c[k]
     hd, s = ordc_c.transform(e); del e
@@ -246,7 +247,9 @@ def _write_itch_body(c, coder):
     try:                                                                                # coded on two threads (Pcodec and our C code release the GIL)
         fck = pool.submit(ordc_c.checkpoint, hd, s) if pool else None
         if coder is None:                                       # pcodec when installed; on small tables (its per-stream overhead) the smaller of the two
-            try: import pcodec; coder = 'pcodec' if hd['n'] > 15_000 else None      # was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
+            try:
+                import pcodec  # noqa: F401  (only checks that it is installed)
+                coder = 'pcodec' if hd['n'] > 15_000 else None      # was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
             except ImportError: coder = 'lobpack'
         if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes
             cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'lobpack')]

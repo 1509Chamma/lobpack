@@ -30,3 +30,14 @@ packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental
 "lobpack" = ["obf6.c"]
 "lobpack.experimental" = ["ordc.c"]
 "lobpack.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]
+
+[tool.ruff]
+extend-exclude = ["bench", "proofs", "build"]
+
+[tool.ruff.lint]
+select = ["F", "E9"]          # real errors only for now: undefined or unused names, syntax errors
+
+[tool.ruff.lint.per-file-ignores]
+"lobpack/__init__.py" = ["F401"]   # the public API is re-exported here
+"lobpack/columns.py" = ["F401"]    # re-exports the column coders
+"lobpack/legacy/*" = ["F841"]      # frozen readers for old files

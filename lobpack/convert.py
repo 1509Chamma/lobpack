@@ -12,7 +12,6 @@ decimals, event type 1-7, order id, size, price in dollars times 10,000, directi
 text and turned into whole nanoseconds, so no rounding happens.
 """
 import os
-import numpy as np
 from . import frames
 
 def _read_table(path, kind):

@@ -9,9 +9,9 @@
                                                      a table file -> OUT (read with lobpack.read / read_pandas / read_polars)
 --after (per-order feeds such as Kraken level3): the packed file of the hour before; its final book goes at the head of the new
 file, so the feed's checksums need not be stored. Nothing is ever overwritten or deleted."""
-import sys, os, json, time
+import sys, os, time
 import zstandard as zs
-from . import lob, obf6
+from . import lob
 
 class CutShort(Exception): pass
 

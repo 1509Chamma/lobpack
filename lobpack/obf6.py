@@ -176,7 +176,7 @@ def read_extra(buf,verify=True,_secs=None):
     for _ in range(k): ln=s[o];names.append(s[o+1:o+1+ln].decode());o+=1+ln
     out={}
     for nm in names:
-        n=struct.unpack_from('<I',s,o)[0];f,st,rw=struct.unpack_from('<BII',s,o+4);out.update(_unpack_cols(s[o:o+13+st],(nm,)));o+=13+st
+        f,st,rw=struct.unpack_from('<BII',s,o+4);out.update(_unpack_cols(s[o:o+13+st],(nm,)));o+=13+st
     return out
 def lines_section(positions,lines):
     """A section holding lines of text kept as they are (LIN1): their line numbers in the recording, and the lines in one Zstandard frame."""

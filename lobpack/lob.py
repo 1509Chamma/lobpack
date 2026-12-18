@@ -15,8 +15,8 @@ pack every line is parsed and rendered again, and a line whose rendering differs
 mistake in an adapter costs space, never data.
 """
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-import json, math, struct, bisect, numpy as np
+from dataclasses import dataclass
+import json, struct, bisect, numpy as np
 from . import obf6
 from .columns import enc, dec, hb, unhb, zz, uz, mtf_enc, mtf_dec
 
@@ -514,7 +514,7 @@ def _load(buf, feed_order):
         out.update(recv_ns=g['recv_ns'], exch_ns=EX, n_bids=g['n_bids'], n_asks=g['n_asks'], side=np.asarray(side, bool), price=P, size=Q,
                    columns={f: x['msg.' + f] for f in feed.msg_fields})
         return out
-    d, start = _orders_columns(buf); n = len(d['code']); M = len(d['R'])
+    d, start = _orders_columns(buf); M = len(d['R'])
     ev = {k: [] for k in ('msg', 'is_bid', 'kind', 'order', 'price', 'qty', 'ev_ts_ns')}; first = np.empty(M, np.int64); snap = np.zeros(M, bool); num = {}; ids = []
     for _, raw, _, _, _ in start:
         oid = feed.id_from_bytes(raw); num[oid] = len(ids); ids.append(oid)

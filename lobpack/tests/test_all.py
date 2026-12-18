@@ -1,7 +1,7 @@
 """python -m pytest --pyargs lobpack.tests   (or: python -m lobpack.tests.test_all)"""
 import os, re, numpy as np
 import lobpack
-from lobpack import obf6, lob
+from lobpack import obf6
 HERE = os.path.dirname(os.path.abspath(__file__))
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
@@ -107,7 +107,7 @@ def test_golden_files_still_read():
 
 def test_itch_both_coders_read():
     """itch layout: version 1 (own coder) and version 2 (Pcodec, if installed) both round-trip"""
-    import os, json, numpy as np, lobpack
+    import os, numpy as np, lobpack
     e = np.load(os.path.join(os.path.dirname(__file__), 'itch_A_3000.npy')); t = {k: e[k] for k in e.dtype.names}
     coders = ['lobpack']
     try:

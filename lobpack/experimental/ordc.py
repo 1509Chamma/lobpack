@@ -1,7 +1,7 @@
 """EXPERIMENTAL book-aware per-order codec for Nasdaq ITCH event tables: the C transform (ordc.c) and the C stream decoders,
 behind ctypes. ordc_spec.py is the executable specification (pure Python, slow); this module gives the same bytes.
 The stream layout may still change between versions."""
-import ctypes as ct, numpy as np, os, glob, struct, math
+import ctypes as ct, numpy as np, os, glob, struct
 
 EV = np.dtype([('ts','<u8'),('ref','<u8'),('new_ref','<u8'),('shares','<u4'),('price','<u4'),('type','u1'),('side','u1')])
 STREAMS = ['type','gap','a_side','a_price','a_shares','a_ref','which','esc_ref','full','shares','match','c_flag','c_price','u_ref','u_shares','u_price']
