@@ -40,6 +40,11 @@ def _columns(df):
 _threads = obf6._threads
 from concurrent.futures import ThreadPoolExecutor
 
+# Fewest rows for which a levels read decodes its blocks on several threads: below it starting the pool costs more than the decode
+# (two cores, synthetic files of three blocks: 2 threads lose up to 100k rows, break even near 200k, win by 1.17x at 500k). Real
+# files decode more slowly per row than the synthetic ones, so their true break-even is at fewer rows.
+LEVELS_THREADS_MIN_ROWS = 500_000
+
 # The file description (column names, dtypes, scales). From 0.25 it is written as compact JSON compressed with zstd in a
 # section tagged MTZ1; files from 0.23 and 0.24 hold plain JSON in a section tagged META, and both are read.
 def _meta_section(meta):
@@ -208,25 +213,30 @@ def _write_levels(c, extra, snap=False):
                 exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
     return body, meta
 
+def _levels_threads(rows):
+    """threads for decoding a levels file of `rows` rows: the allowed number from `_threads()` once the file is big enough to pay for them, else 1"""
+    return _threads() if rows >= LEVELS_THREADS_MIN_ROWS else 1
+
 def _read_levels(buf, meta, want=None, secs=None, win=None):
     """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible.
     win=(start, end, m0): only the blocks starting in [start, end), whose first message is message m0 of the file (write's read-back
-    check); out['_msgs'] then says how many messages they hold."""
-    need = set(LEVELS) if want is None else set(want) & set(LEVELS)
+    check); out['_msgs'] then says how many messages they hold. The blocks are decoded side by side on up to `_threads()` threads for a file of
+    `LEVELS_THREADS_MIN_ROWS` rows or more; the columns are the same for any number of them."""
+    need = set(LEVELS) if want is None else set(want) & set(LEVELS); nt = _levels_threads(meta['rows'])
     if secs is None: secs = obf6.sections(buf)
     dt = meta['dtypes']; out = {}; t0, t1, m0 = win if win else (None, None, 0)
     if meta['layout'] == 'snapshots':      # whole snapshots, some blocks stored as changes: rebuilt per block (lobpack/snapshots.py)
-        g = snapshots.read(buf, start=t0, end=t1, limit=meta['rows'], _secs=secs); nb = g['n_bids'].astype(np.int64); cnt = nb + g['n_asks'].astype(np.int64)
+        g = snapshots.read(buf, start=t0, end=t1, limit=meta['rows'], threads=nt, _secs=secs); nb = g['n_bids'].astype(np.int64); cnt = nb + g['n_asks'].astype(np.int64)
         rep = lambda v: np.repeat(v, cnt)
         P = g['price']; Q = g['size']; rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
         if 'side' in need: sidev = np.repeat(np.tile(np.array([1, -1], np.int8), len(cnt)), np.c_[nb, cnt - nb].ravel())
     elif b'ORD1' in secs and need & {'side', 'price', 'size'}:
-        g = obf6.read(buf, start=t0, end=t1, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
+        g = obf6.read(buf, start=t0, end=t1, flat=False, threads=nt, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
         rep = lambda v: np.repeat(v, cnt)
-        f = obf6.read(buf, start=t0, end=t1, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
+        f = obf6.read(buf, start=t0, end=t1, feed_order=True, threads=nt, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
         sidev = np.where(side, 1, -1); rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
     else:      # the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
-        g = obf6.read(buf, start=t0, end=t1, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
+        g = obf6.read(buf, start=t0, end=t1, flat=True, counts=True, threads=nt, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
         rep = lambda v: np.repeat(v, cnt)
         P = g['price']; Q = g['size']; rrow = g['recv_ns']; exu = g['msg_exch_us']; exrow = g['exch_us']
         if 'side' in need: sidev = g['side'].view(np.int8); sidev *= 2; sidev -= 1      # 1 bid, 0 ask -> +1, -1, in place
