@@ -37,6 +37,7 @@ LP_EXPORT int lobpack_cpu(void) { return lp_cpu_features(); }
 #define PAD 64
 #define SLACK 32768   /* readable bytes guaranteed behind every stream (see dist_run) */
 #define NS 21
+#define TIME_SHIFT_MAX 20   /* most low bits of a time field kept raw, sg and sl (docs/SPEC.md section 5) */
 typedef struct { i64 cur,last; } Ent;
 typedef struct { i64 q,p; } Rm;
 typedef struct{u8*p;u64 a;int n;}W;
@@ -244,6 +245,10 @@ static u32 BASE[128]; static u8 NBT[128]; static int tabs; static u32 BASE2[256]
 static void mktabs(){ for(int bin=0;bin<128;bin++){ int b=bin>>2,sub=bin&3; if(b<2){BASE[bin]=(1u<<b)+sub;NBT[bin]=0;} else {BASE[bin]=(u32)(4+sub)<<(b-2);NBT[bin]=b-2;} } for(int y=0;y<256;y++){ if(y<248){BASE2[y]=BASE[y>>1];NBT2[y]=NBT[y>>1];TYP2[y]=0;RM2[y]=y&1;} else {BASE2[y]=0;NBT2[y]=0;TYP2[y]=y==248?1:y==254?2:0;RM2[y]=y==248;} CODE2[y]=(u8)((TYP2[y]<<1)|(RM2[y]<<3)); }
   for(int mk=0;mk<256;mk++){int c=0;for(int t=0;t<8;t++){LUT8[mk][t]=0;} for(int t=0;t<8;t++)if(mk>>t&1)LUT8[mk][c++]=t;}
   for(int nb_=0;nb_<16;nb_++){int c=0;for(int t=0;t<4;t++){ if(nb_>>t&1){LQ[nb_][2*t]=2*c;LQ[nb_][2*t+1]=2*c+1;MQ[nb_][t]=~0ull;c++;} else {LQ[nb_][2*t]=0;LQ[nb_][2*t+1]=1;MQ[nb_][t]=0;} }} tabs=1; }
+/* The tables are filled by the first block decoded. Blocks are decoded on several threads, so the check and the filling hold a lock:
+   without it another processor could see tabs set before the tables themselves (ARM reorders stores) and decode wrong numbers. */
+static volatile long tabs_lock;
+static void need_tabs(void){ lp_lock(&tabs_lock); if(!tabs)mktabs(); lp_unlock(&tabs_lock); }
 #define AL(ptr,type,count) type*ptr=(type*)sp; sp+=(((i64)(count)*(i64)sizeof(type))+63)&~63ll;
 
 // tight loops live in small functions of their own, so the compiler keeps their few variables in registers
@@ -330,15 +335,16 @@ static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u
 #ifdef TIMING
   double tl_=now();
 #endif
-  Hdr h; if(len<(i64)(sizeof h+9*NS))return -1; memcpy(&h,buf,sizeof h); if(memcmp(h.magic,"OBB6",4)||h.ns!=NS)return -1; if(!tabs)mktabs();
+  Hdr h; if(len<(i64)(sizeof h+9*NS))return -1; memcpy(&h,buf,sizeof h); if(memcmp(h.magic,"OBB6",4)||h.ns!=NS)return -1; need_tabs();
   i64 M=h.M,n=h.n; const u8*d=buf+sizeof h; const u8*x[NS]; u32 raw[NS]; i64 tot=0; u8 fl[NS]; u32 st[NS];
   if(M<0||n<0||M>(1ll<<31)-(1ll<<20)||n>(1ll<<31)-(1ll<<20))return -1;
   { i64 off=sizeof h+9*NS, cap=8*(n+M)+4096;   // every stream must lie inside the block, and none may claim more bytes than the rows and messages could need
     for(int i=0;i<NS;i++){ fl[i]=d[0];memcpy(&st[i],d+1,4);memcpy(&raw[i],d+5,4);d+=9;tot+=raw[i]+PAD; off+=st[i];
       if(off>len||(i64)raw[i]>cap||(fl[i]!=0&&fl[i]!=2&&fl[i]!=3)||(fl[i]==0&&raw[i]!=st[i])||(fl[i]==3&&st[i]<1))return -1; } }
   if(h.BS&(OBF6_RESERVED_FLAGS|(OBF6_SNAPSHOT_CHANGES&~accept)))return -1;   // a block kind this caller does not take: refuse it rather than misread it
-  i64 nk=raw[10]; int sg=h.BS&255,sl=(h.BS>>8)&255,RW=10+sg+sl; const u64 mg=(1ull<<sg)-1,ml=(1ull<<sl)-1; i64 te=0; u64 rp=0;
-  if(sg>20||sl>20||(i64)raw[0]!=M||(i64)raw[2]!=M||(i64)raw[4]!=M||(i64)raw[5]!=M||(i64)raw[7]*8<M*RW||nk>n||(i64)raw[9]>n||(raw[14]&1))return -1;
+  i64 nk=raw[10]; int sg=h.BS&255,sl=(h.BS>>8)&255,RW=10+sg+sl; if(sg>TIME_SHIFT_MAX||sl>TIME_SHIFT_MAX)return -1;   // checked before anything is shifted by them
+  const u64 mg=(1ull<<sg)-1,ml=(1ull<<sl)-1; i64 te=0; u64 rp=0;
+  if((i64)raw[0]!=M||(i64)raw[2]!=M||(i64)raw[4]!=M||(i64)raw[5]!=M||(i64)raw[7]*8<M*RW||nk>n||(i64)raw[9]>n||(raw[14]&1))return -1;
   i64 need=tot+PAD+SLACK+(M+2)*16+(n+136)*11+(n+72)*(8+4+4)+(nk+72)*(4+4+1+1)+4*SLOTS*8+64*17;
   i64 scap; ZSTD_DCtx*zc; u8*slab=slab_get(need,&scap,&zc),*sp=slab; if(!slab)return -1;
   AL(arena,u8,tot+PAD+SLACK) AL(J,u32,M+2) AL(NBa,u32,M+2) AL(NAa,u32,M+2) AL(FIRST,u8,n+136) AL(RM,u8,n+136) AL(C1,u32,M+2) AL(PB,i32,n+136) AL(DV,i32,n+136) AL(KM,u8,n/8+72)

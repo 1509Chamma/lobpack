@@ -50,6 +50,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
   and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
+- The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same
+  time could see them half filled, on processors that reorder stores (ARM). A damaged header no longer causes an undefined shift.
 - `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
   per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a
