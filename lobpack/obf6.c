@@ -241,14 +241,14 @@ static struct{void*p;i64 cap;ZSTD_DCtx*z;} pool[8]; static volatile long plock;
 static void*slab_get(i64 need,i64*cap,ZSTD_DCtx**z){ lp_lock(&plock); void*p=0; *z=0; for(int i=0;i<8;i++)if(pool[i].p){p=pool[i].p;*cap=pool[i].cap;*z=pool[i].z;pool[i].p=0;break;} lp_unlock(&plock);
   if(!p){*cap=0;} if(*cap<need){free(p);*cap=need+need/4;p=malloc(*cap);if(!p)*cap=0;} return p; }
 static void slab_put(void*p,i64 cap,ZSTD_DCtx*z){ lp_lock(&plock); int ok=0; for(int i=0;i<8&&!ok;i++)if(!pool[i].p){pool[i].p=p;pool[i].cap=cap;pool[i].z=z;ok=1;} lp_unlock(&plock); if(!ok){free(p);} }
-static u32 BASE[128]; static u8 NBT[128]; static int tabs; static u32 BASE2[256]; static u8 NBT2[256],TYP2[256],RM2[256],CODE2[256];   /* CODE2: kind*2 + removed*8, the form stage B wants */   /* BASE2, NBT2: the same two tables indexed by the whole price symbol (bin*2 + removed flag) */ static u8 LUT8[256][8]; static LP_ALIGN(32) u32 LQ[16][8]; static LP_ALIGN(32) u64 MQ[16][4];
-static void mktabs(){ for(int bin=0;bin<128;bin++){ int b=bin>>2,sub=bin&3; if(b<2){BASE[bin]=(1u<<b)+sub;NBT[bin]=0;} else {BASE[bin]=(u32)(4+sub)<<(b-2);NBT[bin]=b-2;} } for(int y=0;y<256;y++){ if(y<248){BASE2[y]=BASE[y>>1];NBT2[y]=NBT[y>>1];TYP2[y]=0;RM2[y]=y&1;} else {BASE2[y]=0;NBT2[y]=0;TYP2[y]=y==248?1:y==254?2:0;RM2[y]=y==248;} CODE2[y]=(u8)((TYP2[y]<<1)|(RM2[y]<<3)); }
+static u32 BASE[128]; static u8 NBT[128]; static u32 BASE2[256]; static u8 NBT2[256],TYP2[256],RM2[256],CODE2[256];   /* CODE2: kind*2 + removed*8, the form stage B wants */   /* BASE2, NBT2: the same two tables indexed by the whole price symbol (bin*2 + removed flag) */ static u8 LUT8[256][8]; static LP_ALIGN(32) u32 LQ[16][8]; static LP_ALIGN(32) u64 MQ[16][4];
+static void mktabs(void){ for(int bin=0;bin<128;bin++){ int b=bin>>2,sub=bin&3; if(b<2){BASE[bin]=(1u<<b)+sub;NBT[bin]=0;} else {BASE[bin]=(u32)(4+sub)<<(b-2);NBT[bin]=b-2;} } for(int y=0;y<256;y++){ if(y<248){BASE2[y]=BASE[y>>1];NBT2[y]=NBT[y>>1];TYP2[y]=0;RM2[y]=y&1;} else {BASE2[y]=0;NBT2[y]=0;TYP2[y]=y==248?1:y==254?2:0;RM2[y]=y==248;} CODE2[y]=(u8)((TYP2[y]<<1)|(RM2[y]<<3)); }
   for(int mk=0;mk<256;mk++){int c=0;for(int t=0;t<8;t++){LUT8[mk][t]=0;} for(int t=0;t<8;t++)if(mk>>t&1)LUT8[mk][c++]=t;}
-  for(int nb_=0;nb_<16;nb_++){int c=0;for(int t=0;t<4;t++){ if(nb_>>t&1){LQ[nb_][2*t]=2*c;LQ[nb_][2*t+1]=2*c+1;MQ[nb_][t]=~0ull;c++;} else {LQ[nb_][2*t]=0;LQ[nb_][2*t+1]=1;MQ[nb_][t]=0;} }} tabs=1; }
-/* The tables are filled by the first block decoded. Blocks are decoded on several threads, so the check and the filling hold a lock:
-   without it another processor could see tabs set before the tables themselves (ARM reorders stores) and decode wrong numbers. */
-static volatile long tabs_lock;
-static void need_tabs(void){ lp_lock(&tabs_lock); if(!tabs)mktabs(); lp_unlock(&tabs_lock); }
+  for(int nb_=0;nb_<16;nb_++){int c=0;for(int t=0;t<4;t++){ if(nb_>>t&1){LQ[nb_][2*t]=2*c;LQ[nb_][2*t+1]=2*c+1;MQ[nb_][t]=~0ull;c++;} else {LQ[nb_][2*t]=0;LQ[nb_][2*t+1]=1;MQ[nb_][t]=0;} }} }
+/* The tables are filled once, by the first block decoded. Blocks are decoded on several threads, so every other thread waits in lp_once
+   until they are complete: without that it could read half-filled tables and decode wrong numbers. */
+static lp_once_t tables_once=LP_ONCE_INIT;
+static void fill_tables_once(void){ lp_once(&tables_once,mktabs); }
 #define AL(ptr,type,count) type*ptr=(type*)sp; sp+=(((i64)(count)*(i64)sizeof(type))+63)&~63ll;
 
 // tight loops live in small functions of their own, so the compiler keeps their few variables in registers
@@ -335,7 +335,7 @@ static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u
 #ifdef TIMING
   double tl_=now();
 #endif
-  Hdr h; if(len<(i64)(sizeof h+9*NS))return -1; memcpy(&h,buf,sizeof h); if(memcmp(h.magic,"OBB6",4)||h.ns!=NS)return -1; need_tabs();
+  Hdr h; if(len<(i64)(sizeof h+9*NS))return -1; memcpy(&h,buf,sizeof h); if(memcmp(h.magic,"OBB6",4)||h.ns!=NS)return -1; fill_tables_once();
   i64 M=h.M,n=h.n; const u8*d=buf+sizeof h; const u8*x[NS]; u32 raw[NS]; i64 tot=0; u8 fl[NS]; u32 st[NS];
   if(M<0||n<0||M>(1ll<<31)-(1ll<<20)||n>(1ll<<31)-(1ll<<20))return -1;
   { i64 off=sizeof h+9*NS, cap=8*(n+M)+4096;   // every stream must lie inside the block, and none may claim more bytes than the rows and messages could need

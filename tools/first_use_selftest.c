@@ -1,10 +1,10 @@
-/* Two threads decode the first block of a price-level file at once, as the first thing the process does with the codec. Built with
-   -fsanitize=thread (tools/first_use_selftest.sh), the thread sanitizer reports any table the two do not share safely. */
+/* Eight threads decode the first block of a price-level file at once, as the first thing the process does with the codec. Built with
+   -fsanitize=thread (tools/first_use_selftest.sh), the thread sanitizer reports any table they do not share safely. */
 #include <pthread.h>
 #include <stdio.h>
 #include "../lobpack/obf6.c"
 
-enum { THREADS = 2, INDEX_AT = 8, INDEX_ENTRY = 32, CHECKSUM = 8, BYTES_IN_ENTRY = 8 };      /* the file header (docs/SPEC.md section 2) */
+enum { THREADS = 8, INDEX_AT = 8, INDEX_ENTRY = 32, CHECKSUM = 8, BYTES_IN_ENTRY = 8 };      /* the file header (docs/SPEC.md section 2) */
 static u8 *block; static i64 block_bytes, rows;
 
 static void *decode(void *unused) {
@@ -20,4 +20,4 @@ int main(int argc, char **argv) {
     pthread_t t[THREADS]; void *wrong; int bad = 0;
     for (int i = 0; i < THREADS; i++) pthread_create(&t[i], 0, decode, 0);
     for (int i = 0; i < THREADS; i++) { pthread_join(t[i], &wrong); bad |= wrong != 0; }
-    puts(bad ? "a thread decoded a wrong number of rows" : "two threads decoded the first block"); free(file); return bad; }
+    puts(bad ? "a thread decoded a wrong number of rows" : "eight threads decoded the first block"); free(file); return bad; }

@@ -202,7 +202,22 @@ static int lp_cpu_features(void) {
 static int lp_cpu_features(void) { return 0; }
 #endif
 
-/* ---- a spin lock around the small pool of reusable buffers */
+/* ---- run a function once, however many threads ask at the same time: lp_once returns only when that one run is complete */
+#if defined(_WIN32)
+typedef void *lp_once_t;                    /* the same layout as INIT_ONCE; declared here so that windows.h and its macros stay out */
+#define LP_ONCE_INIT 0
+__declspec(dllimport) int __stdcall InitOnceExecuteOnce(void *once, int(__stdcall *run)(void *, void *, void **), void *arg, void **context);
+static int __stdcall lp_once_run(void *once, void *fill, void **context) { (void)once; (void)context; (*(void (**)(void))fill)(); return 1; }
+static void lp_once(lp_once_t *once, void (*fill)(void)) { InitOnceExecuteOnce(once, lp_once_run, &fill, 0); }
+#else
+#include <pthread.h>
+typedef pthread_once_t lp_once_t;
+#define LP_ONCE_INIT PTHREAD_ONCE_INIT
+static void lp_once(lp_once_t *once, void (*fill)(void)) { pthread_once(once, fill); }
+#endif
+
+/* ---- a spin lock around the small pool of reusable buffers, held for a few instructions at a time. The atomic exchange is what makes
+   it a lock; volatile alone would not, and is here only because it is the type _InterlockedExchange takes. */
 #if defined(LP_MSVC)
 LP_INLINE void lp_lock(volatile long *l) { while (_InterlockedExchange(l, 1)) ; }
 LP_INLINE void lp_unlock(volatile long *l) { _InterlockedExchange(l, 0); }

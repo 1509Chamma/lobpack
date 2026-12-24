@@ -64,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sh tools/portable_selftest.sh
-      - name: two threads may decode the first block at once (thread sanitizer)
+      - name: eight threads may decode the first block at once (thread sanitizer)
         run: sh tools/first_use_selftest.sh
   fuzz:
     name: fuzz damaged files under AddressSanitizer (${{ matrix.name }})
