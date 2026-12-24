@@ -125,6 +125,7 @@ class BuildLib(build_ext):
         """Build one copy, in an object folder of its own: two copies compile the same source file, and the second would
         otherwise link the first one's objects."""
         ext.extra_compile_args = cflags(self.compiler.compiler_type, ext.lobpack_kind)
+        if self.compiler.compiler_type != "msvc": ext.extra_link_args = ["-pthread"]      # pthread_once: in its own library before glibc 2.34
         temp = self.build_temp; self.build_temp = os.path.join(temp, ext.name)
         try: super().build_extension(ext)
         finally: self.build_temp = temp

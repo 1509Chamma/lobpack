@@ -188,6 +188,16 @@ def test_reader_refuses_blocks_with_unknown_flag_bits():
             obf6.read(bytes(bad), verify=False)
 
 
+def test_reader_refuses_a_block_whose_time_shifts_are_too_large():
+    """sg and sl (the two low bytes of the header flags) are at most 20: a damaged header must be refused before anything is shifted by them"""
+    T = np.array([1_000_000_000, 1_000_050_000], np.int64); buf = obf6.write(T, T // 1000 - 5, np.array([1, 1]), np.array([1, 1]), np.array([100, 101, 99, 102]), np.array([5, 6, 7, 8]))
+    flags_at = obf6._index(buf)[1] + BLOCK_FLAGS_AT
+    for byte in (0, 1):
+        for shift in (21, 64, 255):
+            bad = bytearray(buf); bad[flags_at + byte] = shift
+            with pytest.raises(ValueError): obf6.read(bytes(bad), verify=False)
+
+
 def _info(capsys, path):
     from lobpack.__main__ import main
     main(['info', str(path)]); return capsys.readouterr().out

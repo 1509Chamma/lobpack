@@ -37,6 +37,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   without an index are read whole and cut. Index files are 0.4-0.7% larger than files without one.
 
 **Performance**
+- `lobpack.read`, `read_pandas`, `read_polars` and `scan_polars` decode the blocks of price-level and snapshots files of 500,000 rows or
+  more on every core (or `LOBPACK_THREADS`), as the writers already did; the table is the same for any number of threads. Files are unchanged.
 - The replay checkpoints of a per-order index are stored as a chain of deltas, each against the one before, with a full one
   every 32: the index costs QQQ +0.74% and AAPL +0.45% of the file instead of +10.4% and +20.2% with full checkpoints. Range
   reads take 0.05-0.9 ms longer to rebuild their checkpoint (bench/results/r93_orders_delta.txt, docs/decisions/0009).
@@ -48,6 +50,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 **Fixed**
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
   and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
+- The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same
+  time could see them half filled, on processors that reorder stores (ARM). A damaged header no longer causes an undefined shift.
 - `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
   per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a

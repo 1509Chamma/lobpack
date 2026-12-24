@@ -202,7 +202,7 @@ def write(T, ex, nb, na, P, Q):
     return _container(_smaller_blocks(whole, chg, _blocks_with_zero_sizes(nb, na, Q, blk)))
 
 
-def read(buf, start=None, end=None, limit=None, _secs=None):
+def read(buf, start=None, end=None, limit=None, threads=1, _secs=None):
     """Read a file of the snapshots layout, rebuilding the blocks stored as changes into whole snapshots.
 
     Parameters
@@ -213,6 +213,8 @@ def read(buf, start=None, end=None, limit=None, _secs=None):
         Receive times (ns): only the blocks that overlap [start, end) are read, as in `lobpack.obf6.read`.
     limit : int, optional
         The most rows the caller expects (the file's row count); a damaged file that would rebuild more raises.
+    threads : int, default 1
+        Threads that decode blocks side by side, as in `lobpack.obf6.read`; the snapshots are the same for any number.
 
     Returns
     -------
@@ -225,7 +227,7 @@ def read(buf, start=None, end=None, limit=None, _secs=None):
     ValueError
         If the file is damaged or rebuilds to more than `limit` rows.
     """
-    g = obf6.read(buf, start=start, end=end, flat=False, changes=True, _secs=_secs); kinds = g.pop('blocks')
+    g = obf6.read(buf, start=start, end=end, flat=False, changes=True, threads=threads, _secs=_secs); kinds = g.pop('blocks')
     if not any(fl & CHANGES for _, _, fl in kinds): return g
     nb = g['n_bids']; na = g['n_asks']; P = g['price']; Q = g['size']      # uint32, uint32, int32, int64 from the codec
     lim = NO_LIMIT if limit is None else int(limit)

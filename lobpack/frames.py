@@ -40,6 +40,11 @@ def _columns(df):
 _threads = obf6._threads
 from concurrent.futures import ThreadPoolExecutor
 
+# Fewest rows for which a levels read decodes its blocks on several threads: below it starting the pool costs more than the decode
+# (two cores, synthetic files of three blocks: 2 threads lose up to 100k rows, break even near 200k, win by 1.17x at 500k). Real
+# files decode more slowly per row than the synthetic ones, so their true break-even is at fewer rows.
+LEVELS_THREADS_MIN_ROWS = 500_000
+
 # The file description (column names, dtypes, scales). From 0.25 it is written as compact JSON compressed with zstd in a
 # section tagged MTZ1; files from 0.23 and 0.24 hold plain JSON in a section tagged META, and both are read.
 def _meta_section(meta):
@@ -208,49 +213,57 @@ def _write_levels(c, extra, snap=False):
                 exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
     return body, meta
 
+def _levels_threads(rows):
+    """threads for decoding a levels file of `rows` rows: the allowed number from `_threads()` once the file is big enough to pay for them, else 1"""
+    return _threads() if rows >= LEVELS_THREADS_MIN_ROWS else 1
+
 def _read_levels(buf, meta, want=None, secs=None, win=None):
     """decode the codec once, then build only the columns asked for (want=None: all), with as few copies as possible.
     win=(start, end, m0): only the blocks starting in [start, end), whose first message is message m0 of the file (write's read-back
-    check); out['_msgs'] then says how many messages they hold."""
+    check); out['_msgs'] then says how many messages they hold. The blocks are decoded side by side on up to `_threads()` threads for a file of
+    `LEVELS_THREADS_MIN_ROWS` rows or more; the columns are the same for any number of them."""
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
     if secs is None: secs = obf6.sections(buf)
-    dt = meta['dtypes']; out = {}; t0, t1, m0 = win if win else (None, None, 0)
+    dtypes = meta['dtypes']; out = {}
+    start, end, first_message = win if win else (None, None, 0)
+    blocks = dict(start=start, end=end, threads=_levels_threads(meta['rows']), _secs=secs)      # which blocks to decode, and how: the same for every reader below
     if meta['layout'] == 'snapshots':      # whole snapshots, some blocks stored as changes: rebuilt per block (lobpack/snapshots.py)
-        g = snapshots.read(buf, start=t0, end=t1, limit=meta['rows'], _secs=secs); nb = g['n_bids'].astype(np.int64); cnt = nb + g['n_asks'].astype(np.int64)
-        rep = lambda v: np.repeat(v, cnt)
-        P = g['price']; Q = g['size']; rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
-        if 'side' in need: sidev = np.repeat(np.tile(np.array([1, -1], np.int8), len(cnt)), np.c_[nb, cnt - nb].ravel())
-    elif b'ORD1' in secs and need & {'side', 'price', 'size'}:
-        g = obf6.read(buf, start=t0, end=t1, flat=False, _secs=secs); nb = g['n_bids'].astype(np.int64); na = g['n_asks'].astype(np.int64); cnt = nb + na
-        rep = lambda v: np.repeat(v, cnt)
-        f = obf6.read(buf, start=t0, end=t1, feed_order=True, _secs=secs); side = f['side'].astype(bool, copy=False); P = f['price']; Q = f['size']
-        sidev = np.where(side, 1, -1); rrow = rep(g['recv_ns']); exu = g['exch_us']; exrow = None
+        decoded = snapshots.read(buf, limit=meta['rows'], **blocks)
+        n_bids = decoded['n_bids'].astype(np.int64); n_asks = decoded['n_asks'].astype(np.int64); rows_in_message = n_bids + n_asks
+        per_row = lambda v: np.repeat(v, rows_in_message)
+        recv_ns = per_row(decoded['recv_ns']); exch_us = decoded['exch_us']; exch_us_per_row = None
+        if 'side' in need: side = np.repeat(np.tile(np.array([1, -1], np.int8), len(rows_in_message)), np.c_[n_bids, n_asks].ravel())
+    elif b'ORD1' in secs and need & {'side', 'price', 'size'}:      # rows in the order the feed listed them: one pass for the messages, one for the rows
+        messages = obf6.read(buf, flat=False, **blocks); decoded = obf6.read(buf, feed_order=True, **blocks)
+        rows_in_message = messages['n_bids'].astype(np.int64) + messages['n_asks'].astype(np.int64)
+        per_row = lambda v: np.repeat(v, rows_in_message)
+        recv_ns = per_row(messages['recv_ns']); exch_us = messages['exch_us']; exch_us_per_row = None
+        side = np.where(decoded['side'].astype(bool, copy=False), 1, -1)
     else:      # the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
-        g = obf6.read(buf, start=t0, end=t1, flat=True, counts=True, _secs=secs); cnt = g['n_bids'].astype(np.int64) + g['n_asks'].astype(np.int64)
-        rep = lambda v: np.repeat(v, cnt)
-        P = g['price']; Q = g['size']; rrow = g['recv_ns']; exu = g['msg_exch_us']; exrow = g['exch_us']
-        if 'side' in need: sidev = g['side'].view(np.int8); sidev *= 2; sidev -= 1      # 1 bid, 0 ask -> +1, -1, in place
-    x = (obf6.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
-    if 'ts_recv' in need: out['ts_recv'] = rrow.astype(dt['ts_recv'], copy=False)
+        decoded = obf6.read(buf, flat=True, counts=True, **blocks)
+        rows_in_message = decoded['n_bids'].astype(np.int64) + decoded['n_asks'].astype(np.int64)
+        per_row = lambda v: np.repeat(v, rows_in_message)
+        recv_ns = decoded['recv_ns']; exch_us = decoded['msg_exch_us']; exch_us_per_row = decoded['exch_us']
+        if 'side' in need: side = decoded['side'].view(np.int8); side *= 2; side -= 1      # 1 bid, 0 ask -> +1, -1, in place
+    messages_here = slice(first_message, first_message + len(rows_in_message))
+    extras = (obf6.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
+    if 'ts_recv' in need: out['ts_recv'] = recv_ns.astype(dtypes['ts_recv'], copy=False)
     if 'ts_exch' in need:
-        if meta['exch_rem'] or exrow is None:
-            EX = exu.astype(np.int64) * 1000
-            if meta['exch_rem']: EX += np.diff(x['exch_rem'], prepend=0)[m0:m0 + len(cnt)]
-            EX = rep(EX)
-        else: EX = exrow; EX *= 1000
-        out['ts_exch'] = EX.astype(dt['ts_exch'], copy=False)
+        if meta['exch_rem'] or exch_us_per_row is None:
+            exch_ns = exch_us.astype(np.int64) * 1000
+            if meta['exch_rem']: exch_ns += np.diff(extras['exch_rem'], prepend=0)[messages_here]
+            exch_ns = per_row(exch_ns)
+        else: exch_ns = exch_us_per_row; exch_ns *= 1000
+        out['ts_exch'] = exch_ns.astype(dtypes['ts_exch'], copy=False)
     if 'msg' in need:
-        ids = x['msg_id'][m0:m0 + len(cnt)] if meta['msg_ids'] else meta['first_msg'] + np.arange(m0, m0 + len(cnt))
-        out['msg'] = rep(ids).astype(dt['msg'], copy=False)
-    if 'side' in need: out['side'] = sidev.astype(dt['side'], copy=False)
-    kd = lambda d: 'dec' if d else 'int'
-    if 'price' in need:
-        p = P.astype(np.int64, copy=False); p = p * meta['price_unit'] if meta['price_unit'] != 1 else p
-        out['price'] = _from_ints(p, meta['price_decimals'], kd(meta['price_decimals']), dt['price'])
-    if 'size' in need:
-        q = Q.astype(np.int64, copy=False); q = q * meta['size_unit'] if meta['size_unit'] != 1 else q
-        out['size'] = _from_ints(q, meta['size_decimals'], kd(meta['size_decimals']), dt['size'])
-    if win: out['_msgs'] = len(cnt)
+        ids = extras['msg_id'][messages_here] if meta['msg_ids'] else meta['first_msg'] + np.arange(messages_here.start, messages_here.stop)
+        out['msg'] = per_row(ids).astype(dtypes['msg'], copy=False)
+    if 'side' in need: out['side'] = side.astype(dtypes['side'], copy=False)
+    for name in ('price', 'size'):      # stored as whole numbers of a unit, such as 25 cents
+        if name in need:
+            units = decoded[name].astype(np.int64, copy=False); unit = meta[name + '_unit']; decimals = meta[name + '_decimals']
+            out[name] = _from_ints(units * unit if unit != 1 else units, decimals, 'dec' if decimals else 'int', dtypes[name])
+    if win: out['_msgs'] = len(rows_in_message)
     return out
 
 # ------------------------------------------------------------------------------------------------ itch (experimental)

@@ -104,8 +104,9 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 3 snapshot entry), `order`, `price`, `qty`, `ev_ts_ns`, with the ids in `d['ids']` (0.3 s for a Kraken hour).
 
 ## Which files read with which version
-**Threads.** Writing price levels, and reading per-order files over 4 MB, use every core by default. Set the environment
-variable `LOBPACK_THREADS=1` for single-threaded work (the benchmark does), or any other number to cap it.
+**Threads.** Writing price levels, reading price-level files of two or more blocks and 500,000 rows or more, and reading
+per-order files over 4 MB, use every core by default. Set the environment variable `LOBPACK_THREADS=1` for single-threaded
+work (the benchmark does), or any other number to cap it.
 
 **Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
 `"schema": "lob1"`, and the `levels`, `columns` and, once released, `snapshots` table layouts) will be read by every later version. New layout versions may

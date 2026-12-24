@@ -16,8 +16,8 @@ lobpack.write(df, "events.lobpack", coder="lobpack")   # an itch-layout file tha
 
 ## Threads
 
-Writing price levels, and reading per-order files over 4 MB, use every core by default. Set the environment variable
-`LOBPACK_THREADS` to change that:
+Writing price levels, reading price-level files of two or more blocks and 500,000 rows or more, and reading per-order files
+over 4 MB, use every core by default. Set the environment variable `LOBPACK_THREADS` to change that:
 
 ```bash
 LOBPACK_THREADS=1 python my_script.py    # one thread, as the benchmark uses
