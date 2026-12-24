@@ -6,8 +6,8 @@ import lobpack
 from lobpack import frames, obf6
 from lobpack.tests.test_snapshots import table, walk, kinds
 
-THREAD_COUNTS = ('1', '2', '4')
-SPACING_NS = 2 * 10**9      # messages 2 s apart, so 1500 of them span 3000 s: five blocks of 600 s
+THREAD_COUNTS = ('1', '2', '4', '8', '64')      # 8 threads each get a block of their own; 64 is more than there are blocks
+SPACING_NS = 4 * 10**9      # messages 4 s apart, so 1500 of them span 6000 s: ten blocks of 600 s
 MESSAGES = 1500
 
 
@@ -36,7 +36,7 @@ def read_with(monkeypatch, buf, threads, *args):
 
 
 def assert_same_for_every_thread_count(monkeypatch, buf, c, *args):
-    """lobpack.read gives exactly c (column by column, dtype by dtype) on 1, 2 and 4 threads"""
+    """lobpack.read gives exactly c (column by column, dtype by dtype) on every number of threads in THREAD_COUNTS"""
     for th in THREAD_COUNTS:
         back = read_with(monkeypatch, buf, th, *args)
         assert set(back) == set(c), th
@@ -45,19 +45,19 @@ def assert_same_for_every_thread_count(monkeypatch, buf, c, *args):
 
 def test_levels_blocks_read_the_same_on_every_thread_count(monkeypatch):
     c = levels_table(); b = lobpack.write(c, layout='levels')
-    assert len(obf6._index(b, True)[0]) >= 3 and b'ORD1' not in obf6.sections(b)
+    assert len(obf6._index(b, True)[0]) > 8 and b'ORD1' not in obf6.sections(b)
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
 def test_snapshots_blocks_stored_as_changes_read_the_same(monkeypatch):
     c = table(walk(MESSAGES, 40, 3, window=30), step=SPACING_NS); b = lobpack.write(c, layout='snapshots')
-    assert len(kinds(b)) >= 3 and set(kinds(b)) == {1}
+    assert len(kinds(b)) > 8 and set(kinds(b)) == {1}
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
 def test_feed_order_rows_read_the_same(monkeypatch):
     c = shuffled_within_messages(levels_table()); b = lobpack.write(c, layout='levels')
-    assert len(obf6._index(b, True)[0]) >= 3 and b'ORD1' in obf6.sections(b)
+    assert len(obf6._index(b, True)[0]) > 8 and b'ORD1' in obf6.sections(b)
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
