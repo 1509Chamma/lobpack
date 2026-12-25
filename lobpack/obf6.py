@@ -26,9 +26,12 @@ p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
 def _c3(v): v=np.ascontiguousarray(v,np.uint64);a,c,s=(np.zeros(len(v),np.uint8) for _ in range(3));b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc3(p_(v),l_(len(v)),p_(a),p_(c),p_(s),p_(b));return [a.tobytes(),c.tobytes(),s.tobytes(),b[:n].tobytes()]
-def _shift(v):
+def _smallest_shift(gaps):
+    """The smallest shift that leaves a high part of at most 32 bits, the size of an escape in a block. It is 0 unless a gap is longer than 71 minutes (2**32 microseconds)."""
+    return min(20, max(0, int(gaps.max()).bit_length() - 32))
+def _shift(v,smallest=0):
     best=None
-    for sh in range(0,21):
+    for sh in range(smallest,21):
         hi=v>>sh;c=np.bincount(np.minimum(hi,255),minlength=256);pr=c[c>0]/len(v);bits=len(v)*(sh-float((pr*np.log2(pr)).sum()))+40*int((hi>=255).sum())
         if best is None or bits<best[0]-1e-9: best=(bits,sh)
     return best
@@ -40,9 +43,9 @@ def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=
     us=T//1000;ns=T-us*1000;scale=1000 if not (us%1000).any() and not (ex%1000).any() else 1
     drv=np.diff(us,prepend=us[0])//scale;bd=int(drv[1:].min()) if M>1 else 0;drv[0]=bd;lat=(us-ex)//scale;bl=int(lat.min());g=drv-bd;l=lat-bl
     if (g>>20).max()>=2**32 or (l>>20).max()>=2**32: raise ValueError('time gaps too large')
-    (_,sg),(cl,sl)=_shift(g),_shift(l);tflag=0
+    (_,sg),(cl,sl)=_shift(g,_smallest_shift(g)),_shift(l,_smallest_shift(l));tflag=0
     if step is not False and M>1:      # the exchange time by its own step from the previous message (first message: its distance from the receive time), if that is cheaper
-        eu=1000 if not (ex%1000).any() else 1;stp=np.diff(ex)//eu;bs=int(stp.min());l2=np.r_[0,stp-bs];d0=int(us[0]-ex[0]);l2[0]=(d0<<1)^(d0>>63);c2,s2=_shift(l2)
+        eu=1000 if not (ex%1000).any() else 1;stp=np.diff(ex)//eu;bs=int(stp.min());l2=np.r_[0,stp-bs];d0=int(us[0]-ex[0]);l2[0]=(d0<<1)^(d0>>63);c2,s2=_shift(l2,_smallest_shift(l2))
         if (l2>>20).max()<2**32 and abs(d0)<2**50 and (step or c2<cl): l,bl,sl,tflag=l2,bs,s2,(1<<18)|((1<<19) if eu==1000 else 0)
     gh,lh=g>>sg,l>>sl;eg,el=np.flatnonzero(gh>=255),np.flatnonzero(lh>=255);o=np.argsort(np.r_[eg*2,el*2+1],kind='stable')
     rec=np.ascontiguousarray(ns|((g&((1<<sg)-1))<<10)|((l&((1<<sl)-1))<<(10+sg)),np.uint64);rb=np.zeros(M*8+64,np.uint8);rn=L.packw(p_(rec),l_(M),10+sg+sl,p_(rb))
