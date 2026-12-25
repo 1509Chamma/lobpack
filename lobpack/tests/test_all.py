@@ -92,7 +92,7 @@ def test_scan_polars_matches_polars():
     other = dict(price=rng.normal(size=n), size=rng.integers(0, 9, n), note=np.arange(n), side=np.tile([1, -1], n // 2))
     queries = [lambda q: q, lambda q: q.select('size', 'price'), lambda q: q.select('note'), lambda q: q.filter(c('side') == 1).select('price'),
                lambda q: q.head(5), lambda q: q.head(0), lambda q: q.head(2 * n), lambda q: q.head(100).select('price'), lambda q: q.slice(300, 10), lambda q: q.tail(3),
-               lambda q: q.filter(c('side') == 1).head(7), lambda q: q.head(100).filter(c('side') == 1), lambda q: q.head(10).select(c('size').sum()),
+               lambda q: q.filter(c('side') == 1).head(7), lambda q: q.head(100).filter(c('side') == 1), lambda q: q.head(10).select(c('note').sum()),
                lambda q: q.filter(c('note') < 0), lambda q: q.group_by('side').agg(c('note').sum()).sort('side')]
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, 'a.lobpack')
