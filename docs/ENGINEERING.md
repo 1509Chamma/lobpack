@@ -102,17 +102,10 @@ A change is done when:
 
 ## Style
 
-- **Docstrings.** Every public module, class and function has a docstring in the NumPy style (summary line, then Parameters,
-  Returns, Raises and, where it helps, Examples), because the documentation site is built from them. Private helpers get at
-  least one line saying what they are for.
-- **Order within a module.** Docstring, imports, constants, private helpers (`_name`), then the public API. Readers meet the
-  building blocks before the functions that use them.
-- **No magic numbers.** Tunable or meaningful values are named constants at the top of the module, with a comment saying what
-  they are and, where measured, where the measurement is.
-- **Small functions.** A function that does several things is split into named steps; a public function should read as a short
-  list of those steps.
-- **Lint.** `ruff check` must pass (configured in `pyproject.toml`). Older modules still use a denser style; they are brought in
-  line when they are next changed.
+How code is written, with examples and the vocabulary for names, is set out in [Code style](CODE_STYLE.md) and checked by
+`ruff check` and `ruff format --check`. `ruff.toml` lists the older files that do not follow it yet. That list may only get
+shorter: whoever rewrites a file takes it off, and a new file never goes on it. Two points belong here:
+
 - **C.** C is C11 and builds with GCC, Clang and MSVC: builtins, 128-bit arithmetic, attributes and exported symbols go through
   `lobpack/portable.h`, and anything that needs AVX2 or BMI2 has a plain C fallback chosen at compile time (`-DNOSIMD` forces
   it) that gives the same bytes. On x86-64 both are built, as a baseline and an x86-64-v3 copy of each library, and the
