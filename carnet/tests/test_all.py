@@ -143,7 +143,7 @@ def test_itch_both_coders_read():
     """itch layout: version 1 (own coder) and version 2 (Pcodec, if installed) both round-trip"""
     import os, numpy as np, carnet
     e = np.load(os.path.join(os.path.dirname(__file__), 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
-    coders = ['carnet']
+    coders = ['builtin']
     try:
         import pcodec  # noqa: F401
         coders.append('pcodec')
@@ -161,7 +161,7 @@ def test_itch_checkpoint_two_threads(monkeypatch):
     from carnet import obf6
     e = np.load(os.path.join(os.path.dirname(carnet.__file__), 'tests', 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     monkeypatch.setattr(ordc, 'CK_MIN', 1000)
-    for coder in ('carnet', 'pcodec'):
+    for coder in ('builtin', 'pcodec'):
         try: b = carnet.write(t, layout='itch', coder=coder)
         except ImportError: continue
         assert b'ORCK' in obf6.sections(b)
@@ -236,7 +236,7 @@ def test_info_describes_dataframe_files(tmp_path, capsys):
     p = tmp_path / 'columns.carnet'; carnet.write(dict(a=np.arange(50), b=np.linspace(0, 1, 50)), p); out = _info(capsys, p)
     assert 'layout columns, 50 rows, 2 columns' in out and 'COLS columns stored by themselves' in out and 'blocks' not in out
     e = np.load(os.path.join(HERE, 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
-    p = tmp_path / 'itch.carnet'; carnet.write(t, p, coder='carnet'); out = _info(capsys, p)
+    p = tmp_path / 'itch.carnet'; carnet.write(t, p, coder='builtin'); out = _info(capsys, p)
     assert 'layout itch, 3,000 rows, 7 columns' in out and 'per-order codec version 1' in out and 'ORDC per-order codec' in out
     out = _info(capsys, os.path.join(HERE, 'golden', 'levels_0.23.obf'))
     assert 'layout levels, 1,200 rows' in out and '0.23.0 or 0.24.x' in out and 'META file description' in out
@@ -323,7 +323,7 @@ for b, a in zip(nb, na):      # bids strictly best-first, then asks strictly bes
 P = np.array(P, np.int64); q = np.where(rng.random(len(P)) < 0.2, 0, rng.integers(1, 10**6, len(P)) * rng.choice([1, 1000, 10**5], len(P)))
 for opt in ({}, dict(refs=True), dict(slot=True), dict(digits=3)):
     b = obf6.write(T, ex, nb, na, P, q, chunk_s=60, **opt); put(b); put(obf6.read(b)); put(obf6.read(b, threads=2)); put(obf6.read(b, flat=False))
-e = np.load(os.path.join(H, 'synth_itch.npy')); b = carnet.write({k: e[k] for k in e.dtype.names}, coder='carnet'); put(b); put(carnet.read(b))
+e = np.load(os.path.join(H, 'synth_itch.npy')); b = carnet.write({k: e[k] for k in e.dtype.names}, coder='builtin'); put(b); put(carnet.read(b))
 f = carnet.cpu_features(); print(f['build'], f['avx2_code'], out.hexdigest())
 '''
 
@@ -351,10 +351,10 @@ def test_ordc_without_pdep_writes_the_same_bytes():
     """the per-order codec's BMI2 build turns pdep off on AMD Zen 1 and 2 (slow there); the answer must not change"""
     from carnet.experimental import ordc
     e = np.load(os.path.join(HERE, 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
-    on = carnet.cpu_features()['ordc_pdep']; a = carnet.write(t, coder='carnet')
+    on = carnet.cpu_features()['ordc_pdep']; a = carnet.write(t, coder='builtin')
     try:
         ordc.L.ordc_use_pdep(0); assert not carnet.cpu_features()['ordc_pdep']
-        b = carnet.write(t, coder='carnet'); back = carnet.read(b)
+        b = carnet.write(t, coder='builtin'); back = carnet.read(b)
     finally: ordc.L.ordc_use_pdep(int(on))
     assert a == b and all(np.array_equal(back[k], t[k]) for k in t)
 # ---- random access for the per-order layout (write(index=True), read(start=, end=, rows=))
@@ -431,9 +431,16 @@ def test_itch_index_time_bounds_and_signs(monkeypatch):
     b = check(u, [(1, None), (0, 2**63), (big - 2000, None)]); assert not S.Paged(obf6.sections(b)[b'ORDC']).sorted
 
 
+def test_the_builtin_coder_answers_to_its_old_names():
+    """coder='obf' and coder='lobpack', from before the project was called Carnet, still mean the package's own coder"""
+    t = _itch_small(); b = carnet.write(t, coder='builtin')
+    for old in ('obf', 'lobpack'): assert carnet.write(t, coder=old) == b
+    _same(carnet.read(b), t)
+
+
 def test_itch_ranges_without_an_index_and_on_levels():
     """read(start=, end=, rows=) on files without an index reads whole and cuts: same answer"""
-    t = _itch_small(); b = carnet.write(t, coder='carnet'); s0, s1 = int(t['ts'][300]), int(t['ts'][1700]); m = (t['ts'] >= s0) & (t['ts'] < s1)
+    t = _itch_small(); b = carnet.write(t, coder='builtin'); s0, s1 = int(t['ts'][300]), int(t['ts'][1700]); m = (t['ts'] >= s0) & (t['ts'] < s1)
     _same(carnet.read(b, start=s0, end=s1), {k: v[m] for k, v in t.items()})
     _same(carnet.read(b, rows=(7, 9), columns=['type']), {'type': t['type'][7:9]})
     n = 40; c = dict(ts_recv=np.arange(n, dtype=np.int64) * 1000 + 10**18, ts_exch=np.arange(n, dtype=np.int64) * 1000 + 10**18 - 5000,
@@ -453,7 +460,7 @@ def test_itch_index_version_errors_and_damage(monkeypatch):
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     from carnet import frames
     _small_grid(monkeypatch); t = _itch_small(); b = carnet.write(t, index=True); secs = obf6.sections(b); m = frames.meta(b)
-    for old in (dict(m, version=2, coder='pcodec'), dict(m, version=1, coder='carnet')):      # what readers before version 3 would do
+    for old in (dict(m, version=2, coder='pcodec'), dict(m, version=1, coder='builtin')):      # what readers before version 3 would do
         with pytest.raises(ValueError): frames._read_itch(secs[b'ORDC'], old)
     with pytest.raises(ValueError, match='version 4'): frames._read_itch(secs[b'ORDC'], dict(m, version=4))
     rng = np.random.default_rng(3); caught = 0

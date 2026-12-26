@@ -1,5 +1,8 @@
 # Benchmark
 
+The project was called lobpack, and before that obf, until December 2026. Everything under `results/` and `proto/`, `HISTORY.md` and `OOS_PLAN.md` was written
+before the change and is kept as it was.
+
 `DESIGN.md` says what is measured and why, and the rules followed. These were fixed before any timing was run. `DATASETS.md` lists the data and the rule used to choose it.
 
 ## Public data (Nasdaq ITCH): rerun it yourself

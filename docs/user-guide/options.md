@@ -8,10 +8,10 @@ few there are and when to change them.
 | Option | Values | When to change it |
 |---|---|---|
 | `layout` | `"auto"` (default), `"levels"`, `"itch"`, `"columns"` | To force a layout instead of choosing by column names; see [table layouts](layouts.md). |
-| `coder` | `None` (default), `"pcodec"`, `"carnet"` | `itch` layout only. By default Pcodec is used for the event streams when it is installed (5 to 6% smaller and slightly faster to read on large tables), and the package's own coder otherwise. Use `"carnet"` for files that must read without Pcodec installed. |
+| `coder` | `None` (default), `"pcodec"`, `"builtin"` | `itch` layout only. By default Pcodec is used for the event streams when it is installed (5 to 6% smaller and slightly faster to read on large tables), and the package's own coder otherwise. Use `"carnet"` for files that must read without Pcodec installed. |
 
 ```python
-carnet.write(df, "events.carnet", coder="carnet")   # an itch-layout file that needs no Pcodec to read
+carnet.write(df, "events.carnet", coder="builtin")   # an itch-layout file that needs no Pcodec to read
 ```
 
 ## Threads

@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "If you use carnet, its benchmark or its proofs in your work, please cite it like this."
-title: "carnet: compact, lossless storage for limit order book data"
+message: "If you use Carnet, its benchmark or its proofs in your work, please cite it like this."
+title: "Carnet: compact, lossless storage for limit order book data"
 type: software
 authors:
-  - name: "The carnet contributors"
+  - name: "The Carnet contributors"
 license: MIT
 version: 0.29.0
 date-released: 2026-12-18

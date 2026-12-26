@@ -36,7 +36,7 @@ MTZ1_FIRST_VERSION = '0.25.0'
 # The first version that reads the snapshots layout (blocks with flag bit 17, docs/SPEC.md section 3b).
 SNAPSHOTS_FIRST_VERSION = '0.29.0'
 # The stream coder the per-order codec uses when a file does not name one.
-DEFAULT_ITCH_CODER = 'carnet'
+DEFAULT_ITCH_CODER = 'builtin'
 # Column widths of the printed tables.
 COLUMN_NAME_WIDTH = 24
 COLUMN_DTYPE_WIDTH = 10
@@ -173,6 +173,7 @@ def _version_line(in_mtz1):
 def _itch_line(meta):
     """The per-order codec's version and stream coder, for a file of the itch layout."""
     coder = meta.get('coder', DEFAULT_ITCH_CODER)
+    if coder in frames.OLD_NAMES_OF_BUILTIN: coder = DEFAULT_ITCH_CODER
     return (f"  per-order codec version {meta.get('version', 1)} ({coder} stream coder), experimental: the layout may change"
             + ('; reading it needs the pcodec package' if meta.get('coder') == 'pcodec' else ''))
 

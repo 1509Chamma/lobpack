@@ -24,6 +24,8 @@ research soon finds the recordings outgrowing their disks, and the monthly bill 
 open file format built for one kind of data, the limit order book. It uses the structure of that data to keep every update
 exactly, in far fewer bytes than general-purpose formats manage.
 
+The name is said "car-nay". A *carnet* is a notebook, and in French the order book is the *carnet d'ordres*.
+
 !!! warning "Experimental until peer review"
     The price-level layout is stable: files written today will keep reading. The per-order layout is experimental and may
     change. It runs on Linux, macOS and Windows, on x86-64 and on ARM. Keep your raw recordings until you trust Carnet with your data.

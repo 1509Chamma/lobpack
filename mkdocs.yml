@@ -1,12 +1,12 @@
 # The documentation site: `pip install -e ".[docs]"`, then `mkdocs serve` to preview or `mkdocs build --strict` to check.
 # Pages are the Markdown files under docs/; root files (CONTRIBUTING.md, PROOFS.md, CHANGELOG.md, parts of README.md) are
 # included by tools/docs_hooks.py, so every text lives in one place and still reads on GitHub.
-site_name: carnet
+site_name: Carnet
 site_description: Compact, lossless storage for limit order book data, readable from pandas and Polars.
 repo_url: https://github.com/1509Chamma/carnet
 repo_name: 1509Chamma/carnet
 edit_uri: edit/main/docs/
-copyright: carnet contributors, MIT licence
+copyright: Carnet contributors, MIT licence
 
 docs_dir: docs
 hooks:
@@ -78,6 +78,7 @@ nav:
           - decisions/0007-runtime-cpu-dispatch.md
           - decisions/0008-paged-per-order-streams.md
           - decisions/0009-chained-delta-checkpoints.md
+          - decisions/0010-carnet.md
       - Proofs and open problems: proofs.md
   - API reference:
       - reference/index.md

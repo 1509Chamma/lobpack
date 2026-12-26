@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="carnet logo" width="120">
+  <img src="docs/assets/logo.svg" alt="Carnet logo" width="120">
 </p>
 
 <h1 align="center">Carnet</h1>
@@ -21,6 +21,8 @@ or Polars.**
 Anyone who records market data for research soon finds the recordings outgrowing their disks, and the monthly bill for storage
 growing with them. Carnet is an open file format built for one kind of data, the limit order book. It uses the structure of that
 data to keep every update exactly, in far fewer bytes than general-purpose formats manage.
+
+The name is said "car-nay". A *carnet* is a notebook, and in French the order book is the *carnet d'ordres*.
 
 ```python
 import carnet

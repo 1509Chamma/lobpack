@@ -293,10 +293,13 @@ def _write_itch_indexed(c, coder):
     if ck: meta['_secs'] = [(b'ORSK', ck)]
     return body, meta
 
+# What files written before the project was called Carnet say for coder='builtin'
+OLD_NAMES_OF_BUILTIN = ('obf', 'lobpack')
+
 def _write_itch_body(c, coder):
     """coder 'pcodec' (version 2, default when the pcodec package is installed: 5 to 6% smaller and slightly faster to read)
-    or 'carnet' (version 1: the whole-number coder of this package, no extra dependency)"""
-    if coder == 'obf': coder = 'carnet'      # the name before 0.28
+    or 'builtin' (version 1: the whole-number coder of this package, no extra dependency)"""
+    if coder in OLD_NAMES_OF_BUILTIN: coder = 'builtin'
     ordc, ordc_c = _ordc(); e = np.zeros(len(c['ts']), ordc.EV)
     for k in ITCH: e[k] = c[k]
     hd, s = ordc_c.transform(e); del e
@@ -307,9 +310,9 @@ def _write_itch_body(c, coder):
             try:
                 import pcodec  # noqa: F401  (only checks that it is installed)
                 coder = 'pcodec' if hd['n'] > 15_000 else None      # was 100,000; from 17,000 events up pcodec was 3.8-5.8% smaller on every dev stock
-            except ImportError: coder = 'carnet'
+            except ImportError: coder = 'builtin'
         if coder is None:      # the whole-number coder only if it is more than 1% smaller: pcodec files read faster at these sizes
-            cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'carnet')]
+            cand = [_write_itch_streams(ordc, hd, s, c, k) for k in ('pcodec', 'builtin')]
             out = cand[1] if len(cand[1][0]) < 0.99 * len(cand[0][0]) else cand[0]
         else: out = _write_itch_streams(ordc, hd, s, c, coder, pool)
         ck = fck.result() if fck else ordc_c.checkpoint(hd, s)       # b'' for short tables
@@ -346,7 +349,7 @@ def _read_itch(payload, meta, ck=None, seek=None, check=False, checksum=None):
     if checksum is not None: checksum()
     payload = bytes(payload)      # the version 1 and 2 readers take bytes
     ordc, ordc_c = _ordc(); n, g, first = struct.unpack_from('<QQQ', payload, 0); o = 24; s = {}
-    if meta.get('coder', 'carnet') == 'pcodec':
+    if meta.get('coder', 'builtin') == 'pcodec':
         try:
             from pcodec import standalone
         except ImportError:
@@ -458,9 +461,9 @@ def write(df, path=None, layout='auto', coder=None, index=False):
         or of the whole book), bids best first, then asks best first, each price once: each ten-minute block stores the
         changes between consecutive snapshots wherever that is smaller (`carnet.snapshots`). ``'auto'`` never picks it, and
         a table that is not whole snapshots in that order is stored as ``'levels'``, with the reason in the description.
-    coder : {None, 'pcodec', 'carnet'}, optional
+    coder : {None, 'pcodec', 'builtin'}, optional
         ``'itch'`` layout only (experimental): the coder for the event streams. By default Pcodec is used when it is
-        installed and the package's own coder otherwise; ``'carnet'`` makes a file that reads without Pcodec.
+        installed and the package's own coder otherwise; ``'builtin'`` makes a file that reads without Pcodec.
     index : bool, default False
         ``'itch'`` layout only, needs Pcodec (experimental): also store a seek table and replay checkpoints, so that
         ``read(start=, end=, rows=)`` decodes only the part of the file it returns. The file is larger (docs/USAGE.md).
