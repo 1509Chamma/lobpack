@@ -33,16 +33,7 @@ config
 """
 from . import data
 from .config import BenchmarkConfig
-from .formats import (
-    ArrowIPC,
-    Format,
-    Lobpack,
-    Parquet,
-    Pcodec,
-    PyArrowFormat,
-    builtin_formats,
-    format_by_name,
-)
+from .formats import ArrowIPC, Format, Lobpack, Parquet, Pcodec, PyArrowFormat, builtin_formats, format_by_name
 from .runner import run, scoreboard
 
 __all__ = ['Format', 'Lobpack', 'PyArrowFormat', 'Parquet', 'ArrowIPC', 'Pcodec', 'builtin_formats', 'format_by_name',
