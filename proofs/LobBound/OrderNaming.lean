@@ -4,7 +4,7 @@ import LobBound.SourceCoding
 /-!
 # Naming the order an event acts on
 
-An execution, cancel, delete or replace event has to say which live order it acts on. lobpack
+An execution, cancel, delete or replace event has to say which live order it acts on. carnet
 names it by its recency rank among the stock's live orders (`MoveToFront.lean`). This module
 bounds what any such name must cost and what a simple recency-window code achieves.
 
@@ -14,7 +14,7 @@ Lower bounds (classical, from Kraft–McMillan and `SourceCoding.lean`):
 * `logb_le_expectedLength_uniform`: if every live order is equally likely, the average is at
   least `log₂ n` (the general case, average ≥ entropy, is `entropy_le_expectedLength`).
 
-Upper bound (specific to lobpack's recency measurements, `bench/results/r84b_market_scale.txt`):
+Upper bound (specific to carnet's recency measurements, `bench/results/r84b_market_scale.txt`):
 the *two-part code* `twoPartCode n k` writes a flag bit, then either the rank in a window of the
 `k` newest orders in `⌈log₂ k⌉` bits or the rank among all `n` in `⌈log₂ n⌉` bits. It is
 prefix-free and lossless (`twoPartCode_injective`, `twoPartCode_prefixFree`), and if the event
@@ -188,7 +188,7 @@ theorem entropy_le_twoPart {n k : ℕ} (hkn : k ≤ n) (p : Fin n → ℝ) (hp :
       (twoPartCode_prefixFree n k),
     expectedLength_twoPartCode_le hkn p hsum hπ⟩
 
-/-- **lobpack's numbers.** With 96% of references among the 64 newest live orders (round 84b,
+/-- **carnet's numbers.** With 96% of references among the 64 newest live orders (round 84b,
 whole Nasdaq day) and a book of at most 8,192 live orders, the two-part code averages at most
 `1 + 0.96·6 + 0.04·13 = 7.28` bits per reference. -/
 theorem recency_example {n : ℕ} (h64 : 64 ≤ n) (hn : n ≤ 2 ^ 13) (p : Fin n → ℝ)

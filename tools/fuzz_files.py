@@ -1,17 +1,17 @@
-"""Damage valid files at random and read them, and describe them as `lobpack info` does: every read must either succeed or
+"""Damage valid files at random and read them, and describe them as `carnet info` does: every read must either succeed or
 raise ValueError, never crash.
 Run it under a build with AddressSanitizer (see .github/workflows/ci.yml) to catch invalid memory access as well."""
 import argparse, os, random, struct, numpy as np
-import lobpack
-from lobpack import obf6
-from lobpack.fileinfo import describe
+import carnet
+from carnet import level_blocks
+from carnet.fileinfo import describe
 
 def samples():
     rng = np.random.default_rng(0); msg = np.repeat(np.arange(200), 4)
     lv = dict(ts_recv=10**18 + msg * 997, ts_exch=10**18 + msg * 997 - 5000, msg=msg, side=np.tile(np.array([1, 1, -1, -1], np.int8), 200),
               price=np.round(100 + np.tile([0.0, -0.01, 0.01, 0.02], 200), 2), size=np.round(rng.uniform(0, 3, 800), 3))
     gen = dict(a=rng.integers(-5, 5, 500), b=rng.normal(size=500))
-    e = np.load(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'synth_itch.npy'))
+    e = np.load(os.path.join(os.path.dirname(carnet.__file__), 'tests', 'synth_itch.npy'))
     t = {k: e[k] for k in e.dtype.names}
     # whole snapshots of a 30-level book with a few changes each: two blocks stored as changes, then a block of whole snapshots
     b = {1000 - i: 5 + i for i in range(30)}; a = {1001 + i: 7 + i for i in range(30)}; rows = []
@@ -20,37 +20,37 @@ def samples():
         k = 30 if m < 1200 else 2
         for s, side in ((1, sorted(b, reverse=True)[:k]), (-1, sorted(a)[:k])): rows += [(10**18 + m * 10**9, m, s, p, (b if s == 1 else a)[p]) for p in side]
     x = np.array(rows, np.int64); sn = dict(ts_recv=x[:, 0], ts_exch=x[:, 0] - 3000, msg=x[:, 1], side=x[:, 2].astype(np.int8), price=x[:, 3], size=x[:, 4])
-    out = [lobpack.write(lv), lobpack.write(gen), lobpack.write(t, coder='lobpack'), lobpack.write(sn, layout='snapshots')]
+    out = [carnet.write(lv), carnet.write(gen), carnet.write(t, coder='carnet'), carnet.write(sn, layout='snapshots')]
     try:
-        out.append(lobpack.write(t, coder='pcodec'))
-        small_grid(); out.append(lobpack.write(t, index=True))      # paged streams, seek table and checkpoints (section ORSK)
-        out.append(open(os.path.join(os.path.dirname(lobpack.__file__), 'tests', 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read())
+        out.append(carnet.write(t, coder='pcodec'))
+        small_grid(); out.append(carnet.write(t, index=True))      # paged streams, seek table and checkpoints (section ORSK)
+        out.append(open(os.path.join(os.path.dirname(carnet.__file__), 'tests', 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read())
     except ImportError: pass
     return out
 
 def small_grid():
     """pages of 128 events and checkpoints every 256, a full one every 4, so the 3,000-event sample has 24 pages and 11 checkpoints
     (3 full, 8 deltas) to damage, and whole reads on several threads start parts at them"""
-    from lobpack.experimental import ordc_seek as S
+    from carnet.experimental import ordc_seek as S
     S.PAGE_EVENTS, S.CHUNK_EVENTS, S.PAGES_PER_CHUNK, S.CK_GRID, S.CK_SPACING = 128, 512, 4, 256, ((1_000_000, 256),)
     S.CK_FULL_EVERY = 4; S.THREADS_MIN_EVENTS = 1000      # whole reads on two threads read in parts from checkpoints
 
 def _whole_read_on(b, threads):
-    """a whole read with LOBPACK_THREADS set to threads (whole reads of index files start parts at checkpoints)"""
-    was = os.environ.get('LOBPACK_THREADS'); os.environ['LOBPACK_THREADS'] = str(threads)
-    try: lobpack.read(b)
+    """a whole read with CARNET_THREADS set to threads (whole reads of index files start parts at checkpoints)"""
+    was = os.environ.get('CARNET_THREADS'); os.environ['CARNET_THREADS'] = str(threads)
+    try: carnet.read(b)
     finally:
-        if was is None: os.environ.pop('LOBPACK_THREADS')
-        else: os.environ['LOBPACK_THREADS'] = was
+        if was is None: os.environ.pop('CARNET_THREADS')
+        else: os.environ['CARNET_THREADS'] = was
 
 def read_some(b, r):
     """a whole read, then for files with a seek table a whole read on 1 to 3 threads, a row range and a time range (the parts a
     range read touches). Each read is tried even when an earlier one refused the file, since the range paths decode and replay
     differently; a ValueError is raised after all of them if any refused it, and any other error at once."""
-    reads = [lambda: lobpack.read(b)]
+    reads = [lambda: carnet.read(b)]
     if b'ORSK' in b:
         i = r.randrange(3001); t = 14_000_000_000_000 + r.randrange(22 * 10**12); rows = (i, i + r.randrange(1500)); span = r.randrange(10**12)
-        reads += [lambda: _whole_read_on(b, r.choice((1, 2, 3))), lambda: lobpack.read(b, rows=rows), lambda: lobpack.read(b, start=t, end=t + span)]
+        reads += [lambda: _whole_read_on(b, r.choice((1, 2, 3))), lambda: carnet.read(b, rows=rows), lambda: carnet.read(b, start=t, end=t + span)]
     refused = None
     for one in reads:
         try: one()
@@ -75,10 +75,10 @@ def damage_and_reseal(buf, r, tag=None):
         if r.random() < 0.7: b[j] ^= 1 << r.randrange(8)
         else: b[j] = r.randrange(256)
     if kind == 'block':
-        struct.pack_into('<Q', b, 8 + 32 * i + 24, obf6._xxh(bytes(b[s:e])))
-        struct.pack_into('<Q', b, hl, obf6._xxh(bytes(b[:hl])))
+        struct.pack_into('<Q', b, 8 + 32 * i + 24, level_blocks._xxh(bytes(b[s:e])))
+        struct.pack_into('<Q', b, hl, level_blocks._xxh(bytes(b[:hl])))
     else:
-        struct.pack_into('<Q', b, e, obf6._xxh(bytes(b[i:e])))
+        struct.pack_into('<Q', b, e, level_blocks._xxh(bytes(b[i:e])))
     return bytes(b)
 
 def _read(b, r):

@@ -5,44 +5,46 @@ hide:
 ---
 
 <!-- github-only -->
-> This is the home page of the lobpack documentation site, built with MkDocs (`mkdocs serve` from the repository root). Parts of
+> This is the home page of the Carnet documentation site, built with MkDocs (`mkdocs serve` from the repository root). Parts of
 > it are taken from the [README](../README.md) when the site is built.
 <!-- /github-only -->
 
 <div class="lp-hero" markdown>
 
-![lobpack logo](assets/logo.svg)
+![Carnet logo](assets/logo.svg)
 
-# lobpack
+# Carnet
 
 <p class="lp-tagline">Compact, lossless storage for limit order book data, read straight back into pandas or Polars.</p>
 
 </div>
 
 **Store full-depth limit order book data in about half the space of Parquet, losslessly.** Anyone who records market data for
-research soon finds the recordings outgrowing their disks, and the monthly bill for storage growing with them. lobpack is an
+research soon finds the recordings outgrowing their disks, and the monthly bill for storage growing with them. Carnet is an
 open file format built for one kind of data, the limit order book. It uses the structure of that data to keep every update
 exactly, in far fewer bytes than general-purpose formats manage.
 
+The name is said "car-nay". A *carnet* is a notebook, and in French the order book is the *carnet d'ordres*.
+
 !!! warning "Experimental until peer review"
     The price-level layout is stable: files written today will keep reading. The per-order layout is experimental and may
-    change. It runs on Linux, macOS and Windows, on x86-64 and on ARM. Keep your raw recordings until you trust lobpack with your data.
+    change. It runs on Linux, macOS and Windows, on x86-64 and on ARM. Keep your raw recordings until you trust Carnet with your data.
 
 ## Install
 
 ```bash
-git clone https://github.com/1509Chamma/lobpack && cd lobpack
+git clone https://github.com/1509Chamma/carnet && cd carnet
 pip install .                    # builds the C part for your machine
 pip install ".[pandas,itch]"     # with pandas, Polars and Pcodec for the per-order layout
 ```
 
-lobpack is not on PyPI yet, so it is installed from a copy of the repository.
+Carnet is not on PyPI yet, so it is installed from a copy of the repository.
 
 ## In thirty seconds
 
 ```python
 import pandas as pd
-import lobpack
+import carnet
 
 book = pd.DataFrame({                        # two messages of a price-level feed
     "ts_recv": [1_700_000_000_000_000_000] * 3 + [1_700_000_000_050_000_000] * 2,
@@ -53,12 +55,12 @@ book = pd.DataFrame({                        # two messages of a price-level fee
     "size":    [1.5, 3.0, 2.0, 0.0, 0.75],   # 0 removes the level
 })
 
-lobpack.write(book, "book.lobpack")          # read back and checked before it is written
-same = lobpack.read_pandas("book.lobpack")   # or read_polars, or read for numpy arrays
+carnet.write(book, "book.carnet")          # read back and checked before it is written
+same = carnet.read_pandas("book.carnet")   # or read_polars, or read for numpy arrays
 assert same.equals(book)                     # every value and dtype comes back exactly
 ```
 
-The table's column names tell lobpack that this is price-level data, so it is stored with the order-book codec. Any other
+The table's column names tell Carnet that this is price-level data, so it is stored with the order-book codec. Any other
 table of numbers is stored too, column by column. [Getting started](getting-started/index.md) walks through it.
 
 <div class="grid cards" markdown>
@@ -91,7 +93,7 @@ table of numbers is stored too, column by column. [Getting started](getting-star
 
     ---
 
-    How lobpack is measured against Parquet, Arrow, Pcodec and specialised tools, and where others win.
+    How Carnet is measured against Parquet, Arrow, Pcodec and specialised tools, and where others win.
 
     [:octicons-arrow-right-24: Benchmarks](benchmark-results.md)
 

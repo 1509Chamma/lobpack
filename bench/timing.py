@@ -3,7 +3,7 @@ reads every format once, in a rotating order (round-robin), so that drift in the
 Reports the median ns per row with a 95% bootstrap confidence interval of the median (2,000 resamples).
 Every decode is checked once against the reference before timing (harness.same)."""
 import sys, os, time, json, platform, subprocess, resource
-os.environ.setdefault("LOBPACK_THREADS", "1")      # R1 is single-threaded: lobpack readers and writers use one thread
+os.environ.setdefault("CARNET_THREADS", "1")      # R1 is single-threaded: carnet readers and writers use one thread
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
 
@@ -15,7 +15,7 @@ def manifest():
         except Exception: vers[m] = '?'
     gcc = subprocess.run(['gcc', '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     return dict(cpu=cpu, cores=os.cpu_count(), python=platform.python_version(), kernel=platform.release(), libs=vers, gcc=gcc,
-                lobpack_build=h.lobpack_build(), threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+                carnet_build=h.carnet_build(), threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
 
 def spread(x):
     """how steady the runs were: percentiles of the per-run times, interquartile range and coefficient of variation"""
@@ -48,7 +48,7 @@ def duckdb_shm():
     def r(b):
         key = hashlib.sha1(b).hexdigest()
         if key not in cache:
-            p = f'/dev/shm/obfbench_{key}.duckdb'; open(p, 'wb').write(b); cache[key] = p
+            p = f'/dev/shm/carnetbench_{key}.duckdb'; open(p, 'wb').write(b); cache[key] = p
         con = duckdb.connect(cache[key], read_only=True, config={'threads': 1})
         names = [x[0] for x in con.execute("SELECT table_name FROM information_schema.tables").fetchall()]
         res = {n: {c: np.asarray(v) for c, v in con.execute(f'SELECT * FROM "{n}" ORDER BY rowid').fetchnumpy().items()} for n in names}
@@ -62,7 +62,7 @@ def time_decode(name, fmts, n=int(os.environ.get('RUNS', 20))):
     rows = len(t['rows']['price']) if model == 'levels' else len(t['events']['price'])
     out = {}; prep = {}
     for f in fmts:
-        w, r = EXTRA[f]() if f in EXTRA else {'ours-obf6': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}[f]() if f in ('ours-obf6', 'ours-ordc-c', 'ours-itch-frames', 'ours-frames') else h.ours_noverify() if f == 'ours-obf6-noverify' else h.RIVALS[f]
+        w, r = EXTRA[f]() if f in EXTRA else {'ours-level-blocks': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}[f]() if f in ('ours-level-blocks', 'ours-ordc-c', 'ours-itch-frames', 'ours-frames') else h.ours_noverify() if f == 'ours-level-blocks-noverify' else h.RIVALS[f]
         b = w(t); got = r(b); bad = [f'{k}.{c}' for k in t for c in h.same(t[k], got[k])]
         if bad: out[f] = dict(error='not exact: ' + ','.join(bad)); continue
         for _ in range(3): r(b)
@@ -87,7 +87,7 @@ def time_decode(name, fmts, n=int(os.environ.get('RUNS', 20))):
 if __name__ == '__main__':
     names = sys.argv[1].split(','); fmts = sys.argv[2].split(',')
     res = dict(manifest=manifest(), results={})
-    print('lobpack build:', json.dumps(res['manifest']['lobpack_build']), flush=True)      # which copy of the C core is timed
+    print('carnet build:', json.dumps(res['manifest']['carnet_build']), flush=True)      # which copy of the C core is timed
     for nm in names:
         rows, o = time_decode(nm, fmts); res['results'][nm] = dict(rows=rows, formats=o)
         print(nm, rows, 'rows')

@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-message: "If you use lobpack, its benchmark or its proofs in your work, please cite it like this."
-title: "lobpack: compact, lossless storage for limit order book data"
+message: "If you use Carnet, its benchmark or its proofs in your work, please cite it like this."
+title: "Carnet: compact, lossless storage for limit order book data"
 type: software
 authors:
-  - name: "The lobpack contributors"
+  - name: "The Carnet contributors"
 license: MIT
 version: 0.29.0
 date-released: 2026-12-18
-repository-code: "https://github.com/1509Chamma/lobpack"
+repository-code: "https://github.com/1509Chamma/carnet"
 keywords: [limit order book, compression, market data, file format, lossless, Lean]

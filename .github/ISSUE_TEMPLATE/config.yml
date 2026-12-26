@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security problem (a crash or worse on a damaged file)
-    url: https://github.com/1509Chamma/lobpack/security/advisories/new
+    url: https://github.com/1509Chamma/carnet/security/advisories/new
     about: Please report these privately, as SECURITY.md explains.

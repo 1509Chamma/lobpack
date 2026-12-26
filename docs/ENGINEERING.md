@@ -95,7 +95,7 @@ consequences), numbered in order. A decision is never edited after it is accepte
 A change is done when:
 
 1. the tests pass, and new behaviour has a test;
-2. files written by every earlier version still read (the golden files in `lobpack/tests/golden/` check this);
+2. files written by every earlier version still read (the golden files in `carnet/tests/golden/` check this);
 3. damaged files still give an error, never a crash (`tools/fuzz_files.py`);
 4. speed or size claims come from `bench/` with the method in `bench/DESIGN.md`;
 5. `docs/SPEC.md`, `docs/USAGE.md` and `CHANGELOG.md` say what changed.
@@ -107,7 +107,7 @@ How code is written, with examples and the vocabulary for names, is set out in [
 shorter: whoever rewrites a file takes it off, and a new file never goes on it. Two points belong here:
 
 - **C.** C is C11 and builds with GCC, Clang and MSVC: builtins, 128-bit arithmetic, attributes and exported symbols go through
-  `lobpack/portable.h`, and anything that needs AVX2 or BMI2 has a plain C fallback chosen at compile time (`-DNOSIMD` forces
+  `carnet/portable.h`, and anything that needs AVX2 or BMI2 has a plain C fallback chosen at compile time (`-DNOSIMD` forces
   it) that gives the same bytes. On x86-64 both are built, as a baseline and an x86-64-v3 copy of each library, and the
   processor picks one at import (`docs/decisions/0007-runtime-cpu-dispatch.md`).
 - **Comments** say why, not what, and carry measurements with their source where a choice was measured.

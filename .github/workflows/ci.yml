@@ -14,8 +14,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install ruff==0.17.8      # fixed, so that a new release cannot fail a pull request that did not cause it
-      - run: ruff check lobpack tools
-      - run: ruff format --check lobpack tools
+      - run: ruff check carnet tools
+      - run: ruff format --check carnet tools
       - name: Pull request title and commits follow docs/ENGINEERING.md
         if: github.event_name == 'pull_request'
         env:
@@ -45,8 +45,8 @@ jobs:
         # run outside the checkout, so the installed package (with its compiled part) is tested, not the source folder
         working-directory: ${{ runner.temp }}
         run: |
-          python -m lobpack info
-          python -m pytest -q --pyargs lobpack.tests
+          python -m carnet info
+          python -m pytest -q --pyargs carnet.tests
       - name: The baseline copies have no AVX instruction (Linux)
         # a -march in the flags Python was built with once made the baseline copy an AVX2 one on these runners; setup.py now
         # names -march=x86-64, and this keeps it that way (the x86-64-v3 copies are the _x86v3 files)
@@ -54,7 +54,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         shell: bash
         run: |
-          libs=$(python -c "import glob, os, lobpack; d = os.path.dirname(lobpack.__file__); print(' '.join(glob.glob(d + '/_libobf6.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
+          libs=$(python -c "import glob, os, carnet; d = os.path.dirname(carnet.__file__); print(' '.join(glob.glob(d + '/_liblevel_blocks.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
           test -n "$libs"
           for f in $libs; do
             if objdump -d "$f" | grep -q ymm; then echo "$f has AVX code in the baseline build"; exit 1; fi
@@ -75,7 +75,7 @@ jobs:
       matrix:
         include:
           - name: plain C helpers
-            flags: "-DLOBPACK_GENERIC"
+            flags: "-DCARNET_GENERIC"
             cpu: baseline
           - name: baseline build
             flags: ""
@@ -90,13 +90,13 @@ jobs:
           python-version: "3.12"
       - name: Build with AddressSanitizer
         env:
-          LOBPACK_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer ${{ matrix.flags }}"
+          CARNET_CFLAGS: "-O1 -g -fsanitize=address -fno-omit-frame-pointer ${{ matrix.flags }}"
         run: python -m pip install ".[test]"
       - name: Fuzz
         env:
-          LOBPACK_CPU: ${{ matrix.cpu }}
+          CARNET_CPU: ${{ matrix.cpu }}
         run: |
           export LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0
-          (cd "$RUNNER_TEMP" && python -m lobpack info)      # outside the checkout, so the installed package answers
+          (cd "$RUNNER_TEMP" && python -m carnet info)      # outside the checkout, so the installed package answers
           python tools/fuzz_files.py --rounds 3000
           python tools/fuzz_files.py --rounds 1000 --reseal

@@ -8,7 +8,7 @@ model, t = h.itch_table(name[5:]) if name.startswith('itch:') else h.tables(name
 rows = len(t['rows']['price']) if model == 'levels' else len(t['events']['price'])
 os.makedirs(os.path.join(h.DATA, 'cold'), exist_ok=True); out = []
 for f in fmts:
-    ours = {'ours-obf6': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}
+    ours = {'ours-level-blocks': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}
     w, r = timing.EXTRA[f]() if f in timing.EXTRA else ours[f]() if f in ours else h.RIVALS[f]
     path = os.path.join(h.DATA, 'cold', f'{name.replace(":", "_")}.{f}'); b = w(t)
     with open(path, 'wb') as fh: fh.write(b); fh.flush(); os.fsync(fh.fileno())

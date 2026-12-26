@@ -7,7 +7,7 @@ A reader that wants to start mid-file needs the book's state somewhere before th
 If a checkpoint of `S` bits is stored every `K` events, the file grows by `S / K` bits per event,
 and a random access costs about `c * K` units of work (load the checkpoint, then decode and replay
 on average a fixed fraction of a segment of `K` events; `c` absorbs that fraction and the per-event
-decode and replay rates). In lobpack's measurements (`bench/results/r80_checkpoint_spacing.txt`)
+decode and replay rates). In carnet's measurements (`bench/results/r80_checkpoint_spacing.txt`)
 `S = L * b` with `L` live orders and `b ≈ 34–35` bits per live order, and `c = t_s + t_r / 2`.
 
 The total `S / K + c * K` (size plus a price times access work; fold the price into `c`) is

@@ -1,10 +1,10 @@
-/* Checks that the plain C helpers in lobpack/portable.h, which MSVC and other compilers use, give the same values as the GCC and
+/* Checks that the plain C helpers in carnet/portable.h, which MSVC and other compilers use, give the same values as the GCC and
    Clang builtins and 128-bit integers they stand in for, on edge cases and random numbers. Run tools/portable_selftest.sh: it
-   compiles this file twice (once with LOBPACK_GENERIC, as side G; once without, as side N) and a third time as the driver. */
+   compiles this file twice (once with CARNET_GENERIC, as side G; once without, as side N) and a third time as the driver. */
 #include <stdio.h>
 #include <stdint.h>
 #ifdef SIDE
-#include "../lobpack/portable.h"
+#include "../carnet/portable.h"
 #define CAT_(a, b) a##_##b
 #define CAT(a, b) CAT_(a, b)
 #define F(n) CAT(n, SIDE)

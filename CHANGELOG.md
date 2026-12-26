@@ -1,35 +1,44 @@
 # Changelog
 
-All notable changes to lobpack are recorded here, newest first, in the style of [Keep a Changelog](https://keepachangelog.com/).
+All notable changes to Carnet are recorded here, newest first, in the style of [Keep a Changelog](https://keepachangelog.com/).
 Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor version changes with the file format or the API.
 
 ## Unreleased
 
+**The project is now called Carnet** (decision 0010). It was called lobpack, and the entries for 0.28.0 and earlier keep that name.
+- The package and the command are `carnet`, files end in `.carnet`, and the environment variables start with `CARNET_`.
+- `carnet pack` and `pack-dir` give packed recordings the ending `.carnet`, where they wrote `.obf6`. `unpack`, `unpack-dir` and `info` take
+  files with either ending, and `unpack-dir` skips tables, which now have the same ending.
+- The module `obf6` is now `level_blocks`, and the C functions start with `carnet_`. `OBF_THREADS` is no longer read.
+- Files written before open as they did. Tables written now have the same bytes, with one exception: a small `itch` file that uses the
+  package's own number coder now says `builtin` in its description, where it said `lobpack`.
+- `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
+
 **Added**
-- `obf6.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
+- `level_blocks.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
   and keeps them only where they make the block more than 3% smaller. A 10% prefix of each group of six blocks decides whether
   they are worth a full encode. On the eight development hours, two Coinbase BTC hours get 5.6% and 5.3% smaller (all eight
   1.54%) and the other six are byte for byte the same, but the hours that change read 26 to 35% slower and write 60% slower, so
-  the default stays `refs=False` and `lobpack.write` does not use it. Files are readable by every earlier version (price
+  the default stays `refs=False` and `carnet.write` does not use it. Files are readable by every earlier version (price
   references have always been part of the format).
-- `lobpack.benchmarks`: a standard benchmark anyone can run against their own format. A format is a class with a writer and a
-  reader; the suite measures size, exactness, write and read time (median and worst) and peak memory against lobpack, Parquet,
+- `carnet.benchmarks`: a standard benchmark anyone can run against their own format. A format is a class with a writer and a
+  reader; the suite measures size, exactness, write and read time (median and worst) and peak memory against carnet, Parquet,
   Arrow and Pcodec, on a sample that ships with the package or on the public Nasdaq ITCH day (downloaded once, never
-  redistributed). `python -m lobpack.benchmarks`; see `docs/BENCHMARKS.md`.
+  redistributed). `python -m carnet.benchmarks`; see `docs/BENCHMARKS.md`.
 - Engineering rules (`docs/ENGINEERING.md`): Conventional Commit messages, branch names, pull requests, versions and the
   definition of done, checked in CI by `tools/check_commit_msg.py` and `ruff`.
 - Decision records (`docs/decisions/`) for the main design choices.
 - A logo, badges, and issue templates for feature requests and research proposals.
 - A documentation site built with MkDocs Material from the existing Markdown files: getting started, a user guide, benchmarks,
-  the format specification, design decisions, proofs and an API reference generated from the docstrings (`lobpack.benchmarks`
+  the format specification, design decisions, proofs and an API reference generated from the docstrings (`carnet.benchmarks`
   included, beside the guide to benchmarking your own format), plus an `llms.txt` for AI agents. It states two known limits:
   in a `columns` float column of exact decimals `-0.0` reads back as `0.0`, and an `itch` table with an event type other than
   `AFECXDU` raises `ValueError` rather than falling back to `columns`. `pip install ".[docs]"` and `mkdocs serve` to preview
   it; CI builds it on every push.
 - Fuller docstrings for the public functions and the venue classes.
-- The `snapshots` layout for sampled books: `lobpack.write(df, layout="snapshots")` stores whole snapshots as the changes
+- The `snapshots` layout for sampled books: `carnet.write(df, layout="snapshots")` stores whole snapshots as the changes
   between them wherever that is smaller, block by block, and `read` gives the snapshots back. 3.1 times smaller than `levels`
-  on Coinbase ETH-USD at full depth every second, never more than a few bytes larger (decision 0006). `lobpack info`
+  on Coinbase ETH-USD at full depth every second, never more than a few bytes larger (decision 0006). `carnet info`
   describes these files too, with how many blocks store changes between snapshots.
 - Random access for the experimental per-order (`itch`) layout: `write(..., index=True)` stores paged streams, a seek table and
   replay checkpoints, and `read(path, start=, end=, rows=)` returns a time or row range by decoding only the pages it needs
@@ -37,8 +46,8 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   without an index are read whole and cut. Index files are 0.4-0.7% larger than files without one.
 
 **Performance**
-- `lobpack.read`, `read_pandas`, `read_polars` and `scan_polars` decode the blocks of price-level and snapshots files of 500,000 rows or
-  more on every core (or `LOBPACK_THREADS`), as the writers already did; the table is the same for any number of threads. Files are unchanged.
+- `carnet.read`, `read_pandas`, `read_polars` and `scan_polars` decode the blocks of price-level and snapshots files of 500,000 rows or
+  more on every core (or `CARNET_THREADS`), as the writers already did; the table is the same for any number of threads. Files are unchanged.
 - The replay checkpoints of a per-order index are stored as a chain of deltas, each against the one before, with a full one
   every 32: the index costs QQQ +0.74% and AAPL +0.45% of the file instead of +10.4% and +20.2% with full checkpoints. Range
   reads take 0.05-0.9 ms longer to rebuild their checkpoint (bench/results/r93_orders_delta.txt, docs/decisions/0009).
@@ -56,14 +65,14 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
 - The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same
   time could see them half filled, on processors that reorder stores (ARM). A damaged header no longer causes an undefined shift.
-- `lobpack.write` takes a price-level table in which a message has no exchange time (0) or one more than 71 minutes away from its receive
-  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `obf6.write` with blocks longer than
+- `carnet.write` takes a price-level table in which a message has no exchange time (0) or one more than 71 minutes away from its receive
+  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `level_blocks.write` with blocks longer than
   71 minutes stored a wrong time after a long silence; it now stores the right one. The format and the reader are unchanged.
-- `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
+- `carnet info` no longer crashes on files written by `carnet.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
   per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a
-  one-line error instead of a traceback for files that are not lobpack files or are damaged (every block's checksum is
-  checked). The same description is available from Python as `lobpack.fileinfo.describe(buf)`.
+  one-line error instead of a traceback for files that are not carnet files or are damaged (every block's checksum is
+  checked). The same description is available from Python as `carnet.fileinfo.describe(buf)`.
 
 **Format**
 - Flag bit 17 of a block marks a block of changes between snapshots (docs/SPEC.md section 3b), written only in the new
@@ -74,23 +83,23 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   writes are unchanged, byte for byte.
 
 **Changed**
-- The tests run on synthetic market data only. `lobpack/tests/make_samples.py` makes seeded Coinbase, Bybit and Kraken
+- The tests run on synthetic market data only. `carnet/tests/make_samples.py` makes seeded Coinbase, Bybit and Kraken
   recordings and an ITCH-style per-order table with the same line formats, awkward lines and event mixes as the recordings they
   replace, and the files that stand for earlier versions (`synth_*.obf6` and the `synth_*` golden files) were written from them by
   those versions. Python and C line and branch coverage of the test suite is unchanged. The per-stock table and live-order curve
   of the full-market study are no longer shipped (they derive from Nasdaq's data, which is not redistributed).
-- The C core builds with MSVC and on ARM, so lobpack now installs and is tested on macOS (Apple silicon) and Windows as well as
-  Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `LOBPACK_NATIVE=1` builds for the
+- The C core builds with MSVC and on ARM, so carnet now installs and is tested on macOS (Apple silicon) and Windows as well as
+  Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `CARNET_NATIVE=1` builds for the
   processor at hand (`-march=native`), as the default did before. Files are byte-for-byte the same on every platform.
-- `read` names an unknown layout in its error ("a newer lobpack reads it") instead of reporting a damaged file, the codec
-  (`obf6.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
+- `read` names an unknown layout in its error ("a newer carnet reads it") instead of reporting a damaged file, the codec
+  (`level_blocks.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
   not know instead of storing the table column by column.
-- On x86-64 the C core is built twice, for a baseline processor and for x86-64-v3 (AVX2, BMI1, BMI2, LZCNT, POPCNT), and lobpack
+- On x86-64 the C core is built twice, for a baseline processor and for x86-64-v3 (AVX2, BMI1, BMI2, LZCNT, POPCNT), and carnet
   loads the second where the processor has those features, so wheels run anywhere and still take the AVX2 and BMI2 paths on
-  processors from about 2015 on. `lobpack.cpu_features()` and `lobpack info` (with no file) say which build is in use;
-  `LOBPACK_CPU=baseline` forces the baseline one. Files are byte-for-byte the same either way. The timing and write-memory
-  scripts under `bench/` record the build they ran (`lobpack_build` in each result's manifest).
-- `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'lobpack'`.
+  processors from about 2015 on. `carnet.cpu_features()` and `carnet info` (with no file) say which build is in use;
+  `CARNET_CPU=baseline` forces the baseline one. Files are byte-for-byte the same either way. The timing and write-memory
+  scripts under `bench/` record the build they ran (`carnet_build` in each result's manifest).
+- `write(..., coder='obf')` still works and means the package's own whole-number coder.
 
 ## 0.28.0 (18 Dec 2026)
 

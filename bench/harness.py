@@ -14,27 +14,27 @@ Per-order books (Kraken level3): messages (recv_ns, ts_ns, is_snapshot, first_ev
 import sys, io, hashlib, json, os
 import numpy as np, zstandard as zs, pyarrow as pa, pyarrow.parquet as pq, pyarrow.ipc as ipc
 from pcodec import standalone, ChunkConfig
-import lobpack
-from lobpack import obf6
+import carnet
+from carnet import level_blocks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get('OBF_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
+DATA = os.environ.get('CARNET_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
 H = os.path.join(DATA, 'held')
 
-BUILD_VARS = ('LOBPACK_CPU', 'LOBPACK_NATIVE', 'LOBPACK_CFLAGS')      # the environment that decides which C code runs
+BUILD_VARS = ('CARNET_CPU', 'CARNET_NATIVE', 'CARNET_CFLAGS')      # the environment that decides which C code runs
 
-def lobpack_build(env=None):
-    """Which build of lobpack's C core a benchmark runs, for its manifest: timings of the baseline and the x86-64-v3 copy
-    (or a LOBPACK_NATIVE=1 build) are not comparable. With `env`, asked in a fresh process with that environment, so the
+def carnet_build(env=None):
+    """Which build of carnet's C core a benchmark runs, for its manifest: timings of the baseline and the x86-64-v3 copy
+    (or a CARNET_NATIVE=1 build) are not comparable. With `env`, asked in a fresh process with that environment, so the
     answer matches benchmark processes started with it; otherwise in this process."""
-    if env is None: f = lobpack.cpu_features()
+    if env is None: f = carnet.cpu_features()
     else:
         import subprocess
-        code = 'import json, lobpack; print(json.dumps(lobpack.cpu_features()))'
+        code = 'import json, carnet; print(json.dumps(carnet.cpu_features()))'
         f = json.loads(subprocess.run([sys.executable, '-c', code], env=env, capture_output=True, text=True, check=True).stdout)
     src = os.environ if env is None else env
     return dict(build=f['build'], avx2_code=f['avx2_code'], bmi2_code=f['bmi2_code'], x86_64_v3_cpu=f['x86_64_v3'],
-                version=lobpack.__version__, env={k: src[k] for k in BUILD_VARS if k in src})
+                version=carnet.__version__, env={k: src[k] for k in BUILD_VARS if k in src})
 
 def sha(a): a = np.ascontiguousarray(a); return hashlib.sha256(a.dtype.str.encode() + a.tobytes()).hexdigest()
 def same(ref, got):
@@ -44,7 +44,7 @@ def same(ref, got):
 # ---- reference tables
 def tables(name):
     raw = zs.ZstdDecompressor().stream_reader(open(f'{H}/{name}.zst', 'rb')).read()
-    d = lobpack.load(lobpack.pack(raw))
+    d = carnet.load(carnet.pack(raw))
     if d['model'] == 'levels':
         msgs = dict(recv_ns=d['recv_ns'], exch_ns=d['exch_ns'], n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64))
         rows = dict(price=d['price'], size=d['size'])
@@ -152,16 +152,16 @@ def rowmajor_zstd(level):
     return w, r
 
 def ours(refs=False):
-    """OBF6 array path for price-level tables (exchange time stored in microseconds, so it must be a whole number of us).
+    """Array path for price-level tables (exchange time stored in microseconds, so it must be a whole number of us).
     refs='best' writes the file both ways and keeps the smaller (the file records which); this doubles the write time."""
     def w(t):
         m, r = t['messages'], t['rows']; ex = m['exch_ns']
         if (ex % 1000).any(): raise ValueError('exchange time is not a whole number of microseconds')
         a = (m['recv_ns'], ex // 1000, m['n_bids'].astype(np.uint32), m['n_asks'].astype(np.uint32), r['price'], r['size'])
-        if refs == 'best': return min((obf6.write(*a, refs=x) for x in (False, True)), key=len)
-        return obf6.write(*a, refs=refs)
+        if refs == 'best': return min((level_blocks.write(*a, refs=x) for x in (False, True)), key=len)
+        return level_blocks.write(*a, refs=refs)
     def r(b):
-        d = obf6.read(b, flat=False)
+        d = level_blocks.read(b, flat=False)
         return {'messages': dict(recv_ns=d['recv_ns'], exch_ns=np.asarray(d['exch_us'], np.int64) * 1000, n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64)),
                 'rows': dict(price=d['price'], size=d['size'])}
     return w, r
@@ -169,14 +169,14 @@ def ours(refs=False):
 def ours_noverify():
     w, _ = ours()
     def r(b):
-        d = obf6.read(b, flat=False, verify=False)
+        d = level_blocks.read(b, flat=False, verify=False)
         return {'messages': dict(recv_ns=d['recv_ns'], exch_ns=np.asarray(d['exch_us'], np.int64) * 1000, n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64)),
                 'rows': dict(price=d['price'], size=d['size'])}
     return w, r
 
 def ours_ordc():
     """book-aware per-order codec (bench/proto/ordc.py, Python reference) for ITCH event tables"""
-    from lobpack.experimental import ordc_spec as ordc
+    from carnet.experimental import ordc_spec as ordc
     def w(t):
         c = t['events']; e = np.zeros(len(c['ts']), ordc.EV)
         for k in ordc.EV.names: e[k] = c[k]
@@ -188,9 +188,9 @@ def ours_ordc():
 def ours_ordc_c():
     """book-aware per-order codec, C transform (bench/proto/ordc.c) + whole-number coder per stream; same bytes as ours-ordc"""
     import struct
-    from lobpack.experimental import ordc as ordc_c
-    from lobpack.experimental import ordc_spec as ordc
-    from lobpack import columns
+    from carnet.experimental import ordc as ordc_c
+    from carnet.experimental import ordc_spec as ordc
+    from carnet import columns
     def w(t):
         c = t['events']; e = np.zeros(len(c['ts']), ordc.EV)
         for k in ordc.EV.names: e[k] = c[k]
@@ -204,20 +204,20 @@ def ours_ordc_c():
     return w, r
 
 def ours_frames():
-    """this format as users write it: the two-table content as one flat levels frame through lobpack.write
-    (ts_recv, ts_exch, msg, side, price, size; one row per level, msg = message number). lobpack.write divides prices
-    and sizes by their common unit, which the ours-obf6 adapter does not. A message with no rows has no frame row,
+    """this format as users write it: the two-table content as one flat levels frame through carnet.write
+    (ts_recv, ts_exch, msg, side, price, size; one row per level, msg = message number). carnet.write divides prices
+    and sizes by their common unit, which the ours-level-blocks adapter does not. A message with no rows has no frame row,
     so such messages cannot be stored this way (the adapter refuses them rather than lose them)."""
-    import lobpack as _obf
+    import carnet as _carnet
     def w(t):
         m, r = t['messages'], t['rows']; per = (m['n_bids'] + m['n_asks']).astype(np.int64)
         if (per == 0).any(): raise ValueError('a message with no rows cannot be a frame row')
         side = np.repeat(np.tile(np.array([1, -1], np.int8), len(per)), np.column_stack([m['n_bids'], m['n_asks']]).ravel())
         df = dict(ts_recv=np.repeat(m['recv_ns'], per), ts_exch=np.repeat(m['exch_ns'], per), msg=np.repeat(np.arange(len(per), dtype=np.int64), per),
                   side=side, price=r['price'], size=r['size'])
-        return _obf.write(df, layout='levels')
+        return _carnet.write(df, layout='levels')
     def r(b):
-        f = _obf.read(b); msg = f['msg']; new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); grp = np.cumsum(new) - 1
+        f = _carnet.read(b); msg = f['msg']; new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); grp = np.cumsum(new) - 1
         isb = f['side'] == 1; nb = np.bincount(grp, weights=isb, minlength=len(st)).astype(np.int64); na = np.bincount(grp, minlength=len(st)).astype(np.int64) - nb
         return {'messages': dict(recv_ns=f['ts_recv'][st], exch_ns=f['ts_exch'][st], n_bids=nb, n_asks=na), 'rows': dict(price=f['price'], size=f['size'])}
     return w, r
@@ -258,10 +258,10 @@ def duckdb_file():
     return w, r
 
 def ours_itch_frames():
-    """per-order ITCH table as users write it: lobpack.write(layout='itch') (layout version 2, experimental)"""
-    import lobpack as _obf
-    def w(t): return _obf.write(t['events'], layout='itch')
-    def r(b): return {'events': _obf.read(b)}
+    """per-order ITCH table as users write it: carnet.write(layout='itch') (layout version 2, experimental)"""
+    import carnet as _carnet
+    def w(t): return _carnet.write(t['events'], layout='itch')
+    def r(b): return {'events': _carnet.read(b)}
     return w, r
 
 RIVALS = {}
@@ -286,7 +286,7 @@ def check(name):
     nrows = len(t['rows']['price']) if model == 'levels' else len(t['events']['price'])
     res = {}
     cand = dict(RIVALS)
-    if model == 'levels': cand['ours-obf6'] = ours(); cand['ours-obf6-bestrefs'] = ours('best'); cand['ours-frames'] = ours_frames()
+    if model == 'levels': cand['ours-level-blocks'] = ours(); cand['ours-level-blocks-bestrefs'] = ours('best'); cand['ours-frames'] = ours_frames()
     if name.startswith('itch:'): cand['ours-ordc'] = ours_ordc(); cand['ours-ordc-c'] = ours_ordc_c(); cand['ours-itch-frames'] = ours_itch_frames()
     only = os.environ.get('ONLY')
     if only: cand = {k: v for k, v in cand.items() if k in only.split(',')}

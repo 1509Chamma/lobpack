@@ -1,14 +1,14 @@
 <p align="center">
-  <img src="docs/assets/logo.svg" alt="lobpack logo" width="120">
+  <img src="docs/assets/logo.svg" alt="Carnet logo" width="120">
 </p>
 
-<h1 align="center">lobpack</h1>
+<h1 align="center">Carnet</h1>
 
 <p align="center"><em>Compact, lossless storage for limit order books (LOB).</em></p>
 
 <p align="center">
-  <a href="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/1509Chamma/lobpack/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml"><img alt="Lean proofs" src="https://github.com/1509Chamma/lobpack/actions/workflows/proofs.yml/badge.svg"></a>
+  <a href="https://github.com/1509Chamma/carnet/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/1509Chamma/carnet/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/1509Chamma/carnet/actions/workflows/proofs.yml"><img alt="Lean proofs" src="https://github.com/1509Chamma/carnet/actions/workflows/proofs.yml/badge.svg"></a>
   <img alt="Python 3.10 to 3.13" src="https://img.shields.io/badge/python-3.10%20%E2%80%93%203.13-3776ab">
   <img alt="Platforms: Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey">
   <img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-orange">
@@ -19,20 +19,22 @@
 or Polars.**
 
 Anyone who records market data for research soon finds the recordings outgrowing their disks, and the monthly bill for storage
-growing with them. lobpack is an open file format built for one kind of data, the limit order book. It uses the structure of that
+growing with them. Carnet is an open file format built for one kind of data, the limit order book. It uses the structure of that
 data to keep every update exactly, in far fewer bytes than general-purpose formats manage.
 
+The name is said "car-nay". A *carnet* is a notebook, and in French the order book is the *carnet d'ordres*.
+
 ```python
-import lobpack
-lobpack.write(df, "book.lobpack")         # a pandas or Polars DataFrame; read back and checked before it is written
-df = lobpack.read_pandas("book.lobpack")  # or lobpack.read_polars(...), or lobpack.read(...) for numpy arrays
+import carnet
+carnet.write(df, "book.carnet")         # a pandas or Polars DataFrame; read back and checked before it is written
+df = carnet.read_pandas("book.carnet")  # or carnet.read_polars(...), or carnet.read(...) for numpy arrays
 ```
 
 ## Why it exists
 
 Columnar formats such as Parquet and Arrow are built to store any table well. Order book data is not any table: it is a stream
 of small changes to a structure that stays mostly the same from one moment to the next, and a format that knows this can leave
-out most of what a general format has to store. lobpack aims to be:
+out most of what a general format has to store. Carnet aims to be:
 
 - **compact:** close to the information-theoretic limit for this data, so the same disk holds about twice as much history as
   it would in Parquet;
@@ -47,7 +49,7 @@ units at this price or better". Buy orders are **bids** and sell orders are **as
 the best prices, and the gap between them is the spread. The book changes whenever an order arrives, is cancelled or is filled,
 which on a busy market happens millions of times a day.
 
-Exchanges publish this in one of two forms, and lobpack stores both:
+Exchanges publish this in one of two forms, and Carnet stores both:
 
 - **Price levels** (often called L2). Orders at the same price are added together, and each update says "at this price on the
   bid side, the total size is now this". Most crypto exchanges stream this, Coinbase and Bybit among them.
@@ -60,7 +62,7 @@ about 380 bits, and an ITCH event about 270.
 
 ## What makes order books compressible
 
-lobpack is built around patterns that every order book shows and that a general format cannot see:
+Carnet is built around patterns that every order book shows and that a general format cannot see:
 
 - **Activity crowds around the best prices.** The first price on each side is stored as its move from the last best price, and
   every other price as its step from the one before; both are usually a few ticks.
@@ -68,7 +70,7 @@ lobpack is built around patterns that every order book shows and that a general 
 - **Sizes repeat.** Orders come in round lots and the same sizes come back, so a size is often stored as a copy of a recent one,
   or as "back to what it was before".
 - **Orders are short-lived and recent.** Most cancels and fills hit an order placed moments earlier. Instead of a 64-bit order
-  id, lobpack stores which of the live orders it was, counted from the newest, which usually takes a few bits.
+  id, Carnet stores which of the live orders it was, counted from the newest, which usually takes a few bits.
 - **Time is steady.** Timestamps are stored as gaps from the previous message, coded against their own distribution.
 
 What is left is entropy coded, and the file is cut into ten-minute blocks, each with its own checksum, that can be read on
@@ -80,17 +82,17 @@ One thread, data already in memory, the benchmark's development data. Lower is b
 
 | Format | Price levels, bits/row | Orders, bits/event | Price levels, read ns/row | Orders, read ns/event |
 |---|---|---|---|---|
-| **lobpack** | **18.7** | **31.1** | 8.2 | 32.6 |
+| **Carnet** | **18.7** | **31.1** | 8.2 | 32.6 |
 | Pcodec | 24.8 | 42.9 | 8.7 | 24.7 |
 | Parquet (zstd) | 35.4 | 62.0 | 25.9 | 64.2 |
 | Arrow IPC (lz4) | 52.9 | 107.9 | 7.3 | 13.3 |
 
 Price levels: Coinbase ETH-USD, one hour. Orders: Nasdaq QQQ, one full trading day of ITCH (30 January 2019).
 
-On these files lobpack is **47% smaller than Parquet** for price levels and **50% smaller** for orders, 65 to 71% smaller than Arrow
-and 25 to 28% smaller than Pcodec. In storage terms, recordings that fill 1 TB as Parquet fill about 0.5 TB as lobpack. Price levels
+On these files Carnet is **47% smaller than Parquet** for price levels and **50% smaller** for orders, 65 to 71% smaller than Arrow
+and 25 to 28% smaller than Pcodec. In storage terms, recordings that fill 1 TB as Parquet fill about 0.5 TB as Carnet. Price levels
 read faster than with Parquet or Pcodec; Arrow reads fastest, with files about three times the size. Two specialised tools come
-close on size: Aura is 1 to 3% smaller on Bybit price levels (lobpack is 4 to 7% smaller on Coinbase), and itchpress is 1 to 3%
+close on size: Aura is 1 to 3% smaller on Bybit price levels (Carnet is 4 to 7% smaller on Coinbase), and itchpress is 1 to 3%
 smaller on the busiest ITCH stocks. Writing is slower than with Arrow or Parquet. `bench/SCOREBOARD.md` keeps the full, current
 comparison, including where others win.
 
@@ -106,8 +108,8 @@ A format is only as good as the test it was measured on, so the benchmark is par
 - **Method.** Every format runs on the same tables in separate processes, timed in rotation rather than one after another, with
   repeated runs, medians, tails and confidence intervals, so a difference is only reported when it is larger than the noise.
 
-Anyone can run the same benchmark on their own format: write a reader and a writer, and `python -m lobpack.benchmarks` measures
-it against lobpack, Parquet, Arrow and Pcodec on a shipped sample or on the public Nasdaq ITCH day. `docs/BENCHMARKS.md` explains
+Anyone can run the same benchmark on their own format: write a reader and a writer, and `python -m carnet.benchmarks` measures
+it against Carnet, Parquet, Arrow and Pcodec on a shipped sample or on the public Nasdaq ITCH day. `docs/BENCHMARKS.md` explains
 how; `bench/README.md` covers the full research benchmark behind the numbers above.
 
 ## Status
@@ -132,12 +134,12 @@ The lower bounds behind the format are proved in Lean 4 (`proofs/`), and several
 
 ## How this was built
 
-lobpack was developed mostly by AI. Claude (Anthropic) wrote most of the code, ran the experiments and literature searches and
+Carnet was developed mostly by AI. Claude (Anthropic) wrote most of the code, ran the experiments and literature searches and
 drafted the proofs; people set the goals and constraints and made and reviewed the design decisions. Every number here comes from
 a script in `bench/` that you can rerun, every proof is checked by Lean, and every release is tested and fuzzed. Treat it as you
 would any young open-source project: check it on your own data before trusting it with anything you cannot recreate.
 
 ## Contributing, citing and licence
 
-Issues and pull requests are welcome; see `CONTRIBUTING.md`. If lobpack helps your work, please cite it (`CITATION.cff`). Released
+Issues and pull requests are welcome; see `CONTRIBUTING.md`. If Carnet helps your work, please cite it (`CITATION.cff`). Released
 under the MIT licence (`LICENSE`).

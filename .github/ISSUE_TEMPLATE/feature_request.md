@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Something lobpack should do that it does not do yet
+about: Something carnet should do that it does not do yet
 labels: enhancement
 ---
 **What you want to do** (the task, not the solution)

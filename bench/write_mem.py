@@ -6,7 +6,7 @@ runs in its own fresh Python process, so peak memory is not polluted by earlier 
 
 Peak memory = ru_maxrss after the first call minus ru_maxrss once the input (or the file bytes) is loaded.
 That is the extra resident memory the call needed at its peak, input excluded. Writes are timed as the
-median of REPS runs after that first call; ours includes its built-in read-back check (lobpack.write always does it).
+median of REPS runs after that first call; ours includes its built-in read-back check (carnet.write always does it).
 
 Usage: python3 write_mem.py            (prepares inputs, runs everything, writes results/W_<time>.json)
        python3 write_mem.py one FMT DATA MODE REPS   (internal: one subprocess)
@@ -38,11 +38,11 @@ def prepare():
         np.savez(f, **cols)
 
 def adapters(kind):
-    import harness as H, lobpack
+    import harness as H, carnet
     tab = 'flat' if kind == 'levels' else 'events'
     lay = 'levels' if kind == 'levels' else 'itch'
-    def ours_w(c): return lobpack.write(c, layout=lay)
-    def ours_r(b): return lobpack.read(b)
+    def ours_w(c): return carnet.write(c, layout=lay)
+    def ours_r(b): return carnet.read(b)
     out = {'ours': (ours_w, ours_r)}
     for name, (w, r) in {'parquet-zstd3': H.parquet('zstd', 3), 'arrow-lz4': H.arrow_ipc('lz4'), 'pcodec-l12': H.pcodec_cols(12)}.items():
         out[name] = ((lambda w: lambda c: w({tab: c}))(w), (lambda r: lambda b: r(b)[tab])(r))
@@ -77,8 +77,8 @@ def main():
                note='peak_extra_mb = ru_maxrss after the first call minus ru_maxrss after loading the input; fresh process per cell')
     env = dict(os.environ, PYTHONPATH=os.path.dirname(HERE) + os.pathsep + HERE)
     import harness as H
-    man['lobpack_build'] = H.lobpack_build(env)      # the build every measuring process loads (they share env)
-    print('lobpack build:', json.dumps(man['lobpack_build']), flush=True)
+    man['carnet_build'] = H.carnet_build(env)      # the build every measuring process loads (they share env)
+    print('carnet build:', json.dumps(man['carnet_build']), flush=True)
     res = {}
     only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else None      # e.g. ONLY=ours
     for d in DATASETS:

@@ -4,7 +4,7 @@ so a one-column read costs a full decode there (extra columns stored beside the 
 import sys, os, io, time, json, numpy as np
 import pyarrow as pa, pyarrow.parquet as pq, pyarrow.ipc as ipc
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h, timing
-import lobpack
+import carnet
 
 def flat_levels(name):
     m, t = h.tables(name); f = h.flat(t)['flat']
@@ -13,13 +13,13 @@ def flat_levels(name):
 
 def run(name, n=15):
     d = flat_levels(name); rows = len(d['price']); tb = pa.table(d)
-    ob = lobpack.write(d)
+    ob = carnet.write(d)
     s = io.BytesIO(); pq.write_table(tb, s, compression='zstd', compression_level=3); pqb = s.getvalue()
     s = io.BytesIO()
     with ipc.new_file(s, tb.schema, options=ipc.IpcWriteOptions(compression='lz4')) as w: w.write_table(tb)
     arb = s.getvalue()
     readers = {
-        'ours': lambda cols: lobpack.read(ob, cols),
+        'ours': lambda cols: carnet.read(ob, cols),
         'parquet-zstd3': lambda cols: {c: v.to_numpy() for c, v in zip(cols or tb.column_names, pq.read_table(io.BytesIO(pqb), columns=cols).columns)},
         'arrow-lz4': lambda cols: (lambda t: {c: t.column(c).to_numpy() for c in t.column_names})(ipc.open_file(io.BytesIO(arb)).read_all().select(cols or tb.column_names)),
     }

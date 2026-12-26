@@ -3,7 +3,7 @@ range-read latency against a whole read. Hot runs (file bytes in memory), paired
 rotating order, so drift in the machine falls on all of them alike. Every range read is checked against a slice of the input.
 
 usage: python3 bench/orders_seek.py BASELINE_DIR OUT.txt [stock ...]
-  BASELINE_DIR holds the baseline package renamed lobpack_main (e.g. main's lobpack/ copied to BASELINE_DIR/lobpack_main, built).
+  BASELINE_DIR holds the baseline package renamed carnet_main (e.g. main's carnet/ copied to BASELINE_DIR/carnet_main, built).
   A stock is a locate code of bench/data/itch/ev/<code>.ev, or a path to such a file.
 """
 import os, sys, time, json, platform
@@ -53,10 +53,10 @@ def same(got, ref):
 
 
 def stock_report(name, t, main, new, log):
-    n = len(t['ts']); big = n > 1_000_000; secs = new.obf6.sections
+    n = len(t['ts']); big = n > 1_000_000; secs = new.level_blocks.sections
     bm = main.write(t); bn = new.write(t); bi = new.write(t, index=True)
     s = secs(bi); live = None
-    from lobpack.experimental import ordc_seek as S
+    from carnet.experimental import ordc_seek as S
     ck = S.Checkpoints(s[b'ORSK'], S.Paged(s[b'ORDC'])) if b'ORSK' in s else None
     if ck is not None: live = float(np.mean(ck.live))
     log(f'\n== {name}: {n:,} events, checkpoints {len(ck) if ck else 0} every {ck.spacing if ck else "-"} events, '
@@ -68,7 +68,7 @@ def stock_report(name, t, main, new, log):
         f'checkpoints {len(s.get(b"ORSK", b"")) * 8 / n:.4f} bits/event')
     res = dict(n=n, size_main=len(bm), size_default=len(bn), size_index=len(bi), orsk=len(s.get(b'ORSK', b'')))
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         assert same(main.read(bm), t) and same(new.read(bm), t) and same(new.read(bi), t)
         rd = paired({'main reads main file': lambda: main.read(bm), 'branch reads main file': lambda: new.read(bm),
                      'branch reads index file': lambda: new.read(bi)}, READ_ROUNDS)
@@ -80,7 +80,7 @@ def stock_report(name, t, main, new, log):
             log(line)
         res[f'read_{th}'] = {k: v for k, v in rd.items()}
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         wr = paired({'main write': lambda: main.write(t), 'branch write': lambda: new.write(t),
                      'branch write index=True': lambda: new.write(t, index=True)}, WRITE_ROUNDS[big])
         log(f'write (includes the read-back check), {th} thread(s), {WRITE_ROUNDS[big]} paired rounds (load before {la}, after {loadavg()}):')
@@ -90,13 +90,13 @@ def stock_report(name, t, main, new, log):
             if v is not base: d, dl, dh = paired_diff(base, v); line += f'; vs main {1e3 * d:+.1f} ms [{1e3 * dl:+.1f}, {1e3 * dh:+.1f}]'
             log(line)
         res[f'write_{th}'] = wr
-    os.environ['LOBPACK_THREADS'] = '1'
+    os.environ['CARNET_THREADS'] = '1'
     full = [(lambda t0: (new.read(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
     rng = np.random.default_rng(90); ts = t['ts']; la = loadavg()
-    chk = [(lambda t0: (new.obf6.sections(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
+    chk = [(lambda t0: (new.level_blocks.sections(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
     log(f'range reads from the index file, 1 thread, {RANGE_SAMPLES} random targets each (load before {la}); a whole read takes '
         f'{1e3 * np.median(full):.2f} ms (median of {READ_ROUNDS}); every read first checks the checksums of the whole file '
-        f'(obf6.sections, which also copies each section): {1e3 * np.median(chk):.2f} ms of every range read below:')
+        f'(level_blocks.sections, which also copies each section): {1e3 * np.median(chk):.2f} ms of every range read below:')
     kinds = [(w, d) for w, d in WINDOWS] + [('single event', None)]
     for label, width in kinds:
         lat, rows = [], []
@@ -119,7 +119,7 @@ def stock_report(name, t, main, new, log):
 
 def main():
     base_dir, out = sys.argv[1], sys.argv[2]; stocks = sys.argv[3:] or ['6449', '2']
-    sys.path.insert(0, base_dir); import lobpack_main as main_pkg; import lobpack as new
+    sys.path.insert(0, base_dir); import carnet_main as main_pkg; import carnet as new
     lines = []
     def log(x): print(x, flush=True); lines.append(x)
     cpu = next((ln.split(':', 1)[1].strip() for ln in open('/proc/cpuinfo') if ln.startswith('model name')), '?')

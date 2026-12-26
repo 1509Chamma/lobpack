@@ -2,7 +2,7 @@
    Reads the whole uncompressed day on stdin (2-byte big-endian length before each message).
    itch_subset OUTDIR L1 L2 ...  writes, for each stock locate L:
      OUTDIR/<L>.itch     the stock's directory message (R) and every book message (A F E C X D U), byte for byte
-     OUTDIR/<L>.m.itch   the same messages with only the fields that lobpack keeps: tracking number set to 0 and the
+     OUTDIR/<L>.m.itch   the same messages with only the fields that carnet keeps: tracking number set to 0 and the
                          MPID of F messages set to four spaces ("information-matched")
    Field offsets are from the ITCH 5.0 specification (type 1, locate 2, tracking 2, timestamp 6). */
 #include <stdio.h>

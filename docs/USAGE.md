@@ -1,16 +1,16 @@
-# lobpack: compact, lossless storage for limit order book data (prototype, 18 Dec 2026)
+# Carnet: compact, lossless storage for limit order book data (prototype, 18 Dec 2026)
 
 ## Tables (pandas and Polars)
 
 ```python
-import lobpack
-lobpack.write(df, "book.lobpack")                  # a pandas or Polars DataFrame; read back and compared before it is written
-df = lobpack.read_pandas("book.lobpack")            # or lobpack.read_polars(...), or lobpack.read(...) for numpy arrays
-lf = lobpack.scan_polars("book.lobpack")            # lazy: only the columns a query uses are decoded
+import carnet
+carnet.write(df, "book.carnet")                  # a pandas or Polars DataFrame; read back and compared before it is written
+df = carnet.read_pandas("book.carnet")            # or carnet.read_polars(...), or carnet.read(...) for numpy arrays
+lf = carnet.scan_polars("book.carnet")            # lazy: only the columns a query uses are decoded
 ```
 
 ```
-lobpack convert book.parquet book.lobpack --rename time=ts_recv          # also CSV, Arrow, and --from lobster
+carnet convert book.parquet book.carnet --rename time=ts_recv# also CSV, Arrow, and --from lobster
 ```
 
 | Layout | Columns | Status |
@@ -18,11 +18,11 @@ lobpack convert book.parquet book.lobpack --rename time=ts_recv          # also 
 | `levels` | ts_recv, ts_exch (ns), msg, side (1 bid, -1 ask), price, size (integers or exact decimals) | stable |
 | `snapshots` | the same columns as `levels`, where every message is a whole snapshot of the book (sampled books); `write(df, layout="snapshots")` | new; stable once released (a golden file is added with the release) |
 | `columns` | any integer, boolean or float columns (also the automatic fallback, with the reason recorded) | stable |
-| `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install lobpack[itch]` (Pcodec as the stream coder) |
+| `itch` | Nasdaq ITCH order events: ts, ref, new_ref, shares, price, type, side | **experimental**; smallest with `pip install carnet[itch]` (Pcodec as the stream coder) |
 
-**Part of a file.** `lobpack.read(path, start=t0, end=t1)` gives the rows whose time (`ts` for `itch`, `ts_recv` for `levels` and `snapshots`)
+**Part of a file.** `carnet.read(path, start=t0, end=t1)` gives the rows whose time (`ts` for `itch`, `ts_recv` for `levels` and `snapshots`)
 is in [t0, t1), and `rows=(i, j)` gives rows i to j - 1; both together give the rows of that range whose time is in [t0, t1).
-The answer is always the slice of a whole read. On an `itch` table written with `lobpack.write(df, path, index=True)`
+The answer is always the slice of a whole read. On an `itch` table written with `carnet.write(df, path, index=True)`
 (experimental, needs Pcodec) only the pages around the range are decoded, replaying from the nearest stored state of the book:
 on QQQ a one-minute window read in about 8 ms instead of 158 ms for the whole file (one thread). The index adds under 1% to the
 file (QQQ 0.7%, AAPL 0.5%, thin books 0.4-0.6%), because its checkpoints of the book are stored as a chain of deltas. Whole reads
@@ -38,16 +38,16 @@ the snapshots or as the changes between them, whichever is smaller, and `read` a
 most: on Coinbase ETH-USD at full depth sampled every second the file is 3.1 times smaller than with `levels` (1.9 times every
 five seconds) and 3.7 times smaller than Parquet; at the top 10 the changes are not smaller and the file is the `levels` file.
 Reading costs about 10% more than `levels` at full depth, writing up to twice as long. A table that is not in book order is
-stored as `levels` instead, with a note saying why. Files of this layout need this version of lobpack or later. On a held-out Coinbase ETH-USD hour
+stored as `levels` instead, with a note saying why. Files of this layout need this version of Carnet or later. On a held-out Coinbase ETH-USD hour
 (1,393,128 level updates) the `levels` file is 19.6 bits a row; the same table written by pandas `to_parquet` (zstd) is 48.2.
 
 ## Raw recordings
 
 ## Quick start
     pip install .                                   # in the folder with pyproject.toml; builds the C part for this machine
-    lobpack pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
-    lobpack unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
-One file is `lobpack pack FILE`, `lobpack unpack FILE.obf6` and `lobpack info FILE.obf6`. Packing checks that the file unpacks to the same
+    carnet pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
+    carnet unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
+One file is `carnet pack FILE`, `carnet unpack FILE.carnet` and `carnet info FILE.carnet`. Packing checks that the file unpacks to the same
 text before it writes anything, and nothing is ever overwritten or deleted. Keep your raw files until you trust it.
 
 | your recordings | as recorded (zstd JSON) | packed | what the packed file keeps |
@@ -61,28 +61,28 @@ Licence: MIT (see LICENSE).
 
 The C part builds with GCC, Clang and MSVC, on x86-64 and ARM (Linux, macOS on Apple silicon, Windows). On x86-64 a plain
 `pip install .` (and every wheel) builds it twice: a baseline copy that runs on any 64-bit machine and an x86-64-v3 copy that uses
-AVX2 and BMI2 (any Intel or AMD processor since about 2015). At import lobpack asks the processor and loads the faster copy where
+AVX2 and BMI2 (any Intel or AMD processor since about 2015). At import Carnet asks the processor and loads the faster copy where
 it runs; there the reader is about 35% faster (8.2 against 11.0 ns a row on Bybit, 6.0 against 8.2 on Coinbase).
-`lobpack.cpu_features()` or `lobpack info` (with no file) says which copy is in use, and `LOBPACK_CPU=baseline` in the
-environment forces the baseline one (`docs/decisions/0007-runtime-cpu-dispatch.md`). `LOBPACK_NATIVE=1 pip install .` builds a
-single copy for the processor at hand (`-march=native`) that will not run on an older one; `LOBPACK_CFLAGS` replaces the flags
+`carnet.cpu_features()` or `carnet info` (with no file) says which copy is in use, and `CARNET_CPU=baseline` in the
+environment forces the baseline one (`docs/decisions/0007-runtime-cpu-dispatch.md`). `CARNET_NATIVE=1 pip install .` builds a
+single copy for the processor at hand (`-march=native`) that will not run on an older one; `CARNET_CFLAGS` replaces the flags
 of both copies. Every build writes byte-for-byte the same files.
 
 ## One interface for any order book feed
-Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `lobpack.LevelFeed`; a
-per-order feed (each line says "order X was added, changed or deleted") subclasses `lobpack.OrderFeed`. The class says how one line of
+Every venue is a small class. A price-level feed (each line says "the size at this price is now q") subclasses `carnet.LevelFeed`; a
+per-order feed (each line says "order X was added, changed or deleted") subclasses `carnet.OrderFeed`. The class says how one line of
 the recording becomes a message and back, and nothing else: storing it, checking that every line comes back exactly, the starting
 book for per-order feeds, loading as arrays and the command line are shared.
 
-    import re, lobpack
-    @lobpack.register
-    class MyVenue(lobpack.LevelFeed):
+    import re, carnet
+    @carnet.register
+    class MyVenue(carnet.LevelFeed):
         name = 'myvenue'
         @classmethod
         def sniff(cls, head):  return b'"venue":"my"' in head            # does a recording look like this venue?
         @classmethod
         def configure(cls, lines): return dict(symbol='X', price_decimals=2, size_decimals=8)   # what writing it back needs
-        def parse(self, line):  ...   # one line -> lobpack.LevelMessage(recv_ns, exch_ns, [(is_bid, price, size), ...]) or None
+        def parse(self, line):  ...   # one line -> carnet.LevelMessage(recv_ns, exch_ns, [(is_bid, price, size), ...]) or None
         def render(self, msg):  ...   # the line again, byte for byte
 
 Prices and sizes are whole numbers in units of the feed's last decimal. `parse` may be loose: while packing, every line is
@@ -90,12 +90,12 @@ parsed and rendered again, and a line whose rendering differs from the original 
 adapter costs space, never data. Optional parts: `msg_fields` (extra whole numbers per message, such as sequence numbers),
 `records` (other structured lines, such as heartbeats), `refs` (for feeds where orders come and go at the same prices). A per-order
 feed also gives `id_size`, `id_to_bytes` and `id_from_bytes`, and may give `depth`, `order_token` and `checksum` so the feed's own
-check values are recomputed from the book instead of stored. The three built-in venues are lobpack/venues/coinbase.py, bybit.py and
-kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in fifteen lines. `lobpack venues` lists what is installed.
+check values are recomputed from the book instead of stored. The three built-in venues are carnet/venues/coinbase.py, bybit.py and
+kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in fifteen lines. `carnet venues` lists what is installed.
 
 ## Loading for research
-    import lobpack
-    d = lobpack.load(open('10.obf6', 'rb').read())
+    import carnet
+    d = carnet.load(open('10.carnet', 'rb').read())
     prices = d['price'] * d['price_scale']              # in the feed's own units (dollars), the same for every venue
 Price-level venues give per message `recv_ns`, `exch_ns`, `n_bids`, `n_asks` and per row `side`, `price`, `size` (bids best
 first then asks best first; `load(data, feed_order=True)` gives the feed's own listing order where the file keeps it), plus the
@@ -105,39 +105,39 @@ message `recv_ns`, `ts_ns`, `is_snapshot`, `first_event` and per event `msg`, `i
 
 ## Which files read with which version
 **Threads.** Writing price levels, reading price-level files of two or more blocks and 500,000 rows or more, and reading
-per-order files over 4 MB, use every core by default. Set the environment variable `LOBPACK_THREADS=1` for single-threaded
+per-order files over 4 MB, use every core by default. Set the environment variable `CARNET_THREADS=1` for single-threaded
 work (the benchmark does), or any other number to cap it.
 
 **Compatibility promise (from 0.23.0).** Every file written by 0.23.0 or later in a stable layout (raw recordings with
 `"schema": "lob1"`, and the `levels`, `columns` and, once released, `snapshots` table layouts) will be read by every later version. New layout versions may
-appear; older ones keep reading, and the golden files in `lobpack/tests/golden/` are read and checked on every release. The `itch`
+appear; older ones keep reading, and the golden files in `carnet/tests/golden/` are read and checked on every release. The `itch`
 layout is experimental and has no such promise yet. The project is still at 0.x, so keep your raw recordings as well until 1.0.
 The promise runs one way: from 0.25.0 table files store their description compressed, so a file written by 0.25.0 needs
 0.25.0 or later to read it, while 0.25.0 reads every older file.
 
 Files packed in the lob1 schema
 carry `"schema": "lob1"` in their META section. Files packed by earlier prototypes (before the Feed interface) still unpack
-through lobpack.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
-with lobpack.obf6. bench/HISTORY.md says what changed when.
+through carnet.legacy; to load them as arrays, unpack and pack them again. Price-level blocks from every earlier version read
+with carnet.level_blocks. bench/HISTORY.md says what changed when.
 
 ## Messy folders
 `pack-dir` skips files it cannot read or does not know (empty, not JSON, trades), saying which. A .zst that ends in the middle of a
-frame (a recorder stopped mid-write) is packed from the part that can be read, with a line in capitals saying so; `lobpack pack` on its
+frame (a recorder stopped mid-write) is packed from the part that can be read, with a line in capitals saying so; `carnet pack` on its
 own refuses such a file. Kraken hours are packed after the hour before only when both are the same symbol and the earlier one ends
 within a minute of the later one's start, so a missing hour or a second symbol in the folder never chains the wrong files.
 A full Coinbase day (22 hours, 123 MB recorded) packs in 79 s with a peak of 1.5 GB of memory.
 
-# OBF6: the price-level format underneath
+# The price-level format underneath
 
 Stores every level-2 update of a feed (price, size, side, receive and exchange time), plus heartbeats and, if asked, the order in
 which the feed listed the rows. Read compatibility as in the promise above; keep your raw files until 1.0.
 
-    from lobpack import obf6                       # after pip install . (the C part is built then; no outside C library)
-    nb, na, price, size, order = obf6.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
-    data = obf6.write(recv_ns, exch_us, nb, na, price, size)       # bytes
-    cols = obf6.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
-    same = obf6.read(data, flat=False)         # as written: times and counts per message, price and size per update
-    part = obf6.read(data, start=t0, end=t1)   # only the 10-minute blocks that overlap
+    from carnet import level_blocks                       # after pip install . (the C part is built then; no outside C library)
+    nb, na, price, size, order = level_blocks.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
+    data = level_blocks.write(recv_ns, exch_us, nb, na, price, size)       # bytes
+    cols = level_blocks.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
+    same = level_blocks.read(data, flat=False)         # as written: times and counts per message, price and size per update
+    part = level_blocks.read(data, start=t0, end=t1)   # only the 10-minute blocks that overlap
 
 Inside a message rows are stored bids best price first, then asks best price first; `write` refuses anything else.
 
@@ -160,8 +160,8 @@ Inside a message rows are stored bids best price first, then asks best price fir
 
 | | bits per update | read, one row per update | read, as written |
 |---|---|---|---|
-| OBF6 | 24.70 and 21.89 | 8.8 and 7.0 ns | 7.6 and 6.0 ns |
-| OBF6 with `refs=True` | 22.95 and 20.80 | 11.1 and 9.5 ns | 9.5 and 8.1 ns |
+| Carnet | 24.70 and 21.89 | 8.8 and 7.0 ns | 7.6 and 6.0 ns |
+| Carnet with `refs=True` | 22.95 and 20.80 | 11.1 and 9.5 ns | 9.5 and 8.1 ns |
 | Pcodec 1.1.0 (default settings) | 30.20 and 26.81 (as written 29.29 and 26.17) | 10.9 and 11.0 ns | 5.0 and 4.4 ns |
 | Parquet with zstd | about 44.8 | about 33 ns | |
 | the raw recording (JSON lines) | about 357 | | |
@@ -181,9 +181,9 @@ drift by 30% within an hour, so only numbers measured in the same run compare. P
 
 ## Files
 In this package: SPEC.md the format, field by field; bench/HISTORY.md how it got here, step by step, including everything that failed;
-lobpack/lob.py the Feed interface and the two codecs; lobpack/venues/ the three built-in venues; lobpack/obf6.c and obf6.py the price-level block
-format in C and its Python side; lobpack/columns.py the column coders; lobpack/legacy/ readers for files packed before the lob1 schema;
-lobpack/__main__.py the command line; lobpack/tests/ small stored files and test_all.py.
+carnet/lob.py the Feed interface and the two codecs; carnet/venues/ the three built-in venues; carnet/level_blocks.c and level_blocks.py the price-level block
+format in C and its Python side; carnet/columns.py the column coders; carnet/legacy/ readers for files packed before the lob1 schema;
+carnet/__main__.py the command line; carnet/tests/ small stored files and test_all.py.
 The measuring scripts quoted in this README and in bench/HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
 working folder they were run from, not in this package.
 
@@ -191,8 +191,8 @@ working folder they were run from, not in this package.
 
 | | bits per row | read, one row per update | read, as written |
 |---|---|---|---|
-| OBF6 (before the two options above) | 19.54 | | |
-| OBF6 | 15.40 | 10.0 ns | 9.5 ns |
+| Carnet (before the two options above) | 19.54 | | |
+| Carnet | 15.40 | 10.0 ns | 9.5 ns |
 | Pcodec 1.1.0 | 18.60 as written, 19.67 one row per update | 13.0 ns | 5.6 ns |
 | the recording (zstd JSON lines) | 46.2 | | |
 
@@ -203,7 +203,7 @@ reader's work on this feed.
 
 ## Bybit hours the options were not designed on (bybit_held.py; orderbook.50, 11 to 14 Dec 2026)
 
-| | rows | OBF6 bits per row | Pcodec as written | smaller by | read as written, OBF6 / Pcodec | one row per update, OBF6 / Pcodec |
+| | rows | Carnet bits per row | Pcodec as written | smaller by | read as written, Carnet / Pcodec | one row per update, Carnet / Pcodec |
 |---|---|---|---|---|---|---|
 | ETHUSDT 13 Dec 02h | 763,381 | 16.99 | 20.92 | 19% | 9.3 / 5.6 ns | 10.2 / 11.0 ns |
 | ETHUSDT 12 Dec 06h | 836,347 | 16.78 | 20.97 | 20% | 10.5 / 6.0 ns | 11.5 / 12.2 ns |
@@ -212,19 +212,19 @@ reader's work on this feed.
 | BTCUSDT 14 Dec 03h | 1,371,515 | 14.97 | 16.50 | 9% | 9.7 / 6.3 ns | 11.3 / 14.0 ns |
 
 ## Tests
-    python -m pytest --pyargs lobpack.tests       # after pip install . (pip install pytest first); or python -m lobpack.tests.test_all
+    python -m pytest --pyargs carnet.tests       # after pip install . (pip install pytest first); or python -m carnet.tests.test_all
 Every stored file must read back to its expected content, the converters must rebuild the stored recordings byte for byte and
 pack them to the same bytes again, and a damaged Kraken file must raise ValueError.
 
 ## Command line
-    lobpack pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
-    lobpack pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
-    lobpack unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-    lobpack info 10.obf6                       # venue, symbol, times and counts; blocks and bytes per section
-    lobpack info table.lobpack                 # a file from lobpack.write: layout, rows, columns with their dtypes,
+    carnet pack 10.jsonl.zst                    # writes 10.carnet and checks that it unpacks to the same text; never overwrites
+    carnet pack 05.jsonl.zst --after 04.carnet  # Kraken level3: start from the book at the end of the hour before
+    carnet unpack 10.carnet                     # writes 10.jsonl (or -o NAME.jsonl.zst)
+    carnet info 10.carnet                       # venue, symbol, times and counts; blocks and bytes per section
+    carnet info table.carnet                    # a file from carnet.write: layout, rows, columns with their dtypes,
                                                # bytes per section and the versions that can read it
-    lobpack pack-dir IN OUT  /  lobpack unpack-dir IN OUT [--plain]
-It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m lobpack` does the same.
+    carnet pack-dir IN OUT  /  carnet unpack-dir IN OUT [--plain]
+It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m carnet` does the same.
 
 ## Kraken's per-order feed, byte for byte
 Kraken level3 lists single orders (add, delete, modify) with a random 16-character order id and a CRC32 of the book per message.
@@ -240,7 +240,7 @@ known about the order costs a flag; and the CRC32 is recomputed from the book th
 | another day, 193,504 events | 6.26 MB | 5.02 MB | 2.74 MB, 44% | |
 
 The checksum can only be recomputed once the whole book is known: from a snapshot line, or from the book at the end of the hour
-before (`lobpack pack 05.jsonl.zst --after 04.obf6`, which writes that book, 4,261 orders = 87 KB, at the head of the new
+before (`carnet pack 05.jsonl.zst --after 04.carnet`, which writes that book, 4,261 orders = 87 KB, at the head of the new
 file so it still unpacks alone). With it all 135,582 checksums of hour 05 were recomputed and none stored. What is left in that
 file is mostly the two nanosecond timestamps of each message (about 44 bits a message, near their floor; nearly half the file) and
 the random order ids (80 bits each, about a quarter), then quantities, references to earlier orders and the starting book.
@@ -249,14 +249,14 @@ the random order ids (80 bits each, about a quarter), then quantities, reference
 All 22 recorded hours of 22 Nov 2026 (1,334,679 lines, 19,675,372 rows, 816 MB of text): 123.2 MB as recorded (zstd JSON),
 61.7 MB in this format, 50.0% (hour by hour 48.1 to 51.2%), every hour unpacked and compared by SHA-256. That is 25.07 bits a
 row all in, of which the feed's listing order is 3.4 and the heartbeats 0.15. Hour 10 alone: 8.39 MB recorded, 6.67 MB with
-zstd -19, 4.45 MB here without price references. `lobpack pack-dir` packed the day in 79 s (one process, peak memory 1.5 GB).
+zstd -19, 4.45 MB here without price references. `carnet pack-dir` packed the day in 79 s (one process, peak memory 1.5 GB).
 
 ## A Bybit recording, byte for byte
-`lobpack.pack(text)` turns a recorded Bybit order book hour (JSON lines) into one file and `lobpack.unpack(file)` gives the same
+`carnet.pack(text)` turns a recorded Bybit order book hour (JSON lines) into one file and `carnet.unpack(file)` gives the same
 bytes back (pack checks this itself). Besides the updates the file
 holds Bybit's `u`, `seq` and `cts`, the snapshot flag, and any line that is not a book update (the pongs) as text.
 
-| recording | as recorded (zstd JSON) | zstd -19 of the text | OBF6 | of the recording |
+| recording | as recorded (zstd JSON) | zstd -19 of the text | Carnet | of the recording |
 |---|---|---|---|---|
 | ETHUSDT 17 Dec 04h, 153,003 lines | 8.95 MB | 6.66 MB | 3.24 MB | 36% |
 | ETHUSDT 13 Dec 02h, 120,421 lines | 5.37 MB | 3.95 MB | 1.84 MB | 34% |

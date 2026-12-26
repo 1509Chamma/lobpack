@@ -15,7 +15,7 @@ The site is built from the Markdown files people already read on GitHub, so noth
 import os
 import re
 
-REPO = 'https://github.com/1509Chamma/lobpack'          # links to files the site does not render point here
+REPO = 'https://github.com/1509Chamma/carnet'          # links to files the site does not render point here
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # the repository's root folder
 DOCS = 'docs'                                                   # the site's docs_dir, relative to ROOT (see mkdocs.yml)
 # root files the site renders as pages of its own (repository path -> page under docs/)

@@ -1,6 +1,6 @@
 # 0005. The project is called lobpack and files end in `.lobpack`
 
-**Status:** Accepted (December 2026)
+**Status:** Superseded by [0010](0010-carnet.md) (December 2026)
 
 ## Context
 The project began as "obf" (order book format). That name is already used on PyPI by an obfuscation tool, and "obf" reads as

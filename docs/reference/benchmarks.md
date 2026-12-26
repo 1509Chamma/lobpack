@@ -1,11 +1,11 @@
 # Benchmarks
 
-`lobpack.benchmarks` measures any storage format against lobpack, Parquet, Arrow and Pcodec on the same tables, with the same
+`carnet.benchmarks` measures any storage format against Carnet, Parquet, Arrow and Pcodec on the same tables, with the same
 method. The [guide](../BENCHMARKS.md) shows how to run it from the command line, with a config file and with a format of your
 own; this page documents the Python API.
 
 ```python
-import lobpack.benchmarks as lb
+import carnet.benchmarks as lb
 
 results = lb.run(lb.builtin_formats(), lb.data.sample())
 print(lb.scoreboard(results))
@@ -13,55 +13,55 @@ print(lb.scoreboard(results))
 
 ## Formats
 
-::: lobpack.benchmarks.Format
+::: carnet.benchmarks.Format
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.Lobpack
+::: carnet.benchmarks.Carnet
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.PyArrowFormat
+::: carnet.benchmarks.PyArrowFormat
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.Parquet
+::: carnet.benchmarks.Parquet
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.ArrowIPC
+::: carnet.benchmarks.ArrowIPC
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.Pcodec
+::: carnet.benchmarks.Pcodec
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.builtin_formats
+::: carnet.benchmarks.builtin_formats
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.format_by_name
+::: carnet.benchmarks.format_by_name
     options:
       heading_level: 3
 
 ## Running
 
-::: lobpack.benchmarks.run
+::: carnet.benchmarks.run
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.scoreboard
+::: carnet.benchmarks.scoreboard
     options:
       heading_level: 3
 
-::: lobpack.benchmarks.BenchmarkConfig
+::: carnet.benchmarks.BenchmarkConfig
     options:
       heading_level: 3
 
 ## Datasets
 
-::: lobpack.benchmarks.data
+::: carnet.benchmarks.data
     options:
       show_root_heading: false
       heading_level: 3

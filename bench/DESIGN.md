@@ -8,7 +8,7 @@ The benchmark answers one question for people who store limit order book data: *
 
 Two scopes are measured separately because they are different jobs:
 
-- **Archive scope.** The input is the raw feed recording (for example JSON lines from a websocket) and the output must give back the identical bytes. Competitors: general-purpose compressors on the raw text (zstd, xz, brotli at several levels) and our `lobpack pack`.
+- **Archive scope.** The input is the raw feed recording (for example JSON lines from a websocket) and the output must give back the identical bytes. Competitors: general-purpose compressors on the raw text (zstd, xz, brotli at several levels) and our `carnet pack`.
 - **Table scope.** The input is a normalised table in a fixed schema (price levels or individual orders) and the output must give back identical values. Competitors: Parquet, Arrow IPC (Feather), Databento DBN with zstd, Pcodec per column, plain arrays with zstd, and our format.
 
 ## 2. Rules we follow, and where they come from

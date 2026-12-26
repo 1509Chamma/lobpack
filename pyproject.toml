@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lobpack"
+name = "carnet"
 version = "0.29.0"
 description = "Compact, fast, lossless storage for limit order book data: raw feed recordings and pandas/Polars tables"
 readme = "README.md"
@@ -23,13 +23,13 @@ test = ["pytest>=7", "pandas>=2.0", "polars>=1.0", "pcodec>=1.0"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.26"]
 
 [project.scripts]
-lobpack = "lobpack.__main__:cli"
+carnet = "carnet.__main__:cli"
 
 [tool.setuptools]
-packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental", "lobpack.benchmarks", "lobpack.tests"]
+packages = ["carnet", "carnet.venues", "carnet.legacy", "carnet.experimental", "carnet.benchmarks", "carnet.tests"]
 
 [tool.setuptools.package-data]
-"lobpack" = ["obf6.c", "portable.h"]
-"lobpack.experimental" = ["ordc.c"]
-"lobpack.benchmarks" = ["_itch.c", "default.toml"]
-"lobpack.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]
+"carnet" = ["level_blocks.c", "portable.h"]
+"carnet.experimental" = ["ordc.c"]
+"carnet.benchmarks" = ["_itch.c", "default.toml"]
+"carnet.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]
