@@ -1,4 +1,4 @@
-"""Round 60 (ours = obf6 two-table reader for price levels, the same two tables Aura's grouped book returns;
+"""Round 60 (ours = level_blocks two-table reader for price levels, the same two tables Aura's grouped book returns;
 ours-frames = the flat DataFrame as users write it). Aura (github.com/curvefit/aura, built from source, format 1.0) against carnet, as users write each.
 Price levels: aura.write_book_grouped (messages, levels, per-message bid and ask counts: the same two tables carnet stores),
 ts = receive time, exchange time as a message column, profiles 'default' and 'small'.

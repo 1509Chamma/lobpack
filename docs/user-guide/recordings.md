@@ -7,16 +7,16 @@ JSON lines, and load them as numpy arrays without making text first.
 ## On the command line
 
 ```bash
-carnet pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text
-carnet unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-carnet info 10.obf6                       # venue, symbol, time range, counts, blocks and bytes per section
+carnet pack 10.jsonl.zst                  # writes 10.carnet and checks that it unpacks to the same text
+carnet unpack 10.carnet                   # writes 10.jsonl (or -o NAME.jsonl.zst)
+carnet info 10.carnet                     # venue, symbol, time range, counts, blocks and bytes per section
 carnet pack-dir recordings/ packed/       # every recording under a folder, same layout
 carnet unpack-dir packed/ restored/       # and back, as .jsonl.zst (or .jsonl with --plain)
 carnet venues                             # the venues this installation knows
 ```
 
-`python -m carnet` does the same. Recordings may be plain JSON lines or zstd-compressed. The command line names packed
-recordings `.obf6`, the name of the block format inside.
+`python -m carnet` does the same. Recordings may be plain JSON lines or zstd-compressed. The command line gives packed
+recordings the ending `.carnet`. Files that end in `.obf6`, from before the project had this name, unpack as they did.
 
 Carnet is careful with recordings:
 
@@ -47,7 +47,7 @@ instead of storing it, which needs the whole book. When a recording starts in th
 the hour before:
 
 ```bash
-carnet pack 05.jsonl.zst --after 04.obf6
+carnet pack 05.jsonl.zst --after 04.carnet
 ```
 
 The final book of the earlier hour is written at the head of the new file, so the new file still unpacks on its own. `pack-dir`

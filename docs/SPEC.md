@@ -1,7 +1,7 @@
-# OBF6 file format (prototype, 17 Dec 2026)
+# The Carnet file format (prototype, 17 Dec 2026)
 
 Everything is little-endian. "Bit stream" means bits appended from the least significant bit of each byte upward; a value of w bits
-occupies w consecutive bit positions, low bit first. The reference code is carnet/obf6.c (reader `obf6_scan`, writer `enc6`) and carnet/obf6.py.
+occupies w consecutive bit positions, low bit first. The reference code is carnet/level_blocks.c (reader `carnet_scan`, writer `enc6`) and carnet/level_blocks.py.
 This layout changed often during development (see bench/HISTORY.md). From 0.23.0 on, every file written in a stable layout stays readable by later versions: a change means a new version tag, never a new meaning for an old one (see README, compatibility promise).
 
 ## 1. What is stored
@@ -13,6 +13,9 @@ Optionally: the order in which the feed itself listed the rows (section ORD1) an
 ## 2. File
     "OBF6" | u32 blocks | blocks x { i64 first_recv_ns, i64 bytes, i64 rows, u64 xxh64 of the block } | u64 xxh64 of all bytes so far
     | the blocks, back to back | sections
+The first four bytes are left over from the project's first name (obf, order book format). They stay, because a reader recognises a
+file by them.
+
 A section is `4-byte tag | u64 payload bytes | payload | u64 xxh64 of tag, length and payload`. XXH64 is the standard one, seed 0.
 Blocks are independent: any block can be decoded without the others. The writer starts a new block every 600 s of receive time.
 
@@ -63,7 +66,7 @@ snapshot m-1 with message m side by side, best price first: a row replaces the l
 it. A reader must check that the rows of each side of a message are strictly best first (the reference reader rejects the block
 otherwise) and bound the rows it makes by the file's row count. The writer encodes every block both ways and keeps the smaller;
 a block whose snapshots list a level with size 0 is always written whole. Reference: `snap_diff` and `snap_rebuild` in
-carnet/obf6.c, carnet/snapshots.py.
+carnet/level_blocks.c, carnet/snapshots.py.
 
 **Count code** (streams 0-3): a symbol s below 200 is the value s. Otherwise let b = s - 199; read b-1 bits x from the bits stream;
 the value is 2^(b-1) + x + 199.
@@ -176,7 +179,7 @@ lines), a record (XTR1 column rec.KIND.line holds the line numbers of each recor
 XTR1 column names: msg.FIELD (a price-level feed's per-message whole numbers), rec.KIND.FIELD (record fields), exch_ns_rem (the
 nanoseconds below the microsecond of exchange times, present only if any is nonzero). A name ending in "~" holds the running
 total of the column, which the reader takes differences of.
-levels: the messages are the OBF6 blocks of the file, with prices divided by META price_unit and sizes by size_unit (the largest
+levels: the messages are the price-level blocks of the file, with prices divided by META price_unit and sizes by size_unit (the largest
 whole numbers that divide them all); ORD1 is present when the feed does not list rows bids best first then asks best first.
 orders: section ORD2 is u32 column count (14), u32 id size, 14 u32 lengths, then the columns of section 10c in that order
 (times, shape, type, n_bids, n_asks, checksum flag (0 recomputed, 1 stored, 2 the feed has none), stored checksums, event codes,
@@ -190,7 +193,7 @@ the code space); a reference, copy or slot must point at an earlier kept row. Th
 
 ## 10e. DataFrame files (carnet.write, schema frame1)
 
-A file written by `carnet.write` is an OBF6 container (levels and snapshots layouts: the OBF6 blocks of the price-level codec,
+A file written by `carnet.write` is a container as in section 2 (levels and snapshots layouts: the blocks of the price-level codec,
 with blocks of changes (section 3b) only in the snapshots layout; other layouts: no blocks) followed by sections: COLS (columns stored by themselves), ORDC (the experimental per-order codec, itch layout),
 XTR1 (extra per-message columns of the levels layout) and the file description.
 

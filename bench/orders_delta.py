@@ -38,7 +38,7 @@ def sizes(name, t, base, new, S, log):
     n = len(t['ts']); files = {'no index': new.write(t), 'full (base)': base.write(t, index=True)}
     for p in PERIODS:
         files[f'delta/{p}'] = with_period(S, p, lambda: new.write(t, index=True))
-    secs = new.obf6.sections
+    secs = new.level_blocks.sections
     ck = S.Checkpoints(secs(files['delta/32'])[b'ORSK'], S.Paged(secs(files['delta/32'])[b'ORDC']))
     log(f'\n== {name}: {n:,} events, {len(ck)} checkpoints every {ck.spacing} events, mean live orders at checkpoints '
         f'{np.mean(ck.live):.0f}, full ones at {np.flatnonzero(ck.kind == S.KIND_FULL).tolist()}')
@@ -56,7 +56,7 @@ def sizes(name, t, base, new, S, log):
 def checkpoint_rebuild(files, base, new, S, log):
     """time to rebuild each checkpoint from the file (full body, or full body plus deltas), median and max over checkpoints"""
     def per_ck(pkg, b, mod):
-        s = pkg.obf6.sections(b); ck = mod.Checkpoints(s[b'ORSK'], mod.Paged(s[b'ORDC'])); out = []
+        s = pkg.level_blocks.sections(b); ck = mod.Checkpoints(s[b'ORSK'], mod.Paged(s[b'ORDC'])); out = []
         for j in range(len(ck)):
             t0 = time.perf_counter(); ck.state(j); out.append(time.perf_counter() - t0)
         return np.asarray(out)
@@ -107,7 +107,7 @@ def range_reads(t, files, base, new, S, whole, log):
     n = len(t['ts']); ts = t['ts']; rng = np.random.default_rng(93); res = {}
     readers = {'full (base)': (base, files['full (base)'])}
     readers.update({f'delta/{p}': (new, files[f'delta/{p}']) for p in PERIODS})
-    s = new.obf6.sections(files['delta/32']); ck = S.Checkpoints(s[b'ORSK'], S.Paged(s[b'ORDC']))
+    s = new.level_blocks.sections(files['delta/32']); ck = S.Checkpoints(s[b'ORSK'], S.Paged(s[b'ORDC']))
     log(f'range reads, 1 thread, {RANGE_SAMPLES} random targets each (window start = the time of a uniformly random event); '
         f'a whole read of the file without an index takes {1e3 * np.median(whole):.2f} ms (median of {READ_ROUNDS}); load before {loadavg()}:')
     names = list(readers)

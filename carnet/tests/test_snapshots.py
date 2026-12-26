@@ -3,7 +3,7 @@ block was stored; files from older versions are untouched by it, and readers tha
 import os, struct
 import numpy as np, pytest
 import carnet
-from carnet import obf6, snapshots, frames
+from carnet import level_blocks, snapshots, frames
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
@@ -38,7 +38,7 @@ def same(c, back):
     for k in c: assert np.array_equal(np.asarray(c[k]), back[k]) and np.asarray(c[k]).dtype == back[k].dtype, k
 
 
-def kinds(buf): return [fl >> 17 & 1 for _, _, fl in obf6.read(buf, flat=False, changes=True)['blocks']]
+def kinds(buf): return [fl >> 17 & 1 for _, _, fl in level_blocks.read(buf, flat=False, changes=True)['blocks']]
 
 
 def model_changes(snaps):
@@ -58,7 +58,7 @@ def test_round_trip_and_change_rule():
     sn = walk(1500, 40, 3, window=30); c = table(sn); b = carnet.write(c, layout='snapshots')
     assert frames.meta(b)['layout'] == 'snapshots' and kinds(b) == [1, 1, 1]
     same(c, carnet.read(b)); assert len(b) < 0.8 * len(carnet.write(c, layout='levels'))
-    g = obf6.read(b, flat=False, changes=True); ms, r0 = g['blocks'][0][0], 0      # the first block's stored rows against the model
+    g = level_blocks.read(b, flat=False, changes=True); ms, r0 = g['blocks'][0][0], 0      # the first block's stored rows against the model
     rows = model_changes(sn[:ms]); P = g['price'].astype(np.int64)
     for i, (bd, ad) in enumerate(rows):
         assert (g['n_bids'][i], g['n_asks'][i]) == (len(bd), len(ad))
@@ -129,7 +129,7 @@ def test_c_merges_against_the_model():
 def test_readers_that_do_not_know_the_layout_refuse_it():
     c = table(walk(700, 30, 2, window=30)); b = carnet.write(c, layout='snapshots'); assert 1 in kinds(b)
     with pytest.raises(ValueError, match='changes between snapshots'):      # the codec alone refuses a changes block ...
-        obf6.read(b)
+        level_blocks.read(b)
     with pytest.raises(ValueError, match='changes between snapshots'):      # ... and so does a levels reader given one
         carnet.read(relabel(b, 'levels'))
     with pytest.raises(ValueError, match='does not know'):                  # a layout from a later version
@@ -138,9 +138,9 @@ def test_readers_that_do_not_know_the_layout_refuse_it():
 
 def relabel(buf, layout):
     """the same file with its description saying another layout"""
-    secs = obf6.sections(buf); m = frames._meta_of(secs); m['layout'] = layout
-    e, o, end = obf6._index(buf); tag, payload = frames._meta_section(m)
-    return bytes(buf[:end]) + b''.join(obf6._section(t, p) for t, p in secs.items() if t != b'MTZ1') + obf6._section(tag, payload)
+    secs = level_blocks.sections(buf); m = frames._meta_of(secs); m['layout'] = layout
+    e, o, end = level_blocks._index(buf); tag, payload = frames._meta_section(m)
+    return bytes(buf[:end]) + b''.join(level_blocks._section(t, p) for t, p in secs.items() if t != b'MTZ1') + level_blocks._section(tag, payload)
 
 
 def test_not_snapshots_falls_back():
@@ -156,7 +156,7 @@ def test_old_files_unchanged_by_the_new_code():
     """a levels file written now has no changes blocks and reads exactly as before"""
     c = table(walk(300, 10, 2)); b = carnet.write(c, layout='levels')
     assert kinds(b) == [0] and frames.meta(b)['layout'] == 'levels'; same(c, carnet.read(b))
-    assert struct.unpack_from('<I', b, 56 + obf6._index(b)[1])[0] >> 17 & 1 == 0
+    assert struct.unpack_from('<I', b, 56 + level_blocks._index(b)[1])[0] >> 17 & 1 == 0
 
 
 def test_merges_refuse_counts_of_different_lengths():
@@ -166,13 +166,13 @@ def test_merges_refuse_counts_of_different_lengths():
 
 
 def test_codec_scan_takes_change_blocks_only_when_asked():
-    """flag bit 17 is accepted only by the scan that callers rebuilding snapshots use; obf6.read refuses it otherwise"""
+    """flag bit 17 is accepted only by the scan that callers rebuilding snapshots use; level_blocks.read refuses it otherwise"""
     sn = walk(400, 30, 2, window=20); b = carnet.write(table(sn), layout='snapshots'); assert 1 in kinds(b)
-    with pytest.raises(ValueError): obf6.read(b, flat=False)
-    e, o, _ = obf6._index(b); i = kinds(b).index(1); o += sum(ln for _, ln, _, _ in e[:i]); _, nbytes, rows, _ = e[i]
+    with pytest.raises(ValueError): level_blocks.read(b, flat=False)
+    e, o, _ = level_blocks._index(b); i = kinds(b).index(1); o += sum(ln for _, ln, _, _ in e[:i]); _, nbytes, rows, _ = e[i]
     block = np.frombuffer(b, np.uint8).ctypes.data + o; P = np.empty(rows, np.int32); Q = np.empty(rows, np.int64)
     out = [None, None, None, P.ctypes.data, Q.ctypes.data, None, None, None, None]
-    assert obf6.L.obf6_scan(block, nbytes, *out) == -1 and obf6.L.obf6_scan_changes(block, nbytes, *out) == rows
+    assert level_blocks.L.carnet_scan(block, nbytes, *out) == -1 and level_blocks.L.carnet_scan_changes(block, nbytes, *out) == rows
 
 
 def test_info_describes_snapshots_files():

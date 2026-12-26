@@ -43,9 +43,9 @@ Price-level data is stored in independent blocks of ten minutes of receive time 
 The low-level reader can use it to decode only the blocks that overlap a time range:
 
 ```python
-from carnet import obf6
+from carnet import level_blocks
 
-part = obf6.read(open("book.carnet", "rb").read(), start=t0_ns, end=t1_ns)
+part = level_blocks.read(open("book.carnet", "rb").read(), start=t0_ns, end=t1_ns)
 # {'recv_ns', 'exch_us', 'side', 'price', 'size'}: one row per update, in the codec's own units
 ```
 

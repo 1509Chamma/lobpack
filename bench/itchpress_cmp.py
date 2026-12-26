@@ -17,7 +17,7 @@ for tag, loc, sym, n in chosen:
     b = carnet.write(t['events'], layout='itch'); back = carnet.read(b)
     ev = t['events']
     exact = all(np.array_equal(np.asarray(back[c]), np.asarray(ev[c])) for c in ev) and len(back) == len(ev)
-    r = {'sym': sym, 'events': n, 'obf_bytes': len(b), 'obf_exact': bool(exact)}
+    r = {'sym': sym, 'events': n, 'carnet_bytes': len(b), 'carnet_exact': bool(exact)}
     for v in ['itch', 'm.itch']:
         src = f'{SUB}/{loc}.{v}'; z = f'{tmp}/{loc}.{v}.z'
         subprocess.run([IP, 'c', src, z, '-t', '1'], check=True, capture_output=True)
@@ -33,9 +33,9 @@ for tag, loc, sym, n in chosen:
     if os.path.exists(o): os.remove(o)
     # process start-up cost of the itchpress binary, measured on an empty run
     r['ip_dec_ns_per_event'] = statistics.median(ti) / n * 1e9
-    r['obf_dec_ns_per_event'] = statistics.median(to) / n * 1e9
-    for k in ['obf_bytes', 'ip_itch_bytes', 'ip_m.itch_bytes']: r[k.replace('bytes', 'bits')] = round(r[k] * 8 / n, 3)
+    r['carnet_dec_ns_per_event'] = statistics.median(to) / n * 1e9
+    for k in ['carnet_bytes', 'ip_itch_bytes', 'ip_m.itch_bytes']: r[k.replace('bytes', 'bits')] = round(r[k] * 8 / n, 3)
     out[sym] = r
-    print(f"{sym:6s} n={n:8d} carnet {r['obf_bits']:7.2f}  itchpress raw {r['ip_itch_bits']:7.2f} matched {r['ip_m.itch_bits']:7.2f}  "
-          f"dec ns/ev carnet {r['obf_dec_ns_per_event']:8.1f} itchpress {r['ip_dec_ns_per_event']:8.1f}  exact {exact}", flush=True)
+    print(f"{sym:6s} n={n:8d} carnet {r['carnet_bits']:7.2f}  itchpress raw {r['ip_itch_bits']:7.2f} matched {r['ip_m.itch_bits']:7.2f}  "
+          f"dec ns/ev carnet {r['carnet_dec_ns_per_event']:8.1f} itchpress {r['ip_dec_ns_per_event']:8.1f}  exact {exact}", flush=True)
 json.dump(out, open(f'/home/claude/bench/results/r60_itchpress_{time.strftime("%Y%m%dT%H%M%S")}.json', 'w'), indent=1)

@@ -10,7 +10,7 @@ lf = carnet.scan_polars("book.carnet")            # lazy: only the columns a que
 ```
 
 ```
-carnet convert book.parquet book.carnet --rename time=ts_recv          # also CSV, Arrow, and --from lobster
+carnet convert book.parquet book.carnet --rename time=ts_recv# also CSV, Arrow, and --from lobster
 ```
 
 | Layout | Columns | Status |
@@ -47,7 +47,7 @@ stored as `levels` instead, with a note saying why. Files of this layout need th
     pip install .                                   # in the folder with pyproject.toml; builds the C part for this machine
     carnet pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
     carnet unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
-One file is `carnet pack FILE`, `carnet unpack FILE.obf6` and `carnet info FILE.obf6`. Packing checks that the file unpacks to the same
+One file is `carnet pack FILE`, `carnet unpack FILE.carnet` and `carnet info FILE.carnet`. Packing checks that the file unpacks to the same
 text before it writes anything, and nothing is ever overwritten or deleted. Keep your raw files until you trust it.
 
 | your recordings | as recorded (zstd JSON) | packed | what the packed file keeps |
@@ -95,7 +95,7 @@ kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in
 
 ## Loading for research
     import carnet
-    d = carnet.load(open('10.obf6', 'rb').read())
+    d = carnet.load(open('10.carnet', 'rb').read())
     prices = d['price'] * d['price_scale']              # in the feed's own units (dollars), the same for every venue
 Price-level venues give per message `recv_ns`, `exch_ns`, `n_bids`, `n_asks` and per row `side`, `price`, `size` (bids best
 first then asks best first; `load(data, feed_order=True)` gives the feed's own listing order where the file keeps it), plus the
@@ -117,8 +117,8 @@ The promise runs one way: from 0.25.0 table files store their description compre
 
 Files packed in the lob1 schema
 carry `"schema": "lob1"` in their META section. Files packed by earlier prototypes (before the Feed interface) still unpack
-through carnet.legacy; to load them as arrays, unpack and pack them again. OBF6 blocks from every earlier version read
-with carnet.obf6. bench/HISTORY.md says what changed when.
+through carnet.legacy; to load them as arrays, unpack and pack them again. Price-level blocks from every earlier version read
+with carnet.level_blocks. bench/HISTORY.md says what changed when.
 
 ## Messy folders
 `pack-dir` skips files it cannot read or does not know (empty, not JSON, trades), saying which. A .zst that ends in the middle of a
@@ -127,17 +127,17 @@ own refuses such a file. Kraken hours are packed after the hour before only when
 within a minute of the later one's start, so a missing hour or a second symbol in the folder never chains the wrong files.
 A full Coinbase day (22 hours, 123 MB recorded) packs in 79 s with a peak of 1.5 GB of memory.
 
-# OBF6: the price-level format underneath
+# The price-level format underneath
 
 Stores every level-2 update of a feed (price, size, side, receive and exchange time), plus heartbeats and, if asked, the order in
 which the feed listed the rows. Read compatibility as in the promise above; keep your raw files until 1.0.
 
-    from carnet import obf6                       # after pip install . (the C part is built then; no outside C library)
-    nb, na, price, size, order = obf6.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
-    data = obf6.write(recv_ns, exch_us, nb, na, price, size)       # bytes
-    cols = obf6.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
-    same = obf6.read(data, flat=False)         # as written: times and counts per message, price and size per update
-    part = obf6.read(data, start=t0, end=t1)   # only the 10-minute blocks that overlap
+    from carnet import level_blocks                       # after pip install . (the C part is built then; no outside C library)
+    nb, na, price, size, order = level_blocks.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
+    data = level_blocks.write(recv_ns, exch_us, nb, na, price, size)       # bytes
+    cols = level_blocks.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
+    same = level_blocks.read(data, flat=False)         # as written: times and counts per message, price and size per update
+    part = level_blocks.read(data, start=t0, end=t1)   # only the 10-minute blocks that overlap
 
 Inside a message rows are stored bids best price first, then asks best price first; `write` refuses anything else.
 
@@ -160,8 +160,8 @@ Inside a message rows are stored bids best price first, then asks best price fir
 
 | | bits per update | read, one row per update | read, as written |
 |---|---|---|---|
-| OBF6 | 24.70 and 21.89 | 8.8 and 7.0 ns | 7.6 and 6.0 ns |
-| OBF6 with `refs=True` | 22.95 and 20.80 | 11.1 and 9.5 ns | 9.5 and 8.1 ns |
+| Carnet | 24.70 and 21.89 | 8.8 and 7.0 ns | 7.6 and 6.0 ns |
+| Carnet with `refs=True` | 22.95 and 20.80 | 11.1 and 9.5 ns | 9.5 and 8.1 ns |
 | Pcodec 1.1.0 (default settings) | 30.20 and 26.81 (as written 29.29 and 26.17) | 10.9 and 11.0 ns | 5.0 and 4.4 ns |
 | Parquet with zstd | about 44.8 | about 33 ns | |
 | the raw recording (JSON lines) | about 357 | | |
@@ -181,7 +181,7 @@ drift by 30% within an hour, so only numbers measured in the same run compare. P
 
 ## Files
 In this package: SPEC.md the format, field by field; bench/HISTORY.md how it got here, step by step, including everything that failed;
-carnet/lob.py the Feed interface and the two codecs; carnet/venues/ the three built-in venues; carnet/obf6.c and obf6.py the price-level block
+carnet/lob.py the Feed interface and the two codecs; carnet/venues/ the three built-in venues; carnet/level_blocks.c and level_blocks.py the price-level block
 format in C and its Python side; carnet/columns.py the column coders; carnet/legacy/ readers for files packed before the lob1 schema;
 carnet/__main__.py the command line; carnet/tests/ small stored files and test_all.py.
 The measuring scripts quoted in this README and in bench/HISTORY.md (timing harness, fuzzing, estimates, the held-out runs) are kept in the
@@ -191,8 +191,8 @@ working folder they were run from, not in this package.
 
 | | bits per row | read, one row per update | read, as written |
 |---|---|---|---|
-| OBF6 (before the two options above) | 19.54 | | |
-| OBF6 | 15.40 | 10.0 ns | 9.5 ns |
+| Carnet (before the two options above) | 19.54 | | |
+| Carnet | 15.40 | 10.0 ns | 9.5 ns |
 | Pcodec 1.1.0 | 18.60 as written, 19.67 one row per update | 13.0 ns | 5.6 ns |
 | the recording (zstd JSON lines) | 46.2 | | |
 
@@ -203,7 +203,7 @@ reader's work on this feed.
 
 ## Bybit hours the options were not designed on (bybit_held.py; orderbook.50, 11 to 14 Dec 2026)
 
-| | rows | OBF6 bits per row | Pcodec as written | smaller by | read as written, OBF6 / Pcodec | one row per update, OBF6 / Pcodec |
+| | rows | Carnet bits per row | Pcodec as written | smaller by | read as written, Carnet / Pcodec | one row per update, Carnet / Pcodec |
 |---|---|---|---|---|---|---|
 | ETHUSDT 13 Dec 02h | 763,381 | 16.99 | 20.92 | 19% | 9.3 / 5.6 ns | 10.2 / 11.0 ns |
 | ETHUSDT 12 Dec 06h | 836,347 | 16.78 | 20.97 | 20% | 10.5 / 6.0 ns | 11.5 / 12.2 ns |
@@ -217,11 +217,11 @@ Every stored file must read back to its expected content, the converters must re
 pack them to the same bytes again, and a damaged Kraken file must raise ValueError.
 
 ## Command line
-    carnet pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
-    carnet pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
-    carnet unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-    carnet info 10.obf6                       # venue, symbol, times and counts; blocks and bytes per section
-    carnet info table.carnet                 # a file from carnet.write: layout, rows, columns with their dtypes,
+    carnet pack 10.jsonl.zst                    # writes 10.carnet and checks that it unpacks to the same text; never overwrites
+    carnet pack 05.jsonl.zst --after 04.carnet  # Kraken level3: start from the book at the end of the hour before
+    carnet unpack 10.carnet                     # writes 10.jsonl (or -o NAME.jsonl.zst)
+    carnet info 10.carnet                       # venue, symbol, times and counts; blocks and bytes per section
+    carnet info table.carnet                    # a file from carnet.write: layout, rows, columns with their dtypes,
                                                # bytes per section and the versions that can read it
     carnet pack-dir IN OUT  /  carnet unpack-dir IN OUT [--plain]
 It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m carnet` does the same.
@@ -240,7 +240,7 @@ known about the order costs a flag; and the CRC32 is recomputed from the book th
 | another day, 193,504 events | 6.26 MB | 5.02 MB | 2.74 MB, 44% | |
 
 The checksum can only be recomputed once the whole book is known: from a snapshot line, or from the book at the end of the hour
-before (`carnet pack 05.jsonl.zst --after 04.obf6`, which writes that book, 4,261 orders = 87 KB, at the head of the new
+before (`carnet pack 05.jsonl.zst --after 04.carnet`, which writes that book, 4,261 orders = 87 KB, at the head of the new
 file so it still unpacks alone). With it all 135,582 checksums of hour 05 were recomputed and none stored. What is left in that
 file is mostly the two nanosecond timestamps of each message (about 44 bits a message, near their floor; nearly half the file) and
 the random order ids (80 bits each, about a quarter), then quantities, references to earlier orders and the starting book.
@@ -256,7 +256,7 @@ zstd -19, 4.45 MB here without price references. `carnet pack-dir` packed the da
 bytes back (pack checks this itself). Besides the updates the file
 holds Bybit's `u`, `seq` and `cts`, the snapshot flag, and any line that is not a book update (the pongs) as text.
 
-| recording | as recorded (zstd JSON) | zstd -19 of the text | OBF6 | of the recording |
+| recording | as recorded (zstd JSON) | zstd -19 of the text | Carnet | of the recording |
 |---|---|---|---|---|
 | ETHUSDT 17 Dec 04h, 153,003 lines | 8.95 MB | 6.66 MB | 3.24 MB | 36% |
 | ETHUSDT 13 Dec 02h, 120,421 lines | 5.37 MB | 3.95 MB | 1.84 MB | 34% |

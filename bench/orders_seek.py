@@ -53,7 +53,7 @@ def same(got, ref):
 
 
 def stock_report(name, t, main, new, log):
-    n = len(t['ts']); big = n > 1_000_000; secs = new.obf6.sections
+    n = len(t['ts']); big = n > 1_000_000; secs = new.level_blocks.sections
     bm = main.write(t); bn = new.write(t); bi = new.write(t, index=True)
     s = secs(bi); live = None
     from carnet.experimental import ordc_seek as S
@@ -93,10 +93,10 @@ def stock_report(name, t, main, new, log):
     os.environ['CARNET_THREADS'] = '1'
     full = [(lambda t0: (new.read(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
     rng = np.random.default_rng(90); ts = t['ts']; la = loadavg()
-    chk = [(lambda t0: (new.obf6.sections(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
+    chk = [(lambda t0: (new.level_blocks.sections(bi), time.perf_counter() - t0)[1])(time.perf_counter()) for _ in range(READ_ROUNDS)]
     log(f'range reads from the index file, 1 thread, {RANGE_SAMPLES} random targets each (load before {la}); a whole read takes '
         f'{1e3 * np.median(full):.2f} ms (median of {READ_ROUNDS}); every read first checks the checksums of the whole file '
-        f'(obf6.sections, which also copies each section): {1e3 * np.median(chk):.2f} ms of every range read below:')
+        f'(level_blocks.sections, which also copies each section): {1e3 * np.median(chk):.2f} ms of every range read below:')
     kinds = [(w, d) for w, d in WINDOWS] + [('single event', None)]
     for label, width in kinds:
         lat, rows = [], []

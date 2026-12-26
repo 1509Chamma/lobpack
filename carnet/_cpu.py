@@ -1,7 +1,7 @@
 """Choose which copy of each C library to load.
 
 On x86-64 setup.py builds every codec twice: a baseline copy that runs on any 64-bit PC and an x86-64-v3 copy (AVX2, BMI1,
-BMI2, LZCNT, POPCNT) that is faster where the processor has them. The baseline copy of obf6 asks the processor (cpuid, and
+BMI2, LZCNT, POPCNT) that is faster where the processor has them. The baseline copy of level_blocks asks the processor (cpuid, and
 xgetbv for the operating system's support of AVX), and the x86-64-v3 copies are loaded only if every feature is there. Both
 copies write the same bytes. See docs/decisions/0007-runtime-cpu-dispatch.md.
 
@@ -16,16 +16,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 BASELINE, V3 = 'baseline', 'x86-64-v3'          # the names of the two copies, as CARNET_CPU and cpu_features() give them
 AUTO = 'auto'                                    # CARNET_CPU's default: the x86-64-v3 copy where it can run
 CHOICE_VAR = 'CARNET_CPU'                       # the environment variable that picks a copy
-V3_SUFFIX = '_x86v3'                             # the x86-64-v3 copy of _libobf6 is _libobf6_x86v3 (setup.py V3_SUFFIX)
-HAND_BUILT_OBF6 = 'libobf6.so'                   # a library built by hand next to obf6.py, which takes precedence
+V3_SUFFIX = '_x86v3'                             # the x86-64-v3 copy of _liblevel_blocks is _liblevel_blocks_x86v3 (setup.py V3_SUFFIX)
+HAND_BUILT = 'liblevel_blocks.so'                   # a library built by hand next to level_blocks.py, which takes precedence
 # What carnet_cpu() reports: the LP_CPU_* bits in portable.h. FEATURES are the ones the x86-64-v3 copy needs.
 FEATURES = dict(avx2=1, bmi1=2, bmi2=4, lzcnt=8, popcnt=16, os_avx=32)
 CPU_SLOW_PDEP = 64                               # AMD Zen 1 and Zen 2, where pdep is slow microcode
 CPU_X86_64 = 128                                 # the processor is x86-64 (0 elsewhere: ARM)
-# What obf6_build() and ordc_build() report: the kind setup.py gave in the low bits, then what was compiled in.
+# What carnet_build() and ordc_build() report: the kind setup.py gave in the low bits, then what was compiled in.
 BUILD_KIND_MASK = 15
 BUILD_KINDS = {0: BASELINE, 1: V3, 2: 'native'}  # setup.py's BASELINE, X86V3, NATIVE
-OBF6_AVX2_CODE, OBF6_BMI2_CODE = 16, 32          # obf6_build(): the AVX2 paths, BMI2 instructions
+AVX2_CODE, BMI2_CODE = 16, 32          # carnet_build(): the AVX2 paths, BMI2 instructions
 ORDC_PDEP_ON = 32                                # ordc_build(): pdep compiled in and switched on
 # The file names a built library can have: stem.<abi tag>.so (.pyd on Windows) and the plain forms; never stem_x86v3.*.
 _LIBRARY_PATTERNS = ('{}.*.so', '{}.*.pyd', '{}.so', '{}.pyd', '{}.*.dylib')
@@ -40,10 +40,10 @@ def _find(folder, stem):
     return None
 
 
-def _baseline_obf6():
-    """The path of the baseline obf6 library, which runs on every processor, or None."""
-    p = os.path.join(HERE, HAND_BUILT_OBF6)
-    return p if os.path.exists(p) else _find(HERE, '_libobf6')
+def _baseline_library():
+    """The path of the baseline level_blocks library, which runs on every processor, or None."""
+    p = os.path.join(HERE, HAND_BUILT)
+    return p if os.path.exists(p) else _find(HERE, '_liblevel_blocks')
 
 
 def _wanted():
@@ -62,7 +62,7 @@ def _insist_on_v3(have_build):
 
 
 def cpu_flags():
-    """What this processor offers, asked once through the baseline obf6 library.
+    """What this processor offers, asked once through the baseline level_blocks library.
 
     Returns
     -------
@@ -77,7 +77,7 @@ def cpu_flags():
     """
     global _cpu_bits
     if _cpu_bits is None:
-        p = _baseline_obf6()
+        p = _baseline_library()
         if p is None: raise ImportError('the C part of carnet is not built: run "pip install ." in the project folder')
         f = getattr(ct.CDLL(p), 'carnet_cpu', None)
         _cpu_bits = int(f()) if f is not None else 0
@@ -118,7 +118,7 @@ def choice():
     """
     want = _wanted()
     if want == BASELINE: return BASELINE
-    have_build = _find(HERE, '_libobf6' + V3_SUFFIX) is not None
+    have_build = _find(HERE, '_liblevel_blocks' + V3_SUFFIX) is not None
     if want == V3:
         _insist_on_v3(have_build); return V3
     return V3 if have_build and supports_v3() else BASELINE
@@ -132,7 +132,7 @@ def load(folder, stem):
     folder : str
         The folder the library was built into.
     stem : str
-        The library's module name, such as ``'_libobf6'``.
+        The library's module name, such as ``'_liblevel_blocks'``.
 
     Returns
     -------
@@ -142,16 +142,16 @@ def load(folder, stem):
     if choice() == V3:
         p = _find(folder, stem + V3_SUFFIX)
         if p is not None: return ct.CDLL(p)
-    p = _baseline_obf6() if stem == '_libobf6' else _find(folder, stem)
+    p = _baseline_library() if stem == '_liblevel_blocks' else _find(folder, stem)
     return ct.CDLL(p) if p else None
 
 
-def describe(obf6_lib, ordc_lib=None):
+def describe(level_blocks_lib, ordc_lib=None):
     """The dictionary `carnet.cpu_features` returns.
 
     Parameters
     ----------
-    obf6_lib : ctypes.CDLL
+    level_blocks_lib : ctypes.CDLL
         The loaded price-level codec.
     ordc_lib : ctypes.CDLL, optional
         The loaded per-order codec; adds ``'ordc_pdep'``.
@@ -161,10 +161,10 @@ def describe(obf6_lib, ordc_lib=None):
     dict
         See `carnet.cpu_features`.
     """
-    f = cpu_flags(); b = int(obf6_lib.obf6_build())
+    f = cpu_flags(); b = int(level_blocks_lib.carnet_build())
     d = {k: bool(f & v) for k, v in FEATURES.items()}
     d.update(x86_64=bool(f & CPU_X86_64), x86_64_v3=supports_v3(f), slow_pdep=bool(f & CPU_SLOW_PDEP),
-             build=BUILD_KINDS.get(b & BUILD_KIND_MASK, 'unknown'), avx2_code=bool(b & OBF6_AVX2_CODE),
-             bmi2_code=bool(b & OBF6_BMI2_CODE), choice=os.environ.get(CHOICE_VAR, AUTO) or AUTO)
+             build=BUILD_KINDS.get(b & BUILD_KIND_MASK, 'unknown'), avx2_code=bool(b & AVX2_CODE),
+             bmi2_code=bool(b & BMI2_CODE), choice=os.environ.get(CHOICE_VAR, AUTO) or AUTO)
     if ordc_lib is not None: d['ordc_pdep'] = bool(int(ordc_lib.ordc_build()) & ORDC_PDEP_ON)
     return d

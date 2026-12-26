@@ -70,7 +70,7 @@ def stock_report(name, t, base, new, log):
     from carnet.experimental import ordc_seek as S
     os.environ['CARNET_THREADS'] = '1'; n = len(t['ts']); big = n > 1_000_000
     files = {'plain': new.write(t), 'index': new.write(t, index=True), 'index (base)': base.write(t, index=True)}
-    secs = new.obf6.sections(files['index']); ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])) if b'ORSK' in secs else None
+    secs = new.level_blocks.sections(files['index']); ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])) if b'ORSK' in secs else None
     log(f'\n== {name}: {n:,} events, {len(ck) if ck else 0} checkpoints every {ck.spacing if ck else "-"} events')
     for k, b in files.items():
         log(f'size  {k:14s} {len(b):>12,} B  {len(b) * 8 / n:7.3f} bits/event  {100 * (len(b) / len(files["plain"]) - 1):+6.2f}% vs plain')

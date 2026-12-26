@@ -12,7 +12,7 @@ both ways and the smaller is kept:
 Deep levels mostly stay put between samples, so on Coinbase ETH full depth sampled every second the changes are a third of
 the whole snapshots (bench/results/r84a_snapshot_layout.txt); at the top 10 nearly every level changes and whole blocks win.
 A snapshot that lists a level with size 0 cannot be told from a removal, so a block holding one is always written whole.
-The rule is specified in docs/SPEC.md section 3b; the merges themselves are `snap_diff` and `snap_rebuild` in obf6.c.
+The rule is specified in docs/SPEC.md section 3b; the merges themselves are `snap_diff` and `snap_rebuild` in level_blocks.c.
 
 Examples
 --------
@@ -31,16 +31,16 @@ import struct
 
 import numpy as np
 
-from . import obf6
+from . import level_blocks
 
-CHANGES = obf6.SNAPSHOT_CHANGES      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
-BLOCK_SECONDS = 600                  # obf6.write's default block length: the change rows must restart at the same cuts
+CHANGES = level_blocks.SNAPSHOT_CHANGES      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
+BLOCK_SECONDS = 600                  # level_blocks.write's default block length: the change rows must restart at the same cuts
 CHUNK_NS = BLOCK_SECONDS * 10**9
 REBUILD_GROWTH = 2                   # when a rebuilt block outgrows its buffer, the buffer grows to this many times its size,
 REBUILD_SLACK_ROWS = 1024            # plus this many rows (the first guess, one first snapshot per message, is rarely short)
 NO_LIMIT = 1 << 62                   # read() without a row limit
 
-L = obf6.L; _p = obf6.p_
+L = level_blocks.L; _p = level_blocks.p_
 L.snap_diff.restype = ct.c_long; L.snap_diff.argtypes = [ct.c_long] + [ct.c_void_p] * 9
 L.snap_rebuild.restype = ct.c_long; L.snap_rebuild.argtypes = [ct.c_long] + [ct.c_void_p] * 4 + [ct.c_long] + [ct.c_void_p] * 4
 
@@ -52,8 +52,8 @@ def _counts_match(nb, na, P, Q):
 
 
 def _block_spans(buf):
-    """(first receive time, offset, bytes, rows) of every block of an OBF6 file just written."""
-    entries, at, _ = obf6._index(buf, False); out = []
+    """(first receive time, offset, bytes, rows) of every block of a file just written."""
+    entries, at, _ = level_blocks._index(buf, False); out = []
     for t, nbytes, rows, _ in entries: out.append((t, at, nbytes, rows)); at += nbytes
     return out
 
@@ -67,8 +67,8 @@ def _blocks_with_zero_sizes(nb, na, Q, blk):
 
 def _marked_as_changes(block):
     """A block of the changes encode with flag bit 17 set."""
-    x = bytearray(block); flags, = struct.unpack_from('<I', x, obf6.BLOCK_FLAGS_AT)
-    struct.pack_into('<I', x, obf6.BLOCK_FLAGS_AT, flags | CHANGES)
+    x = bytearray(block); flags, = struct.unpack_from('<I', x, level_blocks.BLOCK_FLAGS_AT)
+    struct.pack_into('<I', x, level_blocks.BLOCK_FLAGS_AT, flags | CHANGES)
     return bytes(x)
 
 
@@ -84,9 +84,9 @@ def _smaller_blocks(whole, chg, zero_sizes):
 
 
 def _container(blocks):
-    """The OBF6 header, block index and blocks, as obf6.write lays them out."""
-    head = b'OBF6' + struct.pack('<I', len(blocks)) + b''.join(struct.pack('<qqqQ', t, len(x), r, obf6._xxh(x)) for t, x, r in blocks)
-    return head + struct.pack('<Q', obf6._xxh(head)) + b''.join(x for _, x, _ in blocks)
+    """The file header, block index and blocks, as level_blocks.write lays them out."""
+    head = level_blocks.FILE_MARKER + struct.pack('<I', len(blocks)) + b''.join(struct.pack('<qqqQ', t, len(x), r, level_blocks._xxh(x)) for t, x, r in blocks)
+    return head + struct.pack('<Q', level_blocks._xxh(head)) + b''.join(x for _, x, _ in blocks)
 
 
 def _first_guess_rows(nb, na, rows, limit):
@@ -173,12 +173,12 @@ def from_changes(nb, na, P, Q, limit):
 
 
 def write(T, ex, nb, na, P, Q):
-    """Encode whole snapshots as an OBF6 file whose blocks hold the snapshots or their changes, whichever is smaller.
+    """Encode whole snapshots as a Carnet file whose blocks hold the snapshots or their changes, whichever is smaller.
 
     Parameters
     ----------
     T, ex, nb, na, P, Q
-        As for `carnet.obf6.write`: receive time (ns) and exchange time (us) per snapshot, bid and ask levels per snapshot,
+        As for `carnet.level_blocks.write`: receive time (ns) and exchange time (us) per snapshot, bid and ask levels per snapshot,
         then prices (ticks) and sizes per level. The rows must already be in book order (bids best first, then asks best
         first, each price once per side).
 
@@ -190,15 +190,15 @@ def write(T, ex, nb, na, P, Q):
     Raises
     ------
     ValueError
-        As `carnet.obf6.write`, or if the counts and the rows disagree.
+        As `carnet.level_blocks.write`, or if the counts and the rows disagree.
     RuntimeError
         If the two encodes cut their blocks at different places (an internal error).
     """
     T = np.asarray(T, np.int64); nb = np.asarray(nb, np.int64); na = np.asarray(na, np.int64); Q = np.asarray(Q, np.int64)
-    blk = (T - T[0]) // CHUNK_NS                               # obf6.write cuts its blocks at the same places
-    whole = obf6.write(T, ex, nb, na, P, Q, _ordered=True)
+    blk = (T - T[0]) // CHUNK_NS                               # level_blocks.write cuts its blocks at the same places
+    whole = level_blocks.write(T, ex, nb, na, P, Q, _ordered=True)
     cnb, cna, cP, cQ = to_changes(nb, na, P, Q, blk)
-    chg = obf6.write(T, ex, cnb, cna, cP, cQ, _ordered=True); del cnb, cna, cP, cQ
+    chg = level_blocks.write(T, ex, cnb, cna, cP, cQ, _ordered=True); del cnb, cna, cP, cQ
     return _container(_smaller_blocks(whole, chg, _blocks_with_zero_sizes(nb, na, Q, blk)))
 
 
@@ -210,16 +210,16 @@ def read(buf, start=None, end=None, limit=None, threads=1, _secs=None):
     buf : bytes-like
         The file.
     start, end : int, optional
-        Receive times (ns): only the blocks that overlap [start, end) are read, as in `carnet.obf6.read`.
+        Receive times (ns): only the blocks that overlap [start, end) are read, as in `carnet.level_blocks.read`.
     limit : int, optional
         The most rows the caller expects (the file's row count); a damaged file that would rebuild more raises.
     threads : int, default 1
-        Threads that decode blocks side by side, as in `carnet.obf6.read`; the snapshots are the same for any number.
+        Threads that decode blocks side by side, as in `carnet.level_blocks.read`; the snapshots are the same for any number.
 
     Returns
     -------
     dict of ndarray
-        recv_ns, exch_us, n_bids, n_asks per snapshot and price, size per level, as ``obf6.read(flat=False)`` gives them for
+        recv_ns, exch_us, n_bids, n_asks per snapshot and price, size per level, as ``level_blocks.read(flat=False)`` gives them for
         a levels file.
 
     Raises
@@ -227,7 +227,7 @@ def read(buf, start=None, end=None, limit=None, threads=1, _secs=None):
     ValueError
         If the file is damaged or rebuilds to more than `limit` rows.
     """
-    g = obf6.read(buf, start=start, end=end, flat=False, changes=True, threads=threads, _secs=_secs); kinds = g.pop('blocks')
+    g = level_blocks.read(buf, start=start, end=end, flat=False, changes=True, threads=threads, _secs=_secs); kinds = g.pop('blocks')
     if not any(fl & CHANGES for _, _, fl in kinds): return g
     nb = g['n_bids']; na = g['n_asks']; P = g['price']; Q = g['size']      # uint32, uint32, int32, int64 from the codec
     lim = NO_LIMIT if limit is None else int(limit)

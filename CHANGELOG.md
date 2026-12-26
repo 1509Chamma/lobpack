@@ -7,12 +7,15 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 
 **The project is now called Carnet** (decision 0010). It was called lobpack, and the entries for 0.28.0 and earlier keep that name.
 - The package and the command are `carnet`, files end in `.carnet`, and the environment variables start with `CARNET_`.
+- `carnet pack` and `pack-dir` give packed recordings the ending `.carnet`, where they wrote `.obf6`. `unpack`, `unpack-dir` and `info` take
+  files with either ending, and `unpack-dir` skips tables, which now have the same ending.
+- The module `obf6` is now `level_blocks`, and the C functions start with `carnet_`. `OBF_THREADS` is no longer read.
 - Files written before open as they did. Tables written now have the same bytes, with one exception: a small `itch` file that uses the
   package's own number coder now says `builtin` in its description, where it said `lobpack`.
 - `write(..., coder="builtin")` is the new name of `coder="lobpack"`, which still works.
 
 **Added**
-- `obf6.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
+- `level_blocks.write(..., refs='auto')`: a size-over-speed option that chooses price references per block, like the 'size before' kind,
   and keeps them only where they make the block more than 3% smaller. A 10% prefix of each group of six blocks decides whether
   they are worth a full encode. On the eight development hours, two Coinbase BTC hours get 5.6% and 5.3% smaller (all eight
   1.54%) and the other six are byte for byte the same, but the hours that change read 26 to 35% slower and write 60% slower, so
@@ -63,7 +66,7 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
 - The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same
   time could see them half filled, on processors that reorder stores (ARM). A damaged header no longer causes an undefined shift.
 - `carnet.write` takes a price-level table in which a message has no exchange time (0) or one more than 71 minutes away from its receive
-  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `obf6.write` with blocks longer than
+  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `level_blocks.write` with blocks longer than
   71 minutes stored a wrong time after a long silence; it now stores the right one. The format and the reader are unchanged.
 - `carnet info` no longer crashes on files written by `carnet.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
@@ -89,7 +92,7 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   Linux. A default build targets a baseline 64-bit processor, so wheels run anywhere; `CARNET_NATIVE=1` builds for the
   processor at hand (`-march=native`), as the default did before. Files are byte-for-byte the same on every platform.
 - `read` names an unknown layout in its error ("a newer carnet reads it") instead of reporting a damaged file, the codec
-  (`obf6.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
+  (`level_blocks.read`) refuses blocks with flag bit 17 unless asked for the stored changes, and `write` rejects a layout name it does
   not know instead of storing the table column by column.
 - On x86-64 the C core is built twice, for a baseline processor and for x86-64-v3 (AVX2, BMI1, BMI2, LZCNT, POPCNT), and carnet
   loads the second where the processor has those features, so wheels run anywhere and still take the AVX2 and BMI2 paths on

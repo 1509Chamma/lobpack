@@ -16,8 +16,11 @@ on what the project is called.
 
 ## Consequences
 `pip install carnet` and `import carnet`. Every file written before still reads, because readers go by the markers inside a file, never by
-its name. The markers (`OBF6` and the section tags), the module `obf6` and the short prefix `lp_` in the C code stay for now. The C code
-gets its final names together with the C interface.
+its name. The markers keep a trace of the project's first name, obf: every file begins with the bytes `OBF6`. They stay, because a
+reader needs them to recognise the files that people already have. The old sample files among the tests also keep their names.
+
+The module `obf6` is now `level_blocks`, after what it does, and the C functions it calls start with `carnet_`. The short prefix `lp_`
+and `LP_` inside the C code stays until the C interface is written.
 
 Results and prototypes under `bench/` that were made before the change say lobpack or obf. They are records and are not edited.
 

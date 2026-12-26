@@ -24,7 +24,7 @@ df = carnet.read_pandas("book.carnet")   # or carnet.read_polars(...), or carnet
 A table with the columns `ts_recv`, `ts_exch` (int ns), `msg` (int, shared by the rows of one feed message), `side` (1 bid,
 -1 ask), `price` and `size` (integers or exact decimals; size 0 removes the level) is stored with the price-level codec. Any
 other table of integer, boolean or float columns is stored column by column. Extra columns are kept. Raw recordings use the
-command line: `carnet pack FILE.jsonl.zst`, `carnet unpack FILE.obf6`, `carnet pack-dir IN OUT`.
+command line: `carnet pack FILE.jsonl.zst`, `carnet unpack FILE.carnet`, `carnet pack-dir IN OUT`.
 
 ## Docs
 

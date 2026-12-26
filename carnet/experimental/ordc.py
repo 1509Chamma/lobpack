@@ -7,7 +7,7 @@ EV = np.dtype([('ts','<u8'),('ref','<u8'),('new_ref','<u8'),('shares','<u4'),('p
 STREAMS = ['type','gap','a_side','a_price','a_shares','a_ref','which','esc_ref','full','shares','match','c_flag','c_price','u_ref','u_shares','u_price']
 
 def _lib():
-    from .. import _cpu     # the same copy (baseline or x86-64-v3) as carnet.obf6
+    from .. import _cpu     # the same copy (baseline or x86-64-v3) as carnet.level_blocks
     lib = _cpu.load(os.path.dirname(os.path.abspath(__file__)), '_libordc')
     if lib is None:
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'libordc.so')

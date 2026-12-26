@@ -1,7 +1,8 @@
-"""Order book format, COPY profile, second layout (prototype). Exact. Prices are integer ticks, sizes integers; inside a message bids best-first, then asks best-first."""
+"""The price-level blocks of a Carnet file: writing and reading them. Exact. Prices are integer ticks, sizes integers; inside a message bids best-first, then asks best-first."""
 import ctypes as ct, numpy as np, zstandard as zs, struct, os
 from concurrent.futures import ThreadPoolExecutor
 from . import block_times
+FILE_MARKER=b'OBF6'       # the first four bytes of every file, from the project's first name; readers recognise existing files by them
 # Choosing the slower coding options of each block in write(). Measured on the eight development hours: price references in
 # bench/results/r88_block_refs.txt, the 'size before' kind in the per-block encoding study it cites (bench/results/r86_encoding_choice.txt).
 FEATURE_GAIN=0.97         # a slower feature (the 'size before' kind, price references) is kept in a block only if it makes it more than 3% smaller
@@ -21,10 +22,10 @@ SNAPSHOT_CHANGES=1<<17      # block flag: the block stores changes between snaps
 STORED,HUFFMAN,ONE_VALUE=0,2,3      # how a stream of a block is stored: as it is, Huffman coded, or as the one byte it repeats
 def _lib():
     from . import _cpu      # on x86-64 the baseline or the x86-64-v3 copy, whichever this processor runs (see _cpu.py)
-    lib=_cpu.load(os.path.dirname(os.path.abspath(__file__)),'_libobf6')
-    if lib is None: raise ImportError('the C part of carnet is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o libobf6.so obf6.c next to obf6.py')
+    lib=_cpu.load(os.path.dirname(os.path.abspath(__file__)),'_liblevel_blocks')
+    if lib is None: raise ImportError('the C part of carnet is not built: run "pip install ." in the project folder, or gcc -O3 -shared -fPIC -o liblevel_blocks.so level_blocks.c next to level_blocks.py')
     return lib
-L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.obf6_block.restype=ct.c_int64;L.obf6_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.obf6_scan.restype=ct.c_int64;L.obf6_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_scan_changes.restype=ct.c_int64;L.obf6_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.obf6_msgs.restype=ct.c_int64;L.obf6_msgs.argtypes=[ct.c_void_p];L.obf6_rows.restype=ct.c_int64;L.obf6_rows.argtypes=[ct.c_void_p];L.obf6_xxh.restype=ct.c_uint64;L.obf6_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
+L=_lib();L.cenc3.restype=ct.c_int64;L.enc6.restype=ct.c_int64;L.packw.restype=ct.c_int64;L.huf_enc.restype=ct.c_int64;L.cenc1.restype=ct.c_int64;L.carnet_block.restype=ct.c_int64;L.carnet_block.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*5;L.carnet_scan.restype=ct.c_int64;L.carnet_scan.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_scan_changes.restype=ct.c_int64;L.carnet_scan_changes.argtypes=[ct.c_void_p,ct.c_int64]+[ct.c_void_p]*9;L.carnet_msgs.restype=ct.c_int64;L.carnet_msgs.argtypes=[ct.c_void_p];L.carnet_rows.restype=ct.c_int64;L.carnet_rows.argtypes=[ct.c_void_p];L.carnet_xxh.restype=ct.c_uint64;L.carnet_xxh.argtypes=[ct.c_void_p,ct.c_int64];L.huf_dec_pub.restype=ct.c_int64;L.huf_dec_n.restype=ct.c_int64;L.perm_enc.restype=ct.c_int64;L.perm_dec.restype=ct.c_int64
 p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
@@ -104,7 +105,7 @@ class _Done:
     def result(s): return s.v
 def _threads():
     """threads the writers and readers may use: CARNET_THREADS if set (1 = single-threaded), else every core"""
-    try: return max(1,int(os.environ.get('CARNET_THREADS') or os.environ['OBF_THREADS']))      # OBF_THREADS: the name before 0.28
+    try: return max(1,int(os.environ['CARNET_THREADS']))
     except (KeyError,ValueError): return os.cpu_count() or 1
 def _refs_per_block(refs):
     """True if write(refs=...) asks for price references to be chosen per block, False if it forces them on or off."""
@@ -200,7 +201,7 @@ def _choose_blocks(bk,nbk,slot,refs):
     res=_encode_open(bk,kinds,refsets,done)
     return [_marginal_choice(res,i,refsets) for i in range(nbk)]
 def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,heartbeats=None,order=None,order_max=None,slot=None,step=None,_ordered=False):
-    """Encode price-level updates as an OBF6 file: independent blocks of ``chunk_s`` seconds of receive time, then optional sections.
+    """Encode price-level updates as a Carnet file: independent blocks of ``chunk_s`` seconds of receive time, then optional sections.
 
     Parameters
     ----------
@@ -276,7 +277,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
         out.append((int(T[cut[i]]),x,int(J[cut[i+1]]-J[cut[i]])))
         if stats is not None:
             for kk,v in st_.items(): stats[kk]=stats.get(kk,0)+v
-    head=b'OBF6'+struct.pack('<I',len(out))+b''.join(struct.pack('<qqqQ',t,len(x),r,_xxh(x)) for t,x,r in out)
+    head=FILE_MARKER+struct.pack('<I',len(out))+b''.join(struct.pack('<qqqQ',t,len(x),r,_xxh(x)) for t,x,r in out)
     tail=_section(b'HBT1',_pack_cols(heartbeats,HB_COLS)) if heartbeats is not None else b''
     if order is not None:
         if digits: raise ValueError('order needs exact sizes')
@@ -292,7 +293,7 @@ def write(T,ex,nb,na,P,q,chunk_s=600,digits=None,level=19,stats=None,refs=False,
         tail+=_section(b'ORD1',struct.pack('<BII',int(grouped),int(order_max or 0),len(parts))+b''.join(struct.pack('<I',len(x)) for x in parts)+b''.join(parts))
     return head+struct.pack('<Q',_xxh(head))+b''.join(x for _,x,_ in out)+tail
 HB_COLS=('recv_ns','time_us','sequence','last_trade_id')
-def _xxh(b): return L.obf6_xxh(bytes(b),l_(len(b)))
+def _xxh(b): return L.carnet_xxh(bytes(b),l_(len(b)))
 def _section(tag,payload): body=tag+struct.pack('<Q',len(payload))+payload;return body+struct.pack('<Q',_xxh(body))
 def _pack_cols(d,names):
     """Whole-number columns of equal length: each as zigzag differences in 7-bit groups (low group first, top bit = more follow), then Huffman."""
@@ -330,7 +331,7 @@ def _unpack_cols(b,names):
         dv=(z>>np.uint64(1)).astype(np.int64)^-(z&np.uint64(1)).astype(np.int64);out[k]=np.cumsum(dv)
     return out
 def _index(buf,verify=True):
-    if len(buf)<8 or buf[:4]!=b'OBF6': raise ValueError('not an OBF6 file')
+    if len(buf)<8 or buf[:4]!=FILE_MARKER: raise ValueError('not a carnet file')
     k=struct.unpack_from('<I',buf,4)[0];hl=8+32*k
     if hl+8>len(buf): raise ValueError('damaged file: block index runs past the end')
     if verify and struct.unpack_from('<Q',buf,hl)[0]!=_xxh(buf[:hl]): raise ValueError('damaged file: the block index fails its checksum')
@@ -363,7 +364,7 @@ def sections_later(buf,verify=True,later=()):
 def _section_check(buf,o,ln,tag):
     def check():      # hashes the section where it lies in buf: no copy (ctypes releases the GIL during the hash)
         a=np.frombuffer(buf,np.uint8)
-        if struct.unpack_from('<Q',buf,o+12+ln)[0]!=L.obf6_xxh(a.ctypes.data+o,l_(12+ln)): raise ValueError('damaged file: section %r fails its checksum'%tag)
+        if struct.unpack_from('<Q',buf,o+12+ln)[0]!=L.carnet_xxh(a.ctypes.data+o,l_(12+ln)): raise ValueError('damaged file: section %r fails its checksum'%tag)
     return check
 def extra_section(cols):
     """A section holding named whole-number columns (one value per message, or any other length): append its bytes to what write() returned.
@@ -399,7 +400,7 @@ def read_heartbeats(buf,verify=True):
     """The heartbeat lines given to write(): recv_ns, time_us, sequence, last_trade_id (None if the file has none)."""
     s=sections(buf,verify).get(b'HBT1');return None if s is None else _unpack_cols(s,HB_COLS)
 def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=False,counts=False,changes=False,_secs=None):
-    """Decode the price-level blocks of an OBF6 file.
+    """Decode the price-level blocks of a Carnet file.
 
     Parameters
     ----------
@@ -440,16 +441,16 @@ def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=Fals
     for i,(t,ln,r,hsh) in enumerate(e):
         nx=e[i+1][0] if i+1<k else 1<<62
         if (end is None or t<end) and (start is None or nx>start):
-            if verify and L.obf6_xxh(b0+o,l_(ln))!=hsh: raise ValueError('damaged file: block %d fails its checksum'%i)
-            if L.obf6_rows(b0+o)!=r: raise ValueError('damaged file: block %d disagrees with the index'%i)
-            ms=L.obf6_msgs(b0+o);fl=struct.unpack_from('<I',buf,o+BLOCK_FLAGS_AT)[0];sel.append((o,ln,n,r,M,i,ms,fl));n+=r;M+=ms
+            if verify and L.carnet_xxh(b0+o,l_(ln))!=hsh: raise ValueError('damaged file: block %d fails its checksum'%i)
+            if L.carnet_rows(b0+o)!=r: raise ValueError('damaged file: block %d disagrees with the index'%i)
+            ms=L.carnet_msgs(b0+o);fl=struct.unpack_from('<I',buf,o+BLOCK_FLAGS_AT)[0];sel.append((o,ln,n,r,M,i,ms,fl));n+=r;M+=ms
             if fl&SNAPSHOT_CHANGES and not changes: raise ValueError('block %d stores changes between snapshots (layout "snapshots"): read the file with carnet.read'%i)
         o+=ln
     if n+M>(len(buf)+4096)*4096: raise ValueError('damaged file: the index claims more rows than the file could hold')   # a real file is nowhere near 4096 rows per byte
     q=np.empty(n,np.int64);P=np.empty(n,np.int32);want_counts=feed_order or not flat or counts
     rvm,exm=(np.empty(M,np.int64),np.empty(M,np.int64)) if want_counts else (None,None);nbm,nam=(np.empty(M,np.uint32),np.empty(M,np.uint32)) if want_counts else (None,None)
     if flat: rv,ex=np.empty(n,np.int64),np.empty(n,np.int64);sd=np.empty(n,np.uint8)
-    scan=L.obf6_scan_changes if changes else L.obf6_scan      # only a caller that rebuilds snapshots may take their change rows
+    scan=L.carnet_scan_changes if changes else L.carnet_scan      # only a caller that rebuilds snapshots may take their change rows
     def one(a):
         o,ln,r0,r,m0=a[:5];f8=lambda x,w,i0:(x.ctypes.data+w*i0) if x is not None else None
         got=scan(b0+o,ln,f8(rv,8,r0) if flat else None,f8(ex,8,r0) if flat else None,f8(sd,1,r0) if flat else None,P.ctypes.data+4*r0,q.ctypes.data+8*r0,f8(rvm,8,m0),f8(exm,8,m0),f8(nbm,4,m0),f8(nam,4,m0))
@@ -467,7 +468,7 @@ def read(buf,threads=1,start=None,end=None,flat=True,verify=True,feed_order=Fals
         grouped,kmax,nbk=struct.unpack_from('<BII',s,0);lens=struct.unpack_from('<%dI'%nbk,s,9);offs=np.r_[0,np.cumsum(lens)]+9+4*nbk;src=np.empty(n,np.uint32)
         if nbk!=len(e) or offs[-1]>len(s): raise ValueError('damaged section')
         for o,ln,r0,r,m0,i,_,_ in sel:
-            ms=L.obf6_msgs(b0+o);G=np.ascontiguousarray(np.c_[nbm[m0:m0+ms],nam[m0:m0+ms]].ravel() if grouped else (nbm[m0:m0+ms]+nam[m0:m0+ms]),np.uint32);part=np.frombuffer(s[offs[i]:offs[i+1]]+bytes(16),np.uint8)
+            ms=L.carnet_msgs(b0+o);G=np.ascontiguousarray(np.c_[nbm[m0:m0+ms],nam[m0:m0+ms]].ravel() if grouped else (nbm[m0:m0+ms]+nam[m0:m0+ms]),np.uint32);part=np.frombuffer(s[offs[i]:offs[i+1]]+bytes(16),np.uint8)
             if L.perm_dec(p_(part),l_(lens[i]),p_(G),l_(len(G)),ct.c_void_p(src.ctypes.data+4*r0),l_(kmax))<0: raise ValueError('damaged section')
             src[r0:r0+r]+=r0
         for k_ in ('price','size','side'):

@@ -18,7 +18,7 @@ typedef int64_t i64; typedef uint64_t u64; typedef uint8_t u8; typedef int32_t i
 #endif
 /* how this copy was built, for carnet.cpu_features(): bits 0-3 the kind setup.py gave (0 baseline, 1 x86-64-v3, 2 native),
    bit 4 the AVX2 paths, bit 5 BMI2 instructions */
-LP_EXPORT int obf6_build(void) {
+LP_EXPORT int carnet_build(void) {
   int b = CARNET_BUILD;
 #ifndef NOSIMD
   b |= 16;
@@ -232,11 +232,11 @@ typedef struct { char magic[4]; i64 M,n,t0,bdrv,blat,scale; u32 ns,BS; } Hdr;
 _Static_assert(sizeof(Hdr)==60,"block header is 60 bytes");
 /* Header flag bits (docs/SPEC.md, block header). Every caller understands 0-15 (sg, sl), 16 (price references), 18 (exchange time
    by step) and 19 (step in thousands). Bit 17 marks a block of changes between snapshots (section 3b): its rows are changes, not
-   whole snapshots, so only a caller that rebuilds snapshots may take them (obf6_scan_changes). Bits 20-31 are reserved: a block
+   whole snapshots, so only a caller that rebuilds snapshots may take them (carnet_scan_changes). Bits 20-31 are reserved: a block
    that sets one is a kind added later, which this reader must refuse rather than misread. */
-#define OBF6_SNAPSHOT_CHANGES 0x00020000u
-#define OBF6_RESERVED_FLAGS 0xFFF00000u
-LP_EXPORT i64 obf6_rows(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.n; }
+#define CARNET_SNAPSHOT_CHANGES 0x00020000u
+#define CARNET_RESERVED_FLAGS 0xFFF00000u
+LP_EXPORT i64 carnet_rows(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.n; }
 static struct{void*p;i64 cap;ZSTD_DCtx*z;} pool[8]; static volatile long plock;
 static void*slab_get(i64 need,i64*cap,ZSTD_DCtx**z){ lp_lock(&plock); void*p=0; *z=0; for(int i=0;i<8;i++)if(pool[i].p){p=pool[i].p;*cap=pool[i].cap;*z=pool[i].z;pool[i].p=0;break;} lp_unlock(&plock);
   if(!p){*cap=0;} if(*cap<need){free(p);*cap=need+need/4;p=malloc(*cap);if(!p)*cap=0;} return p; }
@@ -306,7 +306,7 @@ static LP_NOINLINE i64 slot_run(i64 k0,i64 k1,const u8*restrict KD,const i32*res
 #ifndef ABL
 #define ABL 0
 #endif
-LP_EXPORT i64 obf6_msgs(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.M; }
+LP_EXPORT i64 carnet_msgs(const u8*buf){ Hdr h; memcpy(&h,buf,sizeof h); return memcmp(h.magic,"OBB6",4)?-1:h.M; }
 static inline void ent(int id,u64*eb,i64*em,u8*en,u8*ek){ if(id<832){int tz=id>>6,z=id&63; *eb=z?1ull<<(z-1):0; *en=z?z-1:0; *em=P10[tz>12?12:tz]; *ek=0;} else if(id<1088){ int kind=id<960?1:2, bin=(id-832)&127; *eb=BASE[bin]; *en=NBT[bin]; *em=1; *ek=kind; } else if(id>=1216&&id<1344){ int bin=id-1216; *eb=BASE[bin]; *en=NBT[bin]; *em=1; *ek=5; } else if(id==1344){ *eb=0; *en=0; *em=1; *ek=6; } else { *eb=0; *en=0; *em=1; *ek=3; } }
 // streams: 0 nb,1 nb bits,2 na,3 na bits,4 receive gap high part,5 delay high part,6 escapes for those two (4 bytes each),
 // 7 one fixed-width record per message: 10 bits of nanoseconds, then the low bits of the receive gap, then the low bits of the delay,
@@ -330,7 +330,7 @@ static LP_NOINLINE i64 slot_run_m(i64 k0,i64 k1,const u8*restrict sy,const u8*re
       else { i64 isc=kd&1; i64 idx=k-(raw&-(i64)isc); bad|=idx; idx&=~(idx>>63); u64 z_=(u64)raw-1; q=lp_cmov((kd>>2)&1,ADDW(c_,(z_>>1)^-(z_&1)),lp_cmov(isc,V[idx],raw)); q=lp_cmov(kd>>3,SLV[2*h_+1],q); }   // digits: the value itself; copy: an earlier kept row; slot: change from the slot
       V[k]=q; SLV[2*h_+1]=c_; SLV[2*h_]=q; } }
   *pzp=pz;*dip=di;*nnp=nn;*eip=ei; return bad<0||pz>pzlim; }
-// Decodes one block; accept: the flag bits beyond those every caller understands that this caller takes (0 or OBF6_SNAPSHOT_CHANGES).
+// Decodes one block; accept: the flag bits beyond those every caller understands that this caller takes (0 or CARNET_SNAPSHOT_CHANGES).
 static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna,u32 accept){
 #ifdef TIMING
   double tl_=now();
@@ -341,7 +341,7 @@ static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u
   { i64 off=sizeof h+9*NS, cap=8*(n+M)+4096;   // every stream must lie inside the block, and none may claim more bytes than the rows and messages could need
     for(int i=0;i<NS;i++){ fl[i]=d[0];memcpy(&st[i],d+1,4);memcpy(&raw[i],d+5,4);d+=9;tot+=raw[i]+PAD; off+=st[i];
       if(off>len||(i64)raw[i]>cap||(fl[i]!=0&&fl[i]!=2&&fl[i]!=3)||(fl[i]==0&&raw[i]!=st[i])||(fl[i]==3&&st[i]<1))return -1; } }
-  if(h.BS&(OBF6_RESERVED_FLAGS|(OBF6_SNAPSHOT_CHANGES&~accept)))return -1;   // a block kind this caller does not take: refuse it rather than misread it
+  if(h.BS&(CARNET_RESERVED_FLAGS|(CARNET_SNAPSHOT_CHANGES&~accept)))return -1;   // a block kind this caller does not take: refuse it rather than misread it
   i64 nk=raw[10]; int sg=h.BS&255,sl=(h.BS>>8)&255,RW=10+sg+sl; if(sg>TIME_SHIFT_MAX||sl>TIME_SHIFT_MAX)return -1;   // checked before anything is shifted by them
   const u64 mg=(1ull<<sg)-1,ml=(1ull<<sl)-1; i64 te=0; u64 rp=0;
   if((i64)raw[0]!=M||(i64)raw[2]!=M||(i64)raw[4]!=M||(i64)raw[5]!=M||(i64)raw[7]*8<M*RW||nk>n||(i64)raw[9]>n||(raw[14]&1))return -1;
@@ -514,13 +514,13 @@ static i64 scan_block(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u
   TICK(5)
   slab_put(slab,scap,zc); return n; }
 // One block's rows and per-message columns (any output may be null); refuses blocks of snapshot changes.
-LP_EXPORT i64 obf6_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
+LP_EXPORT i64 carnet_scan(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
   return scan_block(buf,len,recv,exch,side,P,Q,mrecv,mexch,mnb,mna,0); }
 // The same, also taking blocks of changes between snapshots, whose stored change rows it returns as they are: for callers that
 // rebuild the snapshots (carnet/snapshots.py).
-LP_EXPORT i64 obf6_scan_changes(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
-  return scan_block(buf,len,recv,exch,side,P,Q,mrecv,mexch,mnb,mna,OBF6_SNAPSHOT_CHANGES); }
-LP_EXPORT i64 obf6_block(const u8*buf,i64 len,i64*recv,i64*exch,u8*side,i32*P,i64*Q){ return obf6_scan(buf,len,recv,exch,side,P,Q,0,0,0,0); }
+LP_EXPORT i64 carnet_scan_changes(const u8*buf,i64 len,i64*restrict recv,i64*restrict exch,u8*restrict side,i32*restrict P,i64*restrict Q,i64*restrict mrecv,i64*restrict mexch,u32*restrict mnb,u32*restrict mna){
+  return scan_block(buf,len,recv,exch,side,P,Q,mrecv,mexch,mnb,mna,CARNET_SNAPSHOT_CHANGES); }
+LP_EXPORT i64 carnet_block(const u8*buf,i64 len,i64*recv,i64*exch,u8*side,i32*P,i64*Q){ return carnet_scan(buf,len,recv,exch,side,P,Q,0,0,0,0); }
 // ---------------------------------------------------------------- snapshots layout (carnet/snapshots.py, docs/SPEC.md section 3b)
 // A side of a message is merged with the same side of the snapshot before it; both lists are best first (bids by falling price,
 // asks by rising price), so one linear pass does it.
@@ -567,7 +567,7 @@ LP_EXPORT i64 huf_dec_pub(const u8*src,u8*dst,i64 n){(void)src;(void)dst;(void)n
 static inline u64 xrotl(u64 x,int r){return (x<<r)|(x>>(64-r));}
 static inline u64 xround(u64 acc,u64 in){acc+=in*XP2;acc=xrotl(acc,31);return acc*XP1;}
 static inline u64 xmerge(u64 h,u64 v){h^=xround(0,v);return h*XP1+XP4;}
-LP_EXPORT u64 obf6_xxh(const u8*p,i64 len){ const u8*e=p+len; u64 h;
+LP_EXPORT u64 carnet_xxh(const u8*p,i64 len){ const u8*e=p+len; u64 h;
   if(len>=32){ u64 v1=XP1+XP2,v2=XP2,v3=0,v4=0-XP1; const u8*lim=e-32;
     do{ u64 a,b,c,d; memcpy(&a,p,8);memcpy(&b,p+8,8);memcpy(&c,p+16,8);memcpy(&d,p+24,8); v1=xround(v1,a);v2=xround(v2,b);v3=xround(v3,c);v4=xround(v4,d); p+=32; }while(p<=lim);
     h=xrotl(v1,1)+xrotl(v2,7)+xrotl(v3,12)+xrotl(v4,18); h=xmerge(h,v1);h=xmerge(h,v2);h=xmerge(h,v3);h=xmerge(h,v4); }

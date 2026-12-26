@@ -5,7 +5,7 @@ Two standard layouts are recognised and stored with the order-book codecs; any o
 levels   one row per price-level update:
          ts_recv (int ns), ts_exch (int ns), msg (int: rows of one feed message share it, consecutive), side (1 bid, -1 ask),
          price, size (integers, or decimals such as 60397.91 that are exact in some number of decimal places)
-         Rows of a message must share ts_recv and ts_exch. Stored with the OBF6 price-level codec (stable).
+         Rows of a message must share ts_recv and ts_exch. Stored with the price-level codec (stable).
 snapshots the same columns, where every message is a whole snapshot of the book (every level of the top D, or of the whole
          book), bids best first then asks best first. Stored as the levels layout, except that each ten-minute block may hold the
          changes between consecutive snapshots instead, whichever is smaller (carnet/snapshots.py). Chosen only when asked for.
@@ -19,7 +19,7 @@ Text columns are not supported yet.
 """
 import inspect, json, struct, os
 import numpy as np
-from . import obf6, snapshots
+from . import level_blocks, snapshots
 from .columns import enc, dec
 
 LEVELS = ('ts_recv', 'ts_exch', 'msg', 'side', 'price', 'size')
@@ -37,7 +37,7 @@ def _columns(df):
     if hasattr(df, 'columns') and hasattr(df, '__getitem__'): return {c: df[c].to_numpy() for c in df.columns}  # pandas
     raise TypeError('expected a pandas or Polars DataFrame or a dict of arrays')
 
-_threads = obf6._threads
+_threads = level_blocks._threads
 from concurrent.futures import ThreadPoolExecutor
 
 # Fewest rows for which a levels read decodes its blocks on several threads: below it starting the pool costs more than the decode
@@ -93,7 +93,7 @@ def meta(src):
         If the file was not written by `write`.
     """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
-    m = _meta_of(obf6.sections(buf))
+    m = _meta_of(level_blocks.sections(buf))
     if m is None: raise ValueError('not a DataFrame file (written by carnet.write): no description section')
     return m
 
@@ -155,8 +155,8 @@ def _unpack_generic(b, want=None):
     return out
 
 def _container(sections):
-    head = b'OBF6' + struct.pack('<I', 0); out = head + struct.pack('<Q', obf6._xxh(head))
-    return out + b''.join(obf6._section(t, p) for t, p in sections)
+    head = level_blocks.FILE_MARKER + struct.pack('<I', 0); out = head + struct.pack('<Q', level_blocks._xxh(head))
+    return out + b''.join(level_blocks._section(t, p) for t, p in sections)
 
 # ------------------------------------------------------------------------------------------------ levels
 def _levels_ok(c):
@@ -200,15 +200,15 @@ def _write_levels(c, extra, snap=False):
         key.sort()
         dup = len(key) > 1 and bool((key[1:] == key[:-1]).any()); del key
         if dup: return None, 'a message lists the same side and price twice'
-        nb, na, Ps, qs, order = obf6.sort_feed(cnt, isb, Pu, Qu); del isb, Pu, Qu
+        nb, na, Ps, qs, order = level_blocks.sort_feed(cnt, isb, Pu, Qu); del isb, Pu, Qu
         pos = np.arange(len(P)); pos -= np.repeat(st, cnt); ident = bool(np.array_equal(order, pos)); del pos
     if snap: body = snapshots.write(R, EX // 1000, nb, na, Ps, qs)
-    else: body = obf6.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order, _ordered=True)      # in book order: checked or sorted above
+    else: body = level_blocks.write(R, EX // 1000, nb, na, Ps, qs, order=None if ident else order, _ordered=True)      # in book order: checked or sorted above
     xc = {}
     if (EX % 1000).any(): xc['exch_rem'] = np.cumsum(EX % 1000)
     first = int(msg[st][0]); ids = msg[st]
     if not np.array_equal(ids, first + np.arange(len(ids))): xc['msg_id'] = ids
-    if xc: body += obf6.extra_section(xc)
+    if xc: body += level_blocks.extra_section(xc)
     meta = dict(layout='snapshots' if snap else 'levels', price_decimals=pd_, size_decimals=qd, price_unit=gp, size_unit=gq, first_msg=first,
                 exch_rem='exch_rem' in xc, msg_ids='msg_id' in xc, dtypes={k: str(c[k].dtype) for k in LEVELS})
     return body, meta
@@ -223,7 +223,7 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
     check); out['_msgs'] then says how many messages they hold. The blocks are decoded side by side on up to `_threads()` threads for a file of
     `LEVELS_THREADS_MIN_ROWS` rows or more; the columns are the same for any number of them."""
     need = set(LEVELS) if want is None else set(want) & set(LEVELS)
-    if secs is None: secs = obf6.sections(buf)
+    if secs is None: secs = level_blocks.sections(buf)
     dtypes = meta['dtypes']; out = {}
     start, end, first_message = win if win else (None, None, 0)
     blocks = dict(start=start, end=end, threads=_levels_threads(meta['rows']), _secs=secs)      # which blocks to decode, and how: the same for every reader below
@@ -234,19 +234,19 @@ def _read_levels(buf, meta, want=None, secs=None, win=None):
         recv_ns = per_row(decoded['recv_ns']); exch_us = decoded['exch_us']; exch_us_per_row = None
         if 'side' in need: side = np.repeat(np.tile(np.array([1, -1], np.int8), len(rows_in_message)), np.c_[n_bids, n_asks].ravel())
     elif b'ORD1' in secs and need & {'side', 'price', 'size'}:      # rows in the order the feed listed them: one pass for the messages, one for the rows
-        messages = obf6.read(buf, flat=False, **blocks); decoded = obf6.read(buf, feed_order=True, **blocks)
+        messages = level_blocks.read(buf, flat=False, **blocks); decoded = level_blocks.read(buf, feed_order=True, **blocks)
         rows_in_message = messages['n_bids'].astype(np.int64) + messages['n_asks'].astype(np.int64)
         per_row = lambda v: np.repeat(v, rows_in_message)
         recv_ns = per_row(messages['recv_ns']); exch_us = messages['exch_us']; exch_us_per_row = None
         side = np.where(decoded['side'].astype(bool, copy=False), 1, -1)
     else:      # the C reader writes the per-row times and sides itself, in the same pass as the per-message columns
-        decoded = obf6.read(buf, flat=True, counts=True, **blocks)
+        decoded = level_blocks.read(buf, flat=True, counts=True, **blocks)
         rows_in_message = decoded['n_bids'].astype(np.int64) + decoded['n_asks'].astype(np.int64)
         per_row = lambda v: np.repeat(v, rows_in_message)
         recv_ns = decoded['recv_ns']; exch_us = decoded['msg_exch_us']; exch_us_per_row = decoded['exch_us']
         if 'side' in need: side = decoded['side'].view(np.int8); side *= 2; side -= 1      # 1 bid, 0 ask -> +1, -1, in place
     messages_here = slice(first_message, first_message + len(rows_in_message))
-    extras = (obf6.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
+    extras = (level_blocks.read_extra(buf, _secs=secs) or {}) if need & {'ts_exch', 'msg'} else {}
     if 'ts_recv' in need: out['ts_recv'] = recv_ns.astype(dtypes['ts_recv'], copy=False)
     if 'ts_exch' in need:
         if meta['exch_rem'] or exch_us_per_row is None:
@@ -394,7 +394,7 @@ SEEK_KINDS = 'iu'      # time columns a seek table can search (signed or unsigne
 
 def _read_part(buf, columns, start, end, rows):
     """read() with start/end/rows: the indexed itch path when the file has one, else a whole read cut afterwards"""
-    secs = obf6.sections(buf); meta = _meta_of(secs)
+    secs = level_blocks.sections(buf); meta = _meta_of(secs)
     known = meta is not None and isinstance(meta, dict) and meta.get('schema') == SCHEMA and meta.get('layout') in (*TIME_COLUMN, 'columns')
     if not known: return _read(buf, columns)      # gives the usual error
     tcol = TIME_COLUMN.get(meta['layout'])
@@ -522,7 +522,7 @@ def write(df, path=None, layout='auto', coder=None, index=False):
     meta.update(schema=SCHEMA, rows=n, order=names, extra=kinds)
     secs = [(b'COLS', _pack_generic(ints))] if ints else []
     extra = meta.pop('_secs', []); ms = _meta_section(meta)      # ORCK or ORSK: the codec's checkpoints
-    if meta['layout'] in ('levels', 'snapshots'): out = body + b''.join(obf6._section(t, p) for t, p in secs) + obf6._section(*ms)
+    if meta['layout'] in ('levels', 'snapshots'): out = body + b''.join(level_blocks._section(t, p) for t, p in secs) + level_blocks._section(*ms)
     elif meta['layout'] == 'itch': out = _container([(b'ORDC', body)] + extra + secs + [ms])
     else: out = _container(secs + [ms])
     _check_back(out, c, names, meta['layout'], dict(extra).get(b'ORSK'))
@@ -548,7 +548,7 @@ def _check_back(out, c, names, layout, checkpoints=None):
         else: back = read(out)
         for k in names: same(k, np.asarray(c[k]), back[k])
         return
-    secs = obf6.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in obf6._index(out, True)[0]]
+    secs = level_blocks.sections(out); meta = _meta_of(secs); starts = [t for t, _, _, _ in level_blocks._index(out, True)[0]]
     core = [k for k in names if k in LEVELS]; r0 = m0 = 0
     for i, t in enumerate(starts):
         b = _read_levels(out, meta, None, secs, (t, starts[i + 1] if i + 1 < len(starts) else None, m0)); m0 += b.pop('_msgs')
@@ -613,7 +613,7 @@ def read(src, columns=None, start=None, end=None, rows=None):
 
 def _read(buf, columns, check=False):
     """check: also check every replay checkpoint of an itch file with an index against the replay (write's read-back check)"""
-    secs, later = obf6.sections_later(buf, True, (b'ORDC',))      # an index file's reader checks the streams' checksum beside decoding
+    secs, later = level_blocks.sections_later(buf, True, (b'ORDC',))      # an index file's reader checks the streams' checksum beside decoding
     try:
         return _read_secs(buf, secs, later, columns, check)
     finally:
@@ -721,7 +721,7 @@ def schema(src):
     {'ts_recv': 'int64', 'ts_exch': 'int64', 'msg': 'int64', 'side': 'int64', 'price': 'float64', 'size': 'float64'}
     """
     buf = src if isinstance(src, (bytes, bytearray, memoryview)) else open(src, 'rb').read()
-    meta = _meta_of(obf6.sections(buf))
+    meta = _meta_of(level_blocks.sections(buf))
     if meta is None: raise ValueError('not a DataFrame file (written by carnet.write): no description section')
     dt = dict(meta.get('dtypes', {}))
     for k, (d, kd, t) in meta['extra'].items(): dt[k] = t

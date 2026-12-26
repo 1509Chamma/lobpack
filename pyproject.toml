@@ -29,7 +29,7 @@ carnet = "carnet.__main__:cli"
 packages = ["carnet", "carnet.venues", "carnet.legacy", "carnet.experimental", "carnet.benchmarks", "carnet.tests"]
 
 [tool.setuptools.package-data]
-"carnet" = ["obf6.c", "portable.h"]
+"carnet" = ["level_blocks.c", "portable.h"]
 "carnet.experimental" = ["ordc.c"]
 "carnet.benchmarks" = ["_itch.c", "default.toml"]
 "carnet.tests" = ["*.obf6", "*.npz", "*.npy", "*.jsonl", "golden/*"]

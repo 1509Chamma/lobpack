@@ -48,7 +48,7 @@ def duckdb_shm():
     def r(b):
         key = hashlib.sha1(b).hexdigest()
         if key not in cache:
-            p = f'/dev/shm/obfbench_{key}.duckdb'; open(p, 'wb').write(b); cache[key] = p
+            p = f'/dev/shm/carnetbench_{key}.duckdb'; open(p, 'wb').write(b); cache[key] = p
         con = duckdb.connect(cache[key], read_only=True, config={'threads': 1})
         names = [x[0] for x in con.execute("SELECT table_name FROM information_schema.tables").fetchall()]
         res = {n: {c: np.asarray(v) for c, v in con.execute(f'SELECT * FROM "{n}" ORDER BY rowid').fetchnumpy().items()} for n in names}
@@ -62,7 +62,7 @@ def time_decode(name, fmts, n=int(os.environ.get('RUNS', 20))):
     rows = len(t['rows']['price']) if model == 'levels' else len(t['events']['price'])
     out = {}; prep = {}
     for f in fmts:
-        w, r = EXTRA[f]() if f in EXTRA else {'ours-obf6': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}[f]() if f in ('ours-obf6', 'ours-ordc-c', 'ours-itch-frames', 'ours-frames') else h.ours_noverify() if f == 'ours-obf6-noverify' else h.RIVALS[f]
+        w, r = EXTRA[f]() if f in EXTRA else {'ours-level-blocks': h.ours, 'ours-ordc-c': h.ours_ordc_c, 'ours-itch-frames': h.ours_itch_frames, 'ours-frames': h.ours_frames}[f]() if f in ('ours-level-blocks', 'ours-ordc-c', 'ours-itch-frames', 'ours-frames') else h.ours_noverify() if f == 'ours-level-blocks-noverify' else h.RIVALS[f]
         b = w(t); got = r(b); bad = [f'{k}.{c}' for k in t for c in h.same(t[k], got[k])]
         if bad: out[f] = dict(error='not exact: ' + ','.join(bad)); continue
         for _ in range(3): r(b)

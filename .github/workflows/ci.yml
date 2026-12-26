@@ -54,7 +54,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         shell: bash
         run: |
-          libs=$(python -c "import glob, os, carnet; d = os.path.dirname(carnet.__file__); print(' '.join(glob.glob(d + '/_libobf6.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
+          libs=$(python -c "import glob, os, carnet; d = os.path.dirname(carnet.__file__); print(' '.join(glob.glob(d + '/_liblevel_blocks.*.so') + glob.glob(d + '/experimental/_libordc.*.so')))")
           test -n "$libs"
           for f in $libs; do
             if objdump -d "$f" | grep -q ymm; then echo "$f has AVX code in the baseline build"; exit 1; fi

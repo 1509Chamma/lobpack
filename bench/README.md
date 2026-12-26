@@ -22,7 +22,7 @@ python cold.py itch:6449 ours-ordc-c,pcodec-l12,arrow-lz4 10                    
 python cold.py itch:6449 ours-ordc-c,pcodec-l12,arrow-lz4 5 100                   # cold reads paced to a simulated 100 MB/s
 ```
 
-The data folder can live anywhere: set `OBF_BENCH_DATA=/path/to/data`.
+The data folder can live anywhere: set `CARNET_BENCH_DATA=/path/to/data`.
 
 **Caution on stock choice:** the locate codes above are for that day's file only. For another day, take them from `counts.tsv` using the same rule.
 
@@ -41,9 +41,9 @@ The held-out Coinbase, Bybit and Kraken hours (`data/held/*.zst`) are the mainta
 
 For price-level tables the paper reports `ours-frames`: the content written as one flat table through
 `carnet.write` (as users write it), which stores prices and sizes in their smallest common unit. The older
-`ours-obf6` adapter calls the codec directly without that step; on Bybit BTC (prices in steps of 10 in the
+`ours-level-blocks` adapter calls the codec directly without that step; on Bybit BTC (prices in steps of 10 in the
 stored column) it is about 1.9 bits a row larger, elsewhere within 0.003. Rerun with
-`ONLY=ours-frames,ours-obf6,pcodec-l12 python3 harness.py <hours>`; results/r46_frames.txt has the run.
+`ONLY=ours-frames,ours-level-blocks,pcodec-l12 python3 harness.py <hours>`; results/r46_frames.txt has the run.
 For ITCH tables the paper reports `ours-itch-frames` (whole files from `carnet.write(layout='itch')`, header included,
 about 380 bytes of it fixed). Vortex (`vortex-data`) and DuckDB's own database file run at their defaults if those
 packages are installed (`pip install vortex-data duckdb`); results/r49_levels.txt and r49_itch.txt have the run.

@@ -1,15 +1,15 @@
 """Kraken level3 (per-order) recordings (JSON lines, one {"recv_ns":..,"msg":{..}} per line) <-> one file, byte for byte.
 pack(text) -> file bytes;  unpack(file bytes) -> the recording's text again.
-This is not the price-level format of obf6: the file is an OBF6 container with no blocks and its own section, KL31.
+This is not the price-level format of level_blocks: the file has no blocks and its own section, KL31.
 What it does: an order id is written once (10 bytes; it is random) and later events name the order by how many events ago it
 was last seen; a price, quantity or timestamp that equals what is known about the order costs a flag; and the per-message CRC32
 is recomputed from the order book the reader keeps (from the first snapshot line on) and stored only where that fails."""
 import re, json, struct, zlib, bisect, base64, calendar, time, numpy as np, zstandard as zs
 try:
-    from .. import obf6
+    from .. import level_blocks
 except ImportError:            # run from inside the folder, not as the installed package
-    import obf6
-L, p_, l_ = obf6.L, obf6.p_, obf6.l_
+    import level_blocks
+L, p_, l_ = level_blocks.L, level_blocks.p_, level_blocks.l_
 _TS=rb'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{9})Z'
 _UPD=re.compile(rb'\{"recv_ns":(\d{1,19}),"msg":\{"channel":"level3","type":"update","data":\[\{"checksum":(\d{1,10}),"symbol":"([^"\\]+)","timestamp":"'+_TS+rb'","bids":\[(.*)\],"asks":\[(.*)\]\}\]\}\}\n\Z')
 _SNAP=re.compile(rb'\{"recv_ns":(\d{1,19}),"msg":\{"channel":"level3","type":"snapshot","data": \[\{"symbol":"([^"\\]+)","checksum":(\d{1,10}),"timestamp":"'+_TS+rb'","bids":\[(.*)\],"asks":\[(.*)\]\}\]\}\}\n\Z')
@@ -159,7 +159,7 @@ def _enc(v):
         u=v+np.uint64(1);b=_bitlen(u);nraw=np.maximum(b-2,0);sub=np.where(b>=2,(u>>nraw.astype(np.uint64))&np.uint64(3),u-(np.uint64(1)<<b.astype(np.uint64))).astype(np.int64)
         bits,tot=_putbits(u&((np.uint64(1)<<nraw.astype(np.uint64))-np.uint64(1)),nraw);c=b'\2'+_hb((4*b+sub).astype(np.uint8).tobytes())+struct.pack('<Q',tot)+bits[:(tot+7)//8]
         if len(c)<len(a): a=c
-    s=obf6.block_times.cheapest_split(v.astype(np.int64)).low_bits if int(v.max())<2**62 else 20;hi=v>>np.uint64(s);rb=np.zeros(n*8+64,np.uint8);rn=L.packw(p_(np.ascontiguousarray(v&np.uint64((1<<s)-1))),l_(n),s,p_(rb))
+    s=level_blocks.block_times.cheapest_split(v.astype(np.int64)).low_bits if int(v.max())<2**62 else 20;hi=v>>np.uint64(s);rb=np.zeros(n*8+64,np.uint8);rn=L.packw(p_(np.ascontiguousarray(v&np.uint64((1<<s)-1))),l_(n),s,p_(rb))
     b=b'\1'+struct.pack('<BI',s,rn)+_hb(np.minimum(hi,255).astype(np.uint8).tobytes())+_hb(_var(hi[hi>=255].tolist()))+rb[:rn].tobytes()
     return struct.pack('<I',n)+(a if len(a)<=len(b) else b)
 def _dec(b,o):
@@ -184,7 +184,7 @@ _zz=lambda v:(np.asarray(v,np.int64)<<1)^(np.asarray(v,np.int64)>>63)
 _uz=lambda z:(z>>np.uint64(1)).astype(np.int64)^-(z&np.uint64(1)).astype(np.int64)
 def _book_section(orders):
     nb=sum(1 for o in orders if o[0]);ids=base64.b32decode(b''.join(o[1] for o in orders)) if orders else b'';pr=np.array([o[2] for o in orders],np.int64);t=np.array([o[4] for o in orders],np.int64);t0=int(t.max()) if len(t) else 0
-    return obf6._section(b'KLB1',struct.pack('<IIq',len(orders),nb,t0)+ids+_enc(_zz(np.diff(pr,prepend=0)))+_enc([o[3] for o in orders])+_enc(t0-t))
+    return level_blocks._section(b'KLB1',struct.pack('<IIq',len(orders),nb,t0)+ids+_enc(_zz(np.diff(pr,prepend=0)))+_enc([o[3] for o in orders])+_enc(t0-t))
 def _book_read(s):
     n,nb,t0=struct.unpack_from('<IIq',s,0);o=16;ids=base64.b32encode(bytes(s[o:o+10*n]));o+=10*n;pr,o=_dec(s,o);q,o=_dec(s,o);t,o=_dec(s,o)
     if len(pr)!=n or len(q)!=n or len(t)!=n or len(ids)!=16*n or nb>n: raise ValueError('damaged section')
@@ -212,7 +212,7 @@ def pack(text,after=None):
     R=[];MT=[];SH=[];TY=[];NB=[];NA=[];CF=[];CX=[];code=[];ids=[];age=[];pr=[];qt=[];tx=[];hbr=[];hbl=[];other=[];opos=[]
     seen={};nev=0;lastp=[0,0];book=_Book(depth);synced=False;start=[]
     if after is not None:
-        ma=json.loads(obf6.sections(after)[b'META']);end=_unpack(after,_book=True)
+        ma=json.loads(level_blocks.sections(after)[b'META']);end=_unpack(after,_book=True)
         if end is not None and (ma['symbol'],ma['price_decimals'],ma['size_decimals'])==(sym.decode(),dp,dq):
             start=end.orders();book=_Book(ma['depth']);depth=ma['depth'];synced=True
             for isbid,oid,p_,q_,t_ in start: book.apply(isbid,0,oid,p_,q_,t_);seen[oid]=(nev,p_,q_,t_);nev+=1
@@ -257,10 +257,10 @@ def pack(text,after=None):
     if cols[14] is None: raise ValueError('heartbeat times go backwards')
     names=['times','shape','type','n_bids','n_asks','checksum_stored','checksums','event_code','new_ids','age','price','qty_ref','qty','old_timestamps','heartbeat_recv','heartbeat_line']
     meta=dict(venue='kraken',channel='level3',symbol=sym.decode(),price_decimals=dp,size_decimals=dq,depth=depth,lines=len(lines),other_lines=len(other),messages=len(R),events=nev-len(start),start_book_orders=len(start),checksums_stored=len(CX),bytes={k:len(c) for k,c in zip(names,cols)})
-    head=b'OBF6'+struct.pack('<I',0);out=head+struct.pack('<Q',obf6._xxh(head))+obf6._section(b'KL32',struct.pack('<I',len(cols))+b''.join(struct.pack('<I',len(c)) for c in cols)+b''.join(cols))+(_book_section(start) if start else b'')+obf6._section(b'META',json.dumps(meta,sort_keys=True).encode())+obf6.lines_section(opos,other)
+    head=level_blocks.FILE_MARKER+struct.pack('<I',0);out=head+struct.pack('<Q',level_blocks._xxh(head))+level_blocks._section(b'KL32',struct.pack('<I',len(cols))+b''.join(struct.pack('<I',len(c)) for c in cols)+b''.join(cols))+(_book_section(start) if start else b'')+level_blocks._section(b'META',json.dumps(meta,sort_keys=True).encode())+level_blocks.lines_section(opos,other)
     if unpack(out)!=text: raise ValueError('internal error: the packed file does not give the recording back')
     return out
-def meta(buf): return json.loads(obf6.sections(buf)[b'META'])
+def meta(buf): return json.loads(level_blocks.sections(buf)[b'META'])
 def read(buf):
     """The events as arrays, without making text (for analysis). Per message: recv_ns, ts_ns, is_snapshot, first_event.
     Per event: msg (its message), is_bid, kind (0 add, 1 delete, 2 modify, 3 entry of a snapshot), order (0, 1, 2 ... in the order
@@ -313,7 +313,7 @@ def unpack(buf,*a,**k):
     except Exception as e: raise ValueError('damaged file (%s)'%type(e).__name__) from e
 def _columns(buf):
     """every stored column of a Kraken file, decoded"""
-    sec=obf6.sections(buf);mt=json.loads(sec[b'META']);v2=b'KL32' in sec;s=sec[b'KL32' if v2 else b'KL31'];k=struct.unpack_from('<I',s,0)[0]
+    sec=level_blocks.sections(buf);mt=json.loads(sec[b'META']);v2=b'KL32' in sec;s=sec[b'KL32' if v2 else b'KL31'];k=struct.unpack_from('<I',s,0)[0]
     if k!=(16 if v2 else 15) or 4+4*k>len(s): raise ValueError('damaged section')
     lens=struct.unpack_from('<%dI'%k,s,4);o=4+4*k;C=[]
     for ln in lens: C.append(s[o:o+ln]);o+=ln
@@ -324,7 +324,7 @@ def _columns(buf):
     else: MT=np.cumsum(c1);lat=c2 if choice==1 else np.cumsum(c2);R=MT+lat
     SH=_unhb(C[1],0)[0];TY=_dec(C[2],0)[0].tolist();NB=_dec(C[3],0)[0].tolist();NA=_dec(C[4],0)[0].tolist();CF=_unhb(C[5],0)[0];CX=np.frombuffer(C[6][4:],'<u4').tolist();code=_unhb(C[7],0)[0]
     nid=struct.unpack_from('<I',C[8],0)[0];idtxt=base64.b32encode(C[8][4:4+nid]);age=_dec(C[9],0)[0].tolist();pr=_uz(_dec(C[10],0)[0]).tolist();qt=_dec(C[12],0)[0].tolist();qt=_mtf_dec(_dec(C[11],0)[0].tolist(),qt) if C[11] is not None else qt;tx=_uz(_dec(C[13],0)[0]).tolist()
-    hbr=np.cumsum(_dec(C[14],0)[0].astype(np.int64)).tolist();hbl=np.cumsum(_dec(C[15],0)[0].astype(np.int64)).tolist();opos,other=obf6.read_lines(buf)
+    hbr=np.cumsum(_dec(C[14],0)[0].astype(np.int64)).tolist();hbl=np.cumsum(_dec(C[15],0)[0].astype(np.int64)).tolist();opos,other=level_blocks.read_lines(buf)
     if len(SH)!=M or len(CF)!=M: raise ValueError('damaged section')
     return sec,mt,M,R,MT,SH,TY,NB,NA,CF,CX,code,idtxt,age,pr,qt,tx,hbr,hbl,opos,other
 def _unpack(buf,_book=False):

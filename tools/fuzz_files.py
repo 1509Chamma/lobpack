@@ -3,7 +3,7 @@ raise ValueError, never crash.
 Run it under a build with AddressSanitizer (see .github/workflows/ci.yml) to catch invalid memory access as well."""
 import argparse, os, random, struct, numpy as np
 import carnet
-from carnet import obf6
+from carnet import level_blocks
 from carnet.fileinfo import describe
 
 def samples():
@@ -75,10 +75,10 @@ def damage_and_reseal(buf, r, tag=None):
         if r.random() < 0.7: b[j] ^= 1 << r.randrange(8)
         else: b[j] = r.randrange(256)
     if kind == 'block':
-        struct.pack_into('<Q', b, 8 + 32 * i + 24, obf6._xxh(bytes(b[s:e])))
-        struct.pack_into('<Q', b, hl, obf6._xxh(bytes(b[:hl])))
+        struct.pack_into('<Q', b, 8 + 32 * i + 24, level_blocks._xxh(bytes(b[s:e])))
+        struct.pack_into('<Q', b, hl, level_blocks._xxh(bytes(b[:hl])))
     else:
-        struct.pack_into('<Q', b, e, obf6._xxh(bytes(b[i:e])))
+        struct.pack_into('<Q', b, e, level_blocks._xxh(bytes(b[i:e])))
     return bytes(b)
 
 def _read(b, r):

@@ -8,13 +8,13 @@ prices that come back, far-away prices and the recency with which orders are can
 Usage::
 
     python -m carnet.tests.make_samples OUT_DIR                  # the text and array samples, from the seed below
-    python -m carnet.tests.make_samples OUT_DIR --old KL31 OBF018 OBF023 CARNET028 ORDERS_SEEK
+    python -m carnet.tests.make_samples OUT_DIR --old KL31 OBF018 OBF023 LOBPACK028 ORDERS_SEEK
                                                                  # also the files written by earlier versions
 
 The second form rewrites the files that stand for what earlier versions wrote. It needs those versions' source trees, each
 with its C library built next to its Python: the Kraken converter from before obf 0.18.0 (its kraken.py and obf6.py in one
-folder, the version that wrote section KL31), obf 0.18.0, obf 0.23.0, carnet 0.28.0 and the feat/orders-seek branch of
-carnet 0.29.0 (per-order index version 1). `OLD_FILES` lists what each one writes and how.
+folder, the version that wrote section KL31), obf 0.18.0, obf 0.23.0, lobpack 0.28.0 and the feat/orders-seek branch of
+lobpack 0.29.0 (per-order index version 1). `OLD_FILES` lists what each one writes and how.
 """
 import base64, calendar, os, sys, time, zlib
 import numpy as np
@@ -341,7 +341,7 @@ def itch(rng, n=3000):
                 if not s_[2]: kill(o)
     return np.array(ev[:n], dtype=ITCH_DTYPE)
 
-# ---- arrays for the low-level price-level writer (obf6.write)
+# ---- arrays for the low-level price-level writer (level_blocks.write)
 
 def _sorted_rows(rows):
     """feed-order rows of one message -> (bids best first, asks best first, each row's place in the feed's listing)"""
@@ -349,7 +349,7 @@ def _sorted_rows(rows):
     return [rows[i] for i in idx], idx
 
 def feed_arrays(rng, n=2000):
-    """a Coinbase-like stream for obf6.write with feed order and heartbeats: the arrays write() takes, the feed order, and what
+    """a Coinbase-like stream for level_blocks.write with feed order and heartbeats: the arrays write() takes, the feed order, and what
     the tests expect back (rows in the feed's own order)"""
     book = _Levels(rng, mid=3_051_000, depth=300, size_median=0.4, size_unit=1e-8)
     T, ex, nb, na, P, q, order, fb, fp, fq = [], [], [], [], [], [], [], [], [], []

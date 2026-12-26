@@ -1,10 +1,10 @@
-# Builds the C parts (obf6.c, experimental/ordc.c and the benchmark's ITCH reader) as plain shared libraries that the Python
+# Builds the C parts (level_blocks.c, experimental/ordc.c and the benchmark's ITCH reader) as plain shared libraries that the Python
 # code loads with ctypes. The compiler flags depend on the compiler and on who the build is for:
 #   GCC or Clang (Linux, macOS)  -O3. On x86-64 also -march=x86-64: baseline x86-64, without AVX2 or BMI2, so the library runs
 #                                on any 64-bit PC; on ARM (Apple silicon, Graviton) it targets baseline ARMv8.
 #   MSVC (Windows)               /O2 /std:c11.
 #   x86-64 also gets a second    each codec is built a second time for x86-64-v3 processors (AVX2, BMI1, BMI2, LZCNT, POPCNT:
-#   copy of each codec           Intel from 2013, AMD from 2015) as _libobf6_x86v3 and _libordc_x86v3. carnet/_cpu.py asks the
+#   copy of each codec           Intel from 2013, AMD from 2015) as _liblevel_blocks_x86v3 and _libordc_x86v3. carnet/_cpu.py asks the
 #                                processor at import which copy it can run and loads that one, so a wheel is portable and fast
 #                                (docs/decisions/0007-runtime-cpu-dispatch.md). CARNET_CPU=baseline at run time forces the first.
 #   CARNET_NATIVE=1             one library per C file, built with -march=native (-mcpu=native on ARM, /arch:AVX2 with MSVC)
@@ -17,13 +17,13 @@ import os, platform, shlex, sys
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext
 
-# The kind of each library, which it reports through obf6_build() and ordc_build() (carnet/_cpu.py BUILD_KINDS).
+# The kind of each library, which it reports through carnet_build() and ordc_build() (carnet/_cpu.py BUILD_KINDS).
 BASELINE, X86V3, NATIVE = 0, 1, 2
 # The C libraries: (module name, source file, whether it gets an x86-64-v3 copy). The ITCH reader only parses bytes.
-LIBRARIES = [("carnet._libobf6", "carnet/obf6.c", True),
+LIBRARIES = [("carnet._liblevel_blocks", "carnet/level_blocks.c", True),
              ("carnet.experimental._libordc", "carnet/experimental/ordc.c", True),
              ("carnet.benchmarks._libitch", "carnet/benchmarks/_itch.c", False)]
-V3_SUFFIX = "_x86v3"                              # the x86-64-v3 copy of _libobf6 is _libobf6_x86v3
+V3_SUFFIX = "_x86v3"                              # the x86-64-v3 copy of _liblevel_blocks is _liblevel_blocks_x86v3
 DEPENDS = ["carnet/portable.h"]                  # rebuild every library when the portability header changes
 GNU_OPT, MSVC_OPT = ["-O3"], ["/O2", "/std:c11"]  # optimisation flags of every build
 # Both x86-64 copies name their target first: setup.py's flags come after the ones Python was built with (and any CFLAGS),

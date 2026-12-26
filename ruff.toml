@@ -41,7 +41,7 @@ convention = "numpy"
 "carnet/legacy/kraken.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
 "carnet/legacy/kraken_r65.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
 "carnet/lob.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"carnet/obf6.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
+"carnet/level_blocks.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
 "carnet/snapshots.py" = ["E70", "E501", "E731", "N", "D"]
 "carnet/tests/make_samples.py" = ["E70", "E501", "E731", "C901", "N", "I"]
 "carnet/tests/test_all.py" = ["E70", "E501", "E731", "C901", "N", "I"]
@@ -81,7 +81,7 @@ exclude = [
     "carnet/legacy/kraken.py",
     "carnet/legacy/kraken_r65.py",
     "carnet/lob.py",
-    "carnet/obf6.py",
+    "carnet/level_blocks.py",
     "carnet/snapshots.py",
     "carnet/tests/make_samples.py",
     "carnet/tests/test_all.py",

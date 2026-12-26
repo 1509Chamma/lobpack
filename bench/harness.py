@@ -15,10 +15,10 @@ import sys, io, hashlib, json, os
 import numpy as np, zstandard as zs, pyarrow as pa, pyarrow.parquet as pq, pyarrow.ipc as ipc
 from pcodec import standalone, ChunkConfig
 import carnet
-from carnet import obf6
+from carnet import level_blocks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.environ.get('OBF_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
+DATA = os.environ.get('CARNET_BENCH_DATA', os.path.join(HERE, 'data'))      # held/ (own recordings) and itch/ev/ (see README.md)
 H = os.path.join(DATA, 'held')
 
 BUILD_VARS = ('CARNET_CPU', 'CARNET_NATIVE', 'CARNET_CFLAGS')      # the environment that decides which C code runs
@@ -152,16 +152,16 @@ def rowmajor_zstd(level):
     return w, r
 
 def ours(refs=False):
-    """OBF6 array path for price-level tables (exchange time stored in microseconds, so it must be a whole number of us).
+    """Array path for price-level tables (exchange time stored in microseconds, so it must be a whole number of us).
     refs='best' writes the file both ways and keeps the smaller (the file records which); this doubles the write time."""
     def w(t):
         m, r = t['messages'], t['rows']; ex = m['exch_ns']
         if (ex % 1000).any(): raise ValueError('exchange time is not a whole number of microseconds')
         a = (m['recv_ns'], ex // 1000, m['n_bids'].astype(np.uint32), m['n_asks'].astype(np.uint32), r['price'], r['size'])
-        if refs == 'best': return min((obf6.write(*a, refs=x) for x in (False, True)), key=len)
-        return obf6.write(*a, refs=refs)
+        if refs == 'best': return min((level_blocks.write(*a, refs=x) for x in (False, True)), key=len)
+        return level_blocks.write(*a, refs=refs)
     def r(b):
-        d = obf6.read(b, flat=False)
+        d = level_blocks.read(b, flat=False)
         return {'messages': dict(recv_ns=d['recv_ns'], exch_ns=np.asarray(d['exch_us'], np.int64) * 1000, n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64)),
                 'rows': dict(price=d['price'], size=d['size'])}
     return w, r
@@ -169,7 +169,7 @@ def ours(refs=False):
 def ours_noverify():
     w, _ = ours()
     def r(b):
-        d = obf6.read(b, flat=False, verify=False)
+        d = level_blocks.read(b, flat=False, verify=False)
         return {'messages': dict(recv_ns=d['recv_ns'], exch_ns=np.asarray(d['exch_us'], np.int64) * 1000, n_bids=d['n_bids'].astype(np.int64), n_asks=d['n_asks'].astype(np.int64)),
                 'rows': dict(price=d['price'], size=d['size'])}
     return w, r
@@ -206,18 +206,18 @@ def ours_ordc_c():
 def ours_frames():
     """this format as users write it: the two-table content as one flat levels frame through carnet.write
     (ts_recv, ts_exch, msg, side, price, size; one row per level, msg = message number). carnet.write divides prices
-    and sizes by their common unit, which the ours-obf6 adapter does not. A message with no rows has no frame row,
+    and sizes by their common unit, which the ours-level-blocks adapter does not. A message with no rows has no frame row,
     so such messages cannot be stored this way (the adapter refuses them rather than lose them)."""
-    import carnet as _obf
+    import carnet as _carnet
     def w(t):
         m, r = t['messages'], t['rows']; per = (m['n_bids'] + m['n_asks']).astype(np.int64)
         if (per == 0).any(): raise ValueError('a message with no rows cannot be a frame row')
         side = np.repeat(np.tile(np.array([1, -1], np.int8), len(per)), np.column_stack([m['n_bids'], m['n_asks']]).ravel())
         df = dict(ts_recv=np.repeat(m['recv_ns'], per), ts_exch=np.repeat(m['exch_ns'], per), msg=np.repeat(np.arange(len(per), dtype=np.int64), per),
                   side=side, price=r['price'], size=r['size'])
-        return _obf.write(df, layout='levels')
+        return _carnet.write(df, layout='levels')
     def r(b):
-        f = _obf.read(b); msg = f['msg']; new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); grp = np.cumsum(new) - 1
+        f = _carnet.read(b); msg = f['msg']; new = np.r_[True, msg[1:] != msg[:-1]]; st = np.flatnonzero(new); grp = np.cumsum(new) - 1
         isb = f['side'] == 1; nb = np.bincount(grp, weights=isb, minlength=len(st)).astype(np.int64); na = np.bincount(grp, minlength=len(st)).astype(np.int64) - nb
         return {'messages': dict(recv_ns=f['ts_recv'][st], exch_ns=f['ts_exch'][st], n_bids=nb, n_asks=na), 'rows': dict(price=f['price'], size=f['size'])}
     return w, r
@@ -259,9 +259,9 @@ def duckdb_file():
 
 def ours_itch_frames():
     """per-order ITCH table as users write it: carnet.write(layout='itch') (layout version 2, experimental)"""
-    import carnet as _obf
-    def w(t): return _obf.write(t['events'], layout='itch')
-    def r(b): return {'events': _obf.read(b)}
+    import carnet as _carnet
+    def w(t): return _carnet.write(t['events'], layout='itch')
+    def r(b): return {'events': _carnet.read(b)}
     return w, r
 
 RIVALS = {}
@@ -286,7 +286,7 @@ def check(name):
     nrows = len(t['rows']['price']) if model == 'levels' else len(t['events']['price'])
     res = {}
     cand = dict(RIVALS)
-    if model == 'levels': cand['ours-obf6'] = ours(); cand['ours-obf6-bestrefs'] = ours('best'); cand['ours-frames'] = ours_frames()
+    if model == 'levels': cand['ours-level-blocks'] = ours(); cand['ours-level-blocks-bestrefs'] = ours('best'); cand['ours-frames'] = ours_frames()
     if name.startswith('itch:'): cand['ours-ordc'] = ours_ordc(); cand['ours-ordc-c'] = ours_ordc_c(); cand['ours-itch-frames'] = ours_itch_frames()
     only = os.environ.get('ONLY')
     if only: cand = {k: v for k, v in cand.items() if k in only.split(',')}

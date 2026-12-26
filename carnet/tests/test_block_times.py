@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import carnet
-from carnet import block_times, obf6
+from carnet import block_times, level_blocks
 
 HOUR = 3600 * 10**9  # nanoseconds
 START = 10**18
@@ -39,7 +39,7 @@ def times_after_one_block(recv_ns, exch_us):
     """Write all messages into one block, however long, and read their times back."""
     n = len(recv_ns)
     one_each = np.ones(n, np.int64)
-    file = obf6.write(
+    file = level_blocks.write(
         recv_ns,
         exch_us,
         one_each,
@@ -48,7 +48,7 @@ def times_after_one_block(recv_ns, exch_us):
         np.ones(2 * n, np.int64),
         chunk_s=10**6,
     )
-    back = obf6.read(file, flat=False)
+    back = level_blocks.read(file, flat=False)
     return back['recv_ns'], back['exch_us']
 
 

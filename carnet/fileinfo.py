@@ -1,6 +1,6 @@
 """Describe a carnet file without decoding its data: the lines `carnet info` prints.
 
-Two kinds of file share the OBF6 container (docs/SPEC.md): DataFrame files written by `carnet.write` (schema ``frame1``, any
+Two kinds of file share one container (docs/SPEC.md): DataFrame files written by `carnet.write` (schema ``frame1``, any
 layout) and whole recordings written by `carnet.pack` (schema ``lob1``). `describe` tells them apart by their description
 section and reports, for either kind, the price-level blocks (read from their headers, after checking each block's checksum)
 and the bytes taken by the header, the blocks and every tagged section.
@@ -18,9 +18,9 @@ import struct
 import time
 from typing import NamedTuple
 
-from . import frames, lob, obf6
+from . import frames, level_blocks, lob
 
-# Where the fields `describe` needs sit in an OBF6 block header (docs/SPEC.md section 3): "OBB6", then six i64 fields
+# Where the fields `describe` needs sit in a price-level block's header (docs/SPEC.md section 3): "OBB6", then six i64 fields
 # (messages first), the u32 stream count and the u32 flags.
 BLOCK_MESSAGES_AT = 4
 BLOCK_FLAGS_AT = 4 + 6 * 8 + 4
@@ -78,10 +78,10 @@ def _thousands(x):
 
 def _blocks(buf):
     """Every block's index entry and header fields, after checking the block's checksum (no data is decoded)."""
-    entries, at, _ = obf6._index(buf)
+    entries, at, _ = level_blocks._index(buf)
     out = []
     for i, (first_ns, nbytes, rows, checksum) in enumerate(entries):
-        if obf6._xxh(buf[at:at + nbytes]) != checksum: raise ValueError('damaged file: block %d fails its checksum' % i)
+        if level_blocks._xxh(buf[at:at + nbytes]) != checksum: raise ValueError('damaged file: block %d fails its checksum' % i)
         messages, = struct.unpack_from('<q', buf, at + BLOCK_MESSAGES_AT)
         flags, = struct.unpack_from('<I', buf, at + BLOCK_FLAGS_AT)
         out.append(_Block(first_ns, nbytes, rows, messages, flags))
@@ -91,7 +91,7 @@ def _blocks(buf):
 
 def _section_sizes(buf):
     """(tag, bytes including its framing) of every tagged section after the blocks."""
-    return [(tag, SECTION_FRAMING_BYTES + len(payload)) for tag, payload in obf6.sections(buf).items()]
+    return [(tag, SECTION_FRAMING_BYTES + len(payload)) for tag, payload in level_blocks.sections(buf).items()]
 
 
 def _description(secs):
@@ -111,7 +111,7 @@ def _block_lines(buf, blocks):
     refs = sum(1 for b in blocks if b.flags >> REFS_FLAG_BIT & 1)
     step = sum(1 for b in blocks if b.flags >> STEP_FLAG_BIT & 1)
     changes = sum(1 for b in blocks if b.flags >> CHANGES_FLAG_BIT & 1)
-    last = obf6.read(buf, start=blocks[-1].first_ns, flat=False, changes=changes > 0)['recv_ns']   # message times only
+    last = level_blocks.read(buf, start=blocks[-1].first_ns, flat=False, changes=changes > 0)['recv_ns']   # message times only
     end = f' to {_utc(int(last[-1]))}' if len(last) else ''
     out = [f'  price-level blocks: {nblocks} (one per ten minutes of receive time), {_thousands(messages)} messages, '
            f'{_thousands(rows)} rows stored, {_utc(blocks[0].first_ns)}{end}',
@@ -139,7 +139,7 @@ def _byte_lines(header_bytes, blocks, sections):
 def _layout_lines(buf):
     """The block and byte lines every kind of file ends with."""
     blocks = _blocks(buf)
-    header_bytes = obf6._index(buf)[1]
+    header_bytes = level_blocks._index(buf)[1]
     return _block_lines(buf, blocks) + _byte_lines(header_bytes, blocks, _section_sizes(buf))
 
 
@@ -220,8 +220,8 @@ def _describe_recording(buf, meta):
 
 def _describe(buf):
     """`describe` without turning unexpected errors into ValueError."""
-    if bytes(buf[:4]) != b'OBF6': raise ValueError('not a carnet file (it does not start with OBF6)')
-    secs = obf6.sections(buf)
+    if bytes(buf[:4]) != level_blocks.FILE_MARKER: raise ValueError('not a carnet file (it does not start with its marker)')
+    secs = level_blocks.sections(buf)
     kind, meta = _description(secs)
     if kind == 'frame': return _describe_frame(buf, meta, b'MTZ1' in secs)
     return _describe_recording(buf, meta)

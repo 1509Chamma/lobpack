@@ -3,7 +3,7 @@ comes back does not depend on that number."""
 import numpy as np
 import pytest
 import carnet
-from carnet import frames, obf6
+from carnet import frames, level_blocks
 from carnet.tests.test_snapshots import table, walk, kinds
 
 THREAD_COUNTS = ('1', '2', '4', '8', '64')      # 8 threads each get a block of their own; 64 is more than there are blocks
@@ -45,7 +45,7 @@ def assert_same_for_every_thread_count(monkeypatch, buf, c, *args):
 
 def test_levels_blocks_read_the_same_on_every_thread_count(monkeypatch):
     c = levels_table(); b = carnet.write(c, layout='levels')
-    assert len(obf6._index(b, True)[0]) > 8 and b'ORD1' not in obf6.sections(b)
+    assert len(level_blocks._index(b, True)[0]) > 8 and b'ORD1' not in level_blocks.sections(b)
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
@@ -57,7 +57,7 @@ def test_snapshots_blocks_stored_as_changes_read_the_same(monkeypatch):
 
 def test_feed_order_rows_read_the_same(monkeypatch):
     c = shuffled_within_messages(levels_table()); b = carnet.write(c, layout='levels')
-    assert len(obf6._index(b, True)[0]) > 8 and b'ORD1' in obf6.sections(b)
+    assert len(level_blocks._index(b, True)[0]) > 8 and b'ORD1' in level_blocks.sections(b)
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
@@ -68,14 +68,14 @@ def test_a_subset_of_columns_reads_the_same(monkeypatch):
 
 def test_a_single_block_reads_correctly_with_several_threads(monkeypatch):
     c = table(walk(100, 12, 4, seed=5, window=10)); b = carnet.write(c, layout='levels')
-    assert len(obf6._index(b, True)[0]) == 1
+    assert len(level_blocks._index(b, True)[0]) == 1
     assert_same_for_every_thread_count(monkeypatch, b, c)
 
 
 def test_blocks_are_decoded_on_a_pool_only_for_big_files_and_several_threads(monkeypatch):
-    c = levels_table(); b = carnet.write(c, layout='levels'); sizes = []; real = obf6.ThreadPoolExecutor
+    c = levels_table(); b = carnet.write(c, layout='levels'); sizes = []; real = level_blocks.ThreadPoolExecutor
     def pool(n): sizes.append(n); return real(n)
-    monkeypatch.setattr(obf6, 'ThreadPoolExecutor', pool)
+    monkeypatch.setattr(level_blocks, 'ThreadPoolExecutor', pool)
     read_with(monkeypatch, b, '1'); assert sizes == []                                    # one thread allowed
     monkeypatch.setattr(frames, 'LEVELS_THREADS_MIN_ROWS', len(c['price']) + 1)
     read_with(monkeypatch, b, '2'); assert sizes == []                                    # file below the size limit

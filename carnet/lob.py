@@ -17,7 +17,7 @@ mistake in an adapter costs space, never data.
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json, struct, bisect, numpy as np
-from . import obf6
+from . import level_blocks
 from .columns import enc, dec, hb, unhb, zz, uz, mtf_enc, mtf_dec
 
 SCHEMA = 'lob1'
@@ -282,9 +282,9 @@ def _classify(feed, lines, want):
 
 def _col(cols, name, v):
     """store a column as it is or as its running total, whichever packs smaller (the section codes differences of what it is given)"""
-    v = np.asarray(v, np.int64); a = obf6._pack_cols({name: v}, (name,))
+    v = np.asarray(v, np.int64); a = level_blocks._pack_cols({name: v}, (name,))
     if len(v) and np.abs(v).max() < 2**40:
-        c = np.cumsum(v); b = obf6._pack_cols({name: c}, (name,))
+        c = np.cumsum(v); b = level_blocks._pack_cols({name: c}, (name,))
         if len(b) < len(a): cols[name + '~'] = c; return
     cols[name] = v
 
@@ -314,13 +314,13 @@ def _records_back(feed, cols):
 
 def _finish(body, meta, cols, text_pos, text_lines):
     out = body
-    if cols: out += obf6.extra_section(cols)
-    out += obf6._section(b'META', json.dumps(meta, sort_keys=True).encode()) + obf6.lines_section(text_pos, text_lines)
+    if cols: out += level_blocks.extra_section(cols)
+    out += level_blocks._section(b'META', json.dumps(meta, sort_keys=True).encode()) + level_blocks.lines_section(text_pos, text_lines)
     return out
 
 def _empty_container():
-    head = b'OBF6' + struct.pack('<I', 0)
-    return head + struct.pack('<Q', obf6._xxh(head))
+    head = level_blocks.FILE_MARKER + struct.pack('<I', 0)
+    return head + struct.pack('<Q', level_blocks._xxh(head))
 
 # ------------------------------------------------------------------------------------------------ price-level codec
 def _pack_levels(feed, lines):
@@ -345,9 +345,9 @@ def _pack_levels(feed, lines):
     gp = int(np.gcd.reduce(P)) if len(P) else 1; gq = int(np.gcd.reduce(Q[Q > 0])) if (Q > 0).any() else 1
     if len(P) and (P // gp).max() >= 2**30: raise ValueError('prices span too many ticks for this format')
     R = np.array([m.recv_ns for m in msgs], np.int64); EX = np.array([m.exch_ns for m in msgs], np.int64)
-    nb, na, Ps, qs, order = obf6.sort_feed(cnt, S, P // gp, Q // gq)
+    nb, na, Ps, qs, order = level_blocks.sort_feed(cnt, S, P // gp, Q // gq)
     start = np.r_[0, np.cumsum(cnt)][:-1]; ident = bool((order == np.arange(len(P)) - np.repeat(start, cnt)).all())
-    body = obf6.write(R, EX // 1000, nb, na, Ps, qs, refs=feed.refs, order=None if ident else order)
+    body = level_blocks.write(R, EX // 1000, nb, na, Ps, qs, refs=feed.refs, order=None if ident else order)
     cols = {}
     if (EX % 1000).any(): _col(cols, 'exch_ns_rem', EX % 1000)
     for j, f in enumerate(feed.msg_fields): _col(cols, 'msg.' + f, [m.extra[j] for m in msgs])
@@ -357,14 +357,14 @@ def _pack_levels(feed, lines):
     return _finish(body, meta, cols, text_pos, [lines[i] for i in text_pos])
 
 def _levels_arrays(buf, meta):
-    g = obf6.read(buf, flat=False); secs = obf6.sections(buf)
+    g = level_blocks.read(buf, flat=False); secs = level_blocks.sections(buf)
     cnt = g['n_bids'].astype(np.int64) + g['n_asks']
     if b'ORD1' in secs:
-        f = obf6.read(buf, feed_order=True); side = f['side'].astype(bool); P = f['price'].astype(np.int64); Q = f['size']
+        f = level_blocks.read(buf, feed_order=True); side = f['side'].astype(bool); P = f['price'].astype(np.int64); Q = f['size']
     else:
         msg = np.repeat(np.arange(len(cnt)), cnt); side = (np.arange(len(msg)) - np.r_[0, np.cumsum(cnt)][:-1][msg]) < g['n_bids'][msg]
         P = g['price'].astype(np.int64); Q = g['size']
-    x = _cols_back(obf6.read_extra(buf) or {})
+    x = _cols_back(level_blocks.read_extra(buf) or {})
     EX = g['exch_us'] * 1000 + (x['exch_ns_rem'] if 'exch_ns_rem' in x else 0)
     return g, cnt, side, P * meta['price_unit'], Q * meta['size_unit'], EX, x
 
@@ -372,7 +372,7 @@ def _unpack_levels(buf, feed):
     meta = feed.meta; g, cnt, side, P, Q, EX, x = _levels_arrays(buf, meta)
     R = g['recv_ns'].tolist(); EX = EX.tolist(); cnt = cnt.tolist(); side = side.tolist(); P = P.tolist(); Q = Q.tolist()
     extra = [x['msg.' + f].tolist() for f in feed.msg_fields]
-    recs = _records_back(feed, x); tpos, tlines = obf6.read_lines(buf); text = dict(zip(tpos, tlines))
+    recs = _records_back(feed, x); tpos, tlines = level_blocks.read_lines(buf); text = dict(zip(tpos, tlines))
     out = []; m = 0; j = 0
     for i in range(meta['lines']):
         if i in text: out.append(text[i]); continue
@@ -486,7 +486,7 @@ def _pack_orders(feed, lines, after=None):
     seen = {}; nev = 0; lastp = [0, 0]; book = OrderBook(feed); synced = False; start = []
     if after is not None:
         try:
-            ma = json.loads(obf6.sections(after)[b'META'])
+            ma = json.loads(level_blocks.sections(after)[b'META'])
             if ma.get('schema') == SCHEMA and ma.get('venue') == feed.name and all(ma.get(k) == feed.meta.get(k) for k in ('symbol', 'price_decimals', 'size_decimals', 'depth')):
                 end = _unpack_orders(after, REGISTRY[ma['venue']](ma), book_only=True)
                 if end is not None:
@@ -526,10 +526,10 @@ def _pack_orders(feed, lines, after=None):
     qref, qmiss = mtf_enc(qt)
     C = [best, hb(bytes(SH)), enc(TY), enc(NB), enc(NA), hb(bytes(CF)), struct.pack('<I', len(CX)) + np.array(CX, '<u4').tobytes(), hb(bytes(code)),
          struct.pack('<I', len(ids)) + b''.join(ids), enc(age), enc(zz(pr)), enc(qref), enc(qmiss), enc(zz(tx))]
-    body = _empty_container() + obf6._section(b'ORD2', struct.pack('<II', len(C), feed.id_size) + b''.join(struct.pack('<I', len(c)) for c in C) + b''.join(C))
+    body = _empty_container() + level_blocks._section(b'ORD2', struct.pack('<II', len(C), feed.id_size) + b''.join(struct.pack('<I', len(c)) for c in C) + b''.join(C))
     if start:
         sb = np.array([[int(s[0]), s[2], s[3], s[4]] for s in start], np.int64)
-        body += obf6._section(b'OBK1', struct.pack('<I', len(start)) + b''.join(feed.id_to_bytes(s[1]) for s in start)
+        body += level_blocks._section(b'OBK1', struct.pack('<I', len(start)) + b''.join(feed.id_to_bytes(s[1]) for s in start)
                               + enc(sb[:, 0]) + enc(zz(np.diff(sb[:, 1], prepend=0))) + enc(sb[:, 2]) + enc(zz(sb[:, 3].max() - sb[:, 3])) + struct.pack('<q', int(sb[:, 3].max())))
     cols = _records_columns(feed, items)
     text_pos = [i for i, it in enumerate(items) if it is None]
@@ -538,7 +538,7 @@ def _pack_orders(feed, lines, after=None):
     return _finish(body, meta, cols, text_pos, [lines[i] for i in text_pos])
 
 def _orders_columns(buf):
-    sec = obf6.sections(buf); s = sec[b'ORD2']; k, idsz = struct.unpack_from('<II', s, 0)
+    sec = level_blocks.sections(buf); s = sec[b'ORD2']; k, idsz = struct.unpack_from('<II', s, 0)
     if k != len(_COLS) or 8 + 4 * k > len(s): raise ValueError('damaged section')
     lens = struct.unpack_from('<%dI' % k, s, 8); o = 8 + 4 * k; C = []
     for ln in lens: C.append(s[o:o + ln]); o += ln
@@ -602,7 +602,7 @@ def _unpack_orders(buf, feed, book_only=False):
     d, start = _orders_columns(buf); msgs = []
     book = _walk_orders(feed, d, start, (lambda m, om: None) if book_only else (lambda m, om: msgs.append(om)))
     if book_only: return book
-    meta = feed.meta; recs = _records_back(feed, _cols_back(obf6.read_extra(buf) or {})); tpos, tlines = obf6.read_lines(buf); text = dict(zip(tpos, tlines))
+    meta = feed.meta; recs = _records_back(feed, _cols_back(level_blocks.read_extra(buf) or {})); tpos, tlines = level_blocks.read_lines(buf); text = dict(zip(tpos, tlines))
     out = []; m = 0
     for i in range(meta['lines']):
         if i in text: out.append(text[i]); continue
@@ -615,7 +615,7 @@ def _unpack_orders(buf, feed, book_only=False):
 
 # ------------------------------------------------------------------------------------------------ what users call
 def _feed_of(buf):
-    meta = json.loads(obf6.sections(buf)[b'META'])
+    meta = json.loads(level_blocks.sections(buf)[b'META'])
     if meta.get('schema') != SCHEMA: return None, meta
     _ensure_venues()
     cls = REGISTRY.get(meta.get('venue'))
@@ -719,7 +719,7 @@ def meta(buf):
     ValueError
         If `buf` is not a carnet file or is damaged.
     """
-    return json.loads(obf6.sections(buf)[b'META'])
+    return json.loads(level_blocks.sections(buf)[b'META'])
 
 def load(buf, feed_order=False):
     """The numbers in a file written by `pack`, as numpy arrays, for analysis without making text.
@@ -765,13 +765,13 @@ def _load(buf, feed_order):
     feed, meta = _feed_of(buf)
     if feed is None: raise ValueError('a file from before the Feed interface: unpack it and pack it again to load it as arrays')
     out = dict(venue=meta['venue'], model=meta['model'], symbol=meta['symbol'], price_scale=10.0 ** -meta['price_decimals'], size_scale=10.0 ** -meta['size_decimals'])
-    x = _cols_back(obf6.read_extra(buf) or {})
+    x = _cols_back(level_blocks.read_extra(buf) or {})
     out['records'] = {k: {f: x['rec.%s.%s' % (k, f)] for f in ('line',) + tuple(fs)} for k, fs in feed.records.items() if 'rec.%s.line' % k in x}
     if feed.model == 'levels':
         if feed_order:
             g, cnt, side, P, Q, EX, _ = _levels_arrays(buf, meta)
         else:
-            g = obf6.read(buf, flat=False); cnt = g['n_bids'].astype(np.int64) + g['n_asks']; msg = np.repeat(np.arange(len(cnt)), cnt)
+            g = level_blocks.read(buf, flat=False); cnt = g['n_bids'].astype(np.int64) + g['n_asks']; msg = np.repeat(np.arange(len(cnt)), cnt)
             side = (np.arange(len(msg)) - np.r_[0, np.cumsum(cnt)][:-1][msg]) < g['n_bids'][msg]
             P = g['price'].astype(np.int64) * meta['price_unit']; Q = g['size'] * meta['size_unit']; EX = g['exch_us'] * 1000 + (x['exch_ns_rem'] if 'exch_ns_rem' in x else 0)
         out.update(recv_ns=g['recv_ns'], exch_ns=EX, n_bids=g['n_bids'], n_asks=g['n_asks'], side=np.asarray(side, bool), price=P, size=Q,

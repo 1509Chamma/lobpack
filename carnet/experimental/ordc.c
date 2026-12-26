@@ -384,7 +384,7 @@ LP_EXPORT int64_t ws_shift(const uint8_t *hi, int64_t n, const uint8_t *er, int6
 /* ---- one call for a whole per-order section written with the package's own stream coder (version 1 layout, small tables).
    Same parsing and the same checks as carnet/frames.py _read_itch + ordc.dec + legacy/kraken.py _unhb, then the replay straight into
    the caller's seven columns. Returns 0 on success, -1 for a damaged section, -2 where a piece is zstd-compressed or of a kind this
-   path does not handle (the caller then takes the Python path, which gives the same values). hd is the Huffman decoder of libobf6
+   path does not handle (the caller then takes the Python path, which gives the same values). hd is the Huffman decoder of liblevel_blocks
    (huf_dec_n: src must have 64 readable bytes after slen). */
 typedef int64_t (*hufdec_t)(const uint8_t *, int64_t, uint8_t *, int64_t);
 static hufdec_t ZD;      /* zstd pieces: the caller's decoder (Python's zstandard through a callback); returns bytes written or < 0 */

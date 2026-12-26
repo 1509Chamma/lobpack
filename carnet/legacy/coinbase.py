@@ -1,11 +1,11 @@
-"""Coinbase level2 recordings (JSON lines, one {"recv_ns":..,"msg":{..}} per line: l2update and heartbeat) <-> OBF6, byte for byte.
-pack(text) -> file bytes;  unpack(file bytes) -> the recording's text again;  obf6.read(file bytes) -> the book updates as arrays.
+"""Coinbase level2 recordings (JSON lines, one {"recv_ns":..,"msg":{..}} per line: l2update and heartbeat) <-> packed file, byte for byte.
+pack(text) -> file bytes;  unpack(file bytes) -> the recording's text again;  level_blocks.read(file bytes) -> the book updates as arrays.
 The file keeps the feed's own listing order of every message, the heartbeats, and any line of another shape as text."""
 import re, json, time, calendar, numpy as np
 try:
-    from .. import obf6
+    from .. import level_blocks
 except ImportError:            # run from inside the folder, not as the installed package
-    import obf6
+    import level_blocks
 _T=rb'(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)\.(\d{6})Z'
 _L2=re.compile(rb'\{"recv_ns":(\d{1,19}),"msg":\{"type":"l2update","product_id":"([\w-]+)","changes":\[(.*)\],"time":"'+_T+rb'"\}\}\n\Z',re.S)
 _HB=re.compile(rb'\{"recv_ns":(\d{1,19}),"msg":\{"type":"heartbeat","last_trade_id":(\d{1,18}),"product_id":"([\w-]+)","sequence":(\d{1,18}),"time":"'+_T+rb'"\}\}\n\Z')
@@ -29,7 +29,7 @@ def _rows(s,dp,dq):
     if not rx[0].fullmatch(s): return None
     return [(sd==b'buy',int(a+b),int(c+d)) for sd,a,b,c,d in rx[1].findall(s)]
 def pack(text,**kw):
-    """text: the recording (bytes). Returns the OBF6 file. Raises if the result would not give the text back exactly.
+    """text: the recording (bytes). Returns the packed file. Raises if the result would not give the text back exactly.
     Price references are on (refs=True: 4 to 5% smaller, about 2 ns a row slower to read); pass refs=False for the fastest reading."""
     kw.setdefault('refs',True);lines=text.splitlines(keepends=True);first=None
     for l in lines:
@@ -50,13 +50,13 @@ def pack(text,**kw):
             t=_us(m.groups()[4:11])
             if t is not None: hb['recv_ns'].append(int(m.group(1)));hb['time_us'].append(t);hb['sequence'].append(int(m.group(4)));hb['last_trade_id'].append(int(m.group(2)));hpos.append(i);continue
         other.append(l);opos.append(i)
-    nb,na,Ps,qs,order=obf6.sort_feed(cnt,S,P,Q)
-    body=obf6.write(np.array(T,np.int64),np.array(ex,np.int64),nb,na,Ps,qs,heartbeats={k:np.array(v,np.int64) for k,v in hb.items()},order=order,**kw)
+    nb,na,Ps,qs,order=level_blocks.sort_feed(cnt,S,P,Q)
+    body=level_blocks.write(np.array(T,np.int64),np.array(ex,np.int64),nb,na,Ps,qs,heartbeats={k:np.array(v,np.int64) for k,v in hb.items()},order=order,**kw)
     meta=dict(venue='coinbase',product_id=prod.decode(),price_decimals=dp,size_decimals=dq,lines=len(lines),other_lines=len(other))
-    out=body+obf6.extra_section(dict(heartbeat_line=np.array(hpos,np.int64)))+obf6._section(b'META',json.dumps(meta,sort_keys=True).encode())+obf6.lines_section(opos,other)
+    out=body+level_blocks.extra_section(dict(heartbeat_line=np.array(hpos,np.int64)))+level_blocks._section(b'META',json.dumps(meta,sort_keys=True).encode())+level_blocks.lines_section(opos,other)
     if unpack(out)!=text: raise ValueError('internal error: the packed file does not give the recording back')
     return out
-def meta(buf): return json.loads(obf6.sections(buf)[b'META'])
+def meta(buf): return json.loads(level_blocks.sections(buf)[b'META'])
 def unpack(buf,*a,**k):
     """The recording's text, byte for byte. A damaged file raises ValueError."""
     try: return _unpack(buf,*a,**k)
@@ -64,7 +64,7 @@ def unpack(buf,*a,**k):
     except Exception as e: raise ValueError('damaged file (%s)'%type(e).__name__) from e
 def _unpack(buf):
     """The recording's text, byte for byte."""
-    mt=json.loads(obf6.sections(buf)[b'META']);g=obf6.read(buf,flat=False);f=obf6.read(buf,feed_order=True);hb=obf6.read_heartbeats(buf);hpos=obf6.read_extra(buf)['heartbeat_line'].tolist();opos,other=obf6.read_lines(buf)
+    mt=json.loads(level_blocks.sections(buf)[b'META']);g=level_blocks.read(buf,flat=False);f=level_blocks.read(buf,feed_order=True);hb=level_blocks.read_heartbeats(buf);hpos=level_blocks.read_extra(buf)['heartbeat_line'].tolist();opos,other=level_blocks.read_lines(buf)
     dp,dq,prod=mt['price_decimals'],mt['size_decimals'],mt['product_id'];pp,qq=10**dp,10**dq
     rows=['["%s","%d.%0*d","%d.%0*d"]'%('buy' if s else 'sell',p//pp,dp,p%pp,q//qq,dq,q%qq) for s,p,q in zip(f['side'].tolist(),f['price'].tolist(),f['size'].tolist())]
     T=g['recv_ns'].tolist();ex=g['exch_us'].tolist();cnt=(g['n_bids'].astype(np.int64)+g['n_asks']).tolist()

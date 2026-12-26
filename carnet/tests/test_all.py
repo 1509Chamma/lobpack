@@ -2,22 +2,22 @@
 import os, re, struct, numpy as np
 import pytest
 import carnet
-from carnet import obf6
+from carnet import level_blocks
 HERE = os.path.dirname(os.path.abspath(__file__))
-BLOCK_FLAGS_AT = 4 + 6 * 8 + 4      # OBF6 block header (docs/SPEC.md): magic, six i64 fields, the stream count, then the u32 flags
+BLOCK_FLAGS_AT = 4 + 6 * 8 + 4      # a price-level block's header (docs/SPEC.md): magic, six i64 fields, the stream count, then the u32 flags
 RESERVED_FLAG_BITS = (17, 20, 31)  # one bit of each reserved range a reader must refuse
 BLOCK_DATA_AT = BLOCK_FLAGS_AT + 4 + 2  # a byte inside the first stream entry, just after the flags (docs/SPEC.md section 3)
 REFS_FLAG_BIT = 16                 # set in a block that uses price references (docs/SPEC.md section 7)
-BLOCK_SECONDS = 600                # obf6.write's default block length
+BLOCK_SECONDS = 600                # level_blocks.write's default block length
 def rd(n): return open(os.path.join(HERE, n), 'rb').read()
 
 def test_arrays():
     for f, e in (('tiny_plain', 'tiny_expected'), ('tiny_refs', 'tiny_expected'), ('synth_slot_step', 'synth_slot_step_expected')):
-        g = obf6.read(rd(f + '.obf6'), flat=False); x = np.load(os.path.join(HERE, e + '.npz'))
+        g = level_blocks.read(rd(f + '.obf6'), flat=False); x = np.load(os.path.join(HERE, e + '.npz'))
         for k in ('recv_ns', 'exch_us', 'n_bids', 'n_asks', 'price', 'size'): assert (g[k] == x[k]).all(), (f, k)
 
 def test_feed_order_and_heartbeats():
-    b = rd('synth_feed.obf6'); x = np.load(os.path.join(HERE, 'synth_feed_expected.npz')); g = obf6.read(b, feed_order=True); m = obf6.read(b, flat=False); hb = obf6.read_heartbeats(b)
+    b = rd('synth_feed.obf6'); x = np.load(os.path.join(HERE, 'synth_feed_expected.npz')); g = level_blocks.read(b, feed_order=True); m = level_blocks.read(b, flat=False); hb = level_blocks.read_heartbeats(b)
     assert (g['price'] == x['price']).all() and (g['size'] == x['size']).all() and (g['side'] == x['is_bid']).all()
     assert (m['recv_ns'] == x['recv_ns']).all() and ((m['n_bids'] + m['n_asks']) == x['changes']).all() and all((hb[k] == x['hb_' + k]).all() for k in hb)
 
@@ -150,7 +150,7 @@ def test_itch_both_coders_read():
     except ImportError:
         pass
     for c in coders:
-        b = carnet.write(t, coder=c); m = carnet.frames.meta(b); assert b'MTZ1' in carnet.obf6.sections(b) and b'META' not in carnet.obf6.sections(b)
+        b = carnet.write(t, coder=c); m = carnet.frames.meta(b); assert b'MTZ1' in carnet.level_blocks.sections(b) and b'META' not in carnet.level_blocks.sections(b)
         assert m['coder'] == c and m['version'] == (2 if c == 'pcodec' else 1)
         back = carnet.read(b); assert all(np.array_equal(back[k], t[k]) for k in t)
 
@@ -158,13 +158,13 @@ def test_itch_checkpoint_two_threads(monkeypatch):
     """a replay checkpoint (section ORCK) gives the same table with one or two threads, and old-style reads ignore it"""
     import os
     from carnet.experimental import ordc
-    from carnet import obf6
+    from carnet import level_blocks
     e = np.load(os.path.join(os.path.dirname(carnet.__file__), 'tests', 'synth_itch.npy')); t = {k: e[k] for k in e.dtype.names}
     monkeypatch.setattr(ordc, 'CK_MIN', 1000)
     for coder in ('builtin', 'pcodec'):
         try: b = carnet.write(t, layout='itch', coder=coder)
         except ImportError: continue
-        assert b'ORCK' in obf6.sections(b)
+        assert b'ORCK' in level_blocks.sections(b)
         for th in ('1', '2'):
             monkeypatch.setenv('CARNET_THREADS', th); back = carnet.read(b)
             for k in t: assert np.array_equal(back[k], t[k]) and back[k].dtype == t[k].dtype
@@ -172,19 +172,19 @@ def test_itch_checkpoint_two_threads(monkeypatch):
 def test_level_writer_prefix_choice_matches_both_ways():
     # the writer settles each group's kind from a 10% prefix; where it is clear-cut, the file must equal the one the
     # old rule (every block encoded both ways, the slot kinds kept if more than 3% smaller) would have written
-    from carnet import obf6
+    from carnet import level_blocks
     rng = np.random.default_rng(7); M = 30000; T = np.cumsum(rng.integers(1, 150_000_000, M)).astype(np.int64) + 10**18
     ex = T // 1000 - 5; nb = np.ones(M, np.int64); na = np.ones(M, np.int64)
     bid = 10_000 - rng.integers(0, 3, M); ask = bid + 1 + rng.integers(0, 3, M); P = np.column_stack([bid, ask]).ravel()
     sz = np.array([100, 250, 400]); q = sz[rng.integers(0, 2, 2 * M)]      # sizes that flip back and forth: the 'size before' kind wins
-    a = (T, ex, nb, na, P, q); auto = obf6.write(*a); both = []
+    a = (T, ex, nb, na, P, q); auto = level_blocks.write(*a); both = []
     c = (T - T[0]) // (BLOCK_SECONDS * 10**9); cut = np.r_[0, np.flatnonzero(np.diff(c)) + 1, M]; J = np.r_[0, np.cumsum(nb + na)]
     assert len(cut) > 3 and min(np.diff(cut)) >= 2000
     for i in range(len(cut) - 1):
-        m = slice(cut[i], cut[i + 1]); j = slice(J[cut[i]], J[cut[i + 1]]); x = obf6.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j])[0]
-        y = obf6.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j], slot='undo')[0]; both.append(y if len(y) < 0.97 * len(x) else x)
+        m = slice(cut[i], cut[i + 1]); j = slice(J[cut[i]], J[cut[i + 1]]); x = level_blocks.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j])[0]
+        y = level_blocks.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j], slot='undo')[0]; both.append(y if len(y) < 0.97 * len(x) else x)
     assert b''.join(both) in auto      # the very same blocks, in order
-    r = obf6.read(auto); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q)
+    r = level_blocks.read(auto); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q)
 
 def test_description_cache_hands_out_copies():
     # the parsed file description is cached; changing what meta() returns must not change later reads
@@ -199,24 +199,24 @@ def test_description_cache_hands_out_copies():
 def test_reader_refuses_blocks_with_unknown_flag_bits():
     """a block kind added later (an unknown header flag bit) must be refused, never misread as an old kind"""
     T = np.array([1_000_000_000, 1_000_050_000], np.int64); ex = T // 1000 - 5
-    buf = bytearray(obf6.write(T, ex, np.array([1, 1]), np.array([1, 1]), np.array([100, 99, 101, 102]), np.array([5, 6, 7, 8])))
-    assert len(obf6.read(bytes(buf))['price']) == 4
-    e, o, _ = obf6._index(bytes(buf))
+    buf = bytearray(level_blocks.write(T, ex, np.array([1, 1]), np.array([1, 1]), np.array([100, 99, 101, 102]), np.array([5, 6, 7, 8])))
+    assert len(level_blocks.read(bytes(buf))['price']) == 4
+    e, o, _ = level_blocks._index(bytes(buf))
     flags_at = o + BLOCK_FLAGS_AT
     for bit in RESERVED_FLAG_BITS:
         bad = bytearray(buf); f = struct.unpack_from('<I', bad, flags_at)[0] | (1 << bit); struct.pack_into('<I', bad, flags_at, f)
         with pytest.raises(ValueError):
-            obf6.read(bytes(bad), verify=False)
+            level_blocks.read(bytes(bad), verify=False)
 
 
 def test_reader_refuses_a_block_whose_time_shifts_are_too_large():
     """sg and sl (the two low bytes of the header flags) are at most 20: a damaged header must be refused before anything is shifted by them"""
-    T = np.array([1_000_000_000, 1_000_050_000], np.int64); buf = obf6.write(T, T // 1000 - 5, np.array([1, 1]), np.array([1, 1]), np.array([100, 101, 99, 102]), np.array([5, 6, 7, 8]))
-    flags_at = obf6._index(buf)[1] + BLOCK_FLAGS_AT
+    T = np.array([1_000_000_000, 1_000_050_000], np.int64); buf = level_blocks.write(T, T // 1000 - 5, np.array([1, 1]), np.array([1, 1]), np.array([100, 101, 99, 102]), np.array([5, 6, 7, 8]))
+    flags_at = level_blocks._index(buf)[1] + BLOCK_FLAGS_AT
     for byte in (0, 1):
         for shift in (21, 64, 255):
             bad = bytearray(buf); bad[flags_at + byte] = shift
-            with pytest.raises(ValueError): obf6.read(bytes(bad), verify=False)
+            with pytest.raises(ValueError): level_blocks.read(bytes(bad), verify=False)
 
 
 def _info(capsys, path):
@@ -254,7 +254,7 @@ def test_info_checks_block_checksums(tmp_path, capsys):
     t = np.arange(40) * 30 * 10**9      # twenty minutes, so the damaged first block is not the last one, which info decodes
     buf = bytearray(carnet.write(dict(ts_recv=t, ts_exch=t, msg=np.arange(40),
                                        side=np.ones(40, np.int8), price=np.arange(100, 140), size=np.arange(1, 41))))
-    _, first_block, _ = obf6._index(bytes(buf))
+    _, first_block, _ = level_blocks._index(bytes(buf))
     buf[first_block + BLOCK_DATA_AT] ^= 1
     p = tmp_path / 'damaged.carnet'; p.write_bytes(bytes(buf))
     try: _info(capsys, p); assert False
@@ -274,44 +274,44 @@ def _orders_at_fresh_prices(M, seed=3, gap=200_000_000):
 
 def _flags(b):
     """the header flags of every block"""
-    e, o, _ = obf6._index(b); out = []
+    e, o, _ = level_blocks._index(b); out = []
     for t, ln, r, h in e: out.append(struct.unpack_from('<I', b, o + BLOCK_FLAGS_AT)[0]); o += ln
     return out
 
 def test_level_writer_chooses_price_references_per_block():
     """refs='auto' keeps price references in a block only if they make it more than 3% smaller, like the 'size before' kind; the
     blocks must be exactly those of the exact rule (every block encoded every way), and refs=False / True still force them"""
-    a = _orders_at_fresh_prices(12000); T, ex, nb, na, P, q = a; auto = obf6.write(*a, refs=obf6.REFS_PER_BLOCK)
+    a = _orders_at_fresh_prices(12000); T, ex, nb, na, P, q = a; auto = level_blocks.write(*a, refs=level_blocks.REFS_PER_BLOCK)
     c = (T - T[0]) // (BLOCK_SECONDS * 10**9); cut = np.r_[0, np.flatnonzero(np.diff(c)) + 1, len(T)]; J = np.r_[0, np.cumsum(nb + na)]
-    assert len(cut) > 2 and min(np.diff(cut)[:-1]) >= obf6.HEAD_MIN_MESSAGES      # the prefix path is taken
+    assert len(cut) > 2 and min(np.diff(cut)[:-1]) >= level_blocks.HEAD_MIN_MESSAGES      # the prefix path is taken
     best = []
     for i in range(len(cut) - 1):
         m = slice(cut[i], cut[i + 1]); j = slice(J[cut[i]], J[cut[i + 1]])
-        s = {(sl, rf): obf6.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j], refs=rf, slot=sl)[0] for sl in (False, 'undo') for rf in (False, True)}
+        s = {(sl, rf): level_blocks.encode_block(T[m], ex[m], nb[m], na[m], P[j], q[j], refs=rf, slot=sl)[0] for sl in (False, 'undo') for rf in (False, True)}
         cur = (False, False)
         while True:
-            ok = [k for k in (('undo', cur[1]) if not cur[0] else None, (cur[0], True) if not cur[1] else None) if k and len(s[k]) < obf6.FEATURE_GAIN * len(s[cur])]
+            ok = [k for k in (('undo', cur[1]) if not cur[0] else None, (cur[0], True) if not cur[1] else None) if k and len(s[k]) < level_blocks.FEATURE_GAIN * len(s[cur])]
             if not ok: break
             cur = min(ok, key=lambda k: len(s[k]))
         best.append(s[cur])
     assert b''.join(best) in auto and all(f >> REFS_FLAG_BIT & 1 for f in _flags(auto))
-    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs=False))) and all(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs=True)))
-    r = obf6.read(auto, flat=False); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q) and np.array_equal(r['recv_ns'], T)
+    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(level_blocks.write(*a, refs=False))) and all(f >> REFS_FLAG_BIT & 1 for f in _flags(level_blocks.write(*a, refs=True)))
+    r = level_blocks.read(auto, flat=False); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q) and np.array_equal(r['recv_ns'], T)
     one = _orders_at_fresh_prices(1500, gap=4 * 10**8)            # a single short block: no prefix, every way encoded in full
-    b = obf6.write(*one, refs=obf6.REFS_PER_BLOCK); assert _flags(b)[0] >> REFS_FLAG_BIT & 1 and np.array_equal(obf6.read(b)['price'], one[4])
+    b = level_blocks.write(*one, refs=level_blocks.REFS_PER_BLOCK); assert _flags(b)[0] >> REFS_FLAG_BIT & 1 and np.array_equal(level_blocks.read(b)['price'], one[4])
 
 def test_price_references_stay_off_unless_asked_for():
-    """per-block price references cost reads 26-35% on the hours they change, so they are opt-in: by default obf6.write and
+    """per-block price references cost reads 26-35% on the hours they change, so they are opt-in: by default level_blocks.write and
     carnet.write never use them, even where they would pay; any other string than 'auto' is refused"""
     T, ex, nb, na, P, q = a = _orders_at_fresh_prices(6000)
-    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a)))
+    assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(level_blocks.write(*a)))
     t = dict(ts_recv=T, ts_exch=ex * 1000, msg=np.arange(len(T)), side=np.ones(len(T), np.int8), price=P / 100, size=q)
     assert not any(f >> REFS_FLAG_BIT & 1 for f in _flags(carnet.write(t)))
-    assert any(f >> REFS_FLAG_BIT & 1 for f in _flags(obf6.write(*a, refs='auto')))
-    with pytest.raises(ValueError): obf6.write(*a, refs='always')
+    assert any(f >> REFS_FLAG_BIT & 1 for f in _flags(level_blocks.write(*a, refs='auto')))
+    with pytest.raises(ValueError): level_blocks.write(*a, refs='always')
 _PATH_PROBE = r'''
 import hashlib, os, sys, numpy as np, carnet
-from carnet import obf6
+from carnet import level_blocks
 H = os.path.join(os.path.dirname(carnet.__file__), 'tests'); out = hashlib.sha256()
 def put(b): out.update(b if isinstance(b, bytes) else b''.join(k.encode() + np.ascontiguousarray(v).tobytes() for k, v in sorted(b.items()) if isinstance(v, np.ndarray)))
 for f in ('synth_bybit', 'synth_coinbase', 'synth_kraken_a'):
@@ -322,7 +322,7 @@ for b, a in zip(nb, na):      # bids strictly best-first, then asks strictly bes
     m = 50_000 + int(rng.integers(-40, 40)); P += list(m - np.cumsum(rng.integers(1, 4, b))) + list(m + np.cumsum(rng.integers(1, 4, a)))
 P = np.array(P, np.int64); q = np.where(rng.random(len(P)) < 0.2, 0, rng.integers(1, 10**6, len(P)) * rng.choice([1, 1000, 10**5], len(P)))
 for opt in ({}, dict(refs=True), dict(slot=True), dict(digits=3)):
-    b = obf6.write(T, ex, nb, na, P, q, chunk_s=60, **opt); put(b); put(obf6.read(b)); put(obf6.read(b, threads=2)); put(obf6.read(b, flat=False))
+    b = level_blocks.write(T, ex, nb, na, P, q, chunk_s=60, **opt); put(b); put(level_blocks.read(b)); put(level_blocks.read(b, threads=2)); put(level_blocks.read(b, flat=False))
 e = np.load(os.path.join(H, 'synth_itch.npy')); b = carnet.write({k: e[k] for k in e.dtype.names}, coder='builtin'); put(b); put(carnet.read(b))
 f = carnet.cpu_features(); print(f['build'], f['avx2_code'], out.hexdigest())
 '''
@@ -341,7 +341,7 @@ def test_baseline_and_x86_64_v3_builds_write_the_same_bytes():
     base = run('baseline'); assert base[0] in ('baseline', 'native')
     if base[0] == 'baseline': assert base[1] == 'False', 'the baseline build has the AVX2 paths compiled in'
     f = carnet.cpu_features(); assert f['build'] in ('baseline', 'x86-64-v3', 'native')
-    if f['build'] == 'native' or not _cpu.supports_v3() or _cpu._find(_cpu.HERE, '_libobf6_x86v3') is None:
+    if f['build'] == 'native' or not _cpu.supports_v3() or _cpu._find(_cpu.HERE, '_liblevel_blocks_x86v3') is None:
         pytest.skip('no x86-64-v3 build here, or the processor cannot run it')
     if os.environ.get('CARNET_CPU', 'auto') in ('', 'auto'): assert f['build'] == 'x86-64-v3' and f['avx2_code']   # auto picks the faster copy
     v3 = run('x86-64-v3'); assert v3[0] == 'x86-64-v3' and base[0] == 'baseline'
@@ -377,7 +377,7 @@ def test_itch_index_ranges_equal_slices_of_a_whole_read(monkeypatch):
     """every range read (by rows, by time, both, empty, at page, chunk and checkpoint boundaries) equals the slice of a whole read"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     S = _small_grid(monkeypatch); t = _itch_small(); t['extra'] = np.arange(len(t['ts']), dtype=np.int32) * 3
-    b = carnet.write(t, index=True); secs = obf6.sections(b); n = len(t['ts'])
+    b = carnet.write(t, index=True); secs = level_blocks.sections(b); n = len(t['ts'])
     assert carnet.frames.meta(b)['version'] == 3 and b'ORSK' in secs and b'ORCK' not in secs
     ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])); assert ck.spacing == 512 and len(ck) == 5
     for th in ('1', '2'):
@@ -401,11 +401,11 @@ def test_itch_index_ranges_equal_slices_of_a_whole_read(monkeypatch):
 def test_itch_index_default_grid_and_unsorted_times(monkeypatch):
     """the shipped grid on a short table (one page, no checkpoint), and times that go backwards (read whole, then cut)"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
-    t = _itch_small(); b = carnet.write(t, index=True); assert b'ORSK' not in obf6.sections(b)
+    t = _itch_small(); b = carnet.write(t, index=True); assert b'ORSK' not in level_blocks.sections(b)
     _same(carnet.read(b, rows=(5, 2000)), {k: v[5:2000] for k, v in t.items()})
     u = dict(t); u['ts'] = t['ts'].copy(); u['ts'][100] = u['ts'][0] - 1; S = _small_grid(monkeypatch); b = carnet.write(u, index=True)
     s0, s1 = int(u['ts'][50]), int(u['ts'][2500]); m = (u['ts'] >= s0) & (u['ts'] < s1)
-    assert S.event_range(S.Paged(obf6.sections(b)[b"ORDC"]), s0, s1) is None
+    assert S.event_range(S.Paged(level_blocks.sections(b)[b"ORDC"]), s0, s1) is None
     _same(carnet.read(b, start=s0, end=s1), {k: v[m] for k, v in u.items()})
 
 def test_itch_index_time_bounds_and_signs(monkeypatch):
@@ -424,11 +424,26 @@ def test_itch_index_time_bounds_and_signs(monkeypatch):
     for lo in (-10**14, -(2**63)):      # signed times: all negative, then starting at the most negative int64
         u = dict(t); u['ts'] = (t['ts'].astype(np.int64) - t0 + lo).astype(np.int64)
         b = check(u, [(0, None), (-1, None), (None, 0), (lo, lo + 10**6), (-(2**63) - 5, None), (None, big)])
-        assert S.Paged(obf6.sections(b)[b'ORDC']).sorted
+        assert S.Paged(level_blocks.sections(b)[b'ORDC']).sorted
     u = dict(t); u['ts'] = (t['ts'].astype(np.int64) - t0 - 10**6).astype(np.int64)      # crosses 0: int64 and uint64 orders disagree
-    b = check(u, [(0, None), (-500, 500), (None, -1)]); assert not S.Paged(obf6.sections(b)[b'ORDC']).sorted
+    b = check(u, [(0, None), (-500, 500), (None, -1)]); assert not S.Paged(level_blocks.sections(b)[b'ORDC']).sorted
     u = dict(t); u['ts'] = (t['ts'] - np.uint64(t0) + np.uint64(big - 2000)).astype(np.uint64)      # wraps around 2^64: gaps all >= 0
-    b = check(u, [(1, None), (0, 2**63), (big - 2000, None)]); assert not S.Paged(obf6.sections(b)[b'ORDC']).sorted
+    b = check(u, [(1, None), (0, 2**63), (big - 2000, None)]); assert not S.Paged(level_blocks.sections(b)[b'ORDC']).sorted
+
+
+def test_the_command_line_packs_to_carnet_and_unpacks_old_endings(tmp_path, capsys):
+    """pack-dir writes .carnet and leaves an hour alone that is packed already; unpack-dir also takes .obf6 and skips tables"""
+    from carnet.__main__ import main
+    raw = tmp_path / 'raw'; packed = tmp_path / 'packed'; back = tmp_path / 'back'; raw.mkdir(); packed.mkdir()
+    for name in ('new', 'old'): (raw / f'{name}.jsonl').write_bytes(rd('synth_bybit.jsonl'))
+    (packed / 'old.obf6').write_bytes(rd('synth_bybit.obf6'))
+    main(['pack-dir', str(raw), str(packed)]); assert sorted(p.name for p in packed.iterdir()) == ['new.carnet', 'old.obf6']
+    carnet.write(dict(a=np.arange(5)), packed / 'table.carnet')
+    main(['unpack-dir', str(packed), str(back), '--plain']); assert 'a table, not a recording' in capsys.readouterr().out
+    assert sorted(p.name for p in back.iterdir()) == ['new.jsonl', 'old.jsonl']
+    assert all(p.read_bytes() == rd('synth_bybit.jsonl') for p in back.iterdir())
+    main(['pack', str(raw / 'new.jsonl')]); assert (raw / 'new.carnet').exists()
+    main(['unpack', str(packed / 'old.obf6'), '-o', str(tmp_path / 'one.jsonl')]); assert (tmp_path / 'one.jsonl').read_bytes() == rd('synth_bybit.jsonl')
 
 
 def test_the_builtin_coder_answers_to_its_old_names():
@@ -459,7 +474,7 @@ def test_itch_index_version_errors_and_damage(monkeypatch):
     """a version 3 section is rejected by the version 1 and 2 parsers (never misread); an unknown version names itself; damage is caught"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     from carnet import frames
-    _small_grid(monkeypatch); t = _itch_small(); b = carnet.write(t, index=True); secs = obf6.sections(b); m = frames.meta(b)
+    _small_grid(monkeypatch); t = _itch_small(); b = carnet.write(t, index=True); secs = level_blocks.sections(b); m = frames.meta(b)
     for old in (dict(m, version=2, coder='pcodec'), dict(m, version=1, coder='builtin')):      # what readers before version 3 would do
         with pytest.raises(ValueError): frames._read_itch(secs[b'ORDC'], old)
     with pytest.raises(ValueError, match='version 4'): frames._read_itch(secs[b'ORDC'], dict(m, version=4))
@@ -479,7 +494,7 @@ def test_itch_index_empty_book_at_checkpoints(monkeypatch):
              shares=np.full(n, 100, np.uint32), price=(1000 + (i // 2) % 7).astype(np.uint32),
              type=np.where(i % 2 == 0, ord('A'), ord('D')).astype(np.uint8), side=np.where(i % 4 < 2, ord('B'), ord('S')).astype(np.uint8))
     t['shares'][1::2] = 0; t['price'][1::2] = 0; t['side'][1::2] = 0
-    b = carnet.write(t, index=True); assert b'ORSK' in obf6.sections(b)
+    b = carnet.write(t, index=True); assert b'ORSK' in level_blocks.sections(b)
     for a, z in ((0, n), (255, 1025), (512, 513), (2999, 3000)): _same(carnet.read(b, rows=(a, z)), {k: v[a:z] for k, v in t.items()})
 
 # ---- checkpoints stored as chained deltas (ORSK version 2)
@@ -488,7 +503,7 @@ def _state_of(st):
 
 def _truth_states(S, b):
     """the replay state at every checkpoint, from a replay of the whole file (not from the checkpoints)"""
-    secs = obf6.sections(b); pg = S.Paged(secs[b'ORDC']); ck = S.Checkpoints(secs[b'ORSK'], pg)
+    secs = level_blocks.sections(b); pg = S.Paged(secs[b'ORDC']); ck = S.Checkpoints(secs[b'ORSK'], pg)
     _, _, states = S._page_states(pg.head, pg.all_streams())
     return ck, [states[ck.event(j)] for j in range(len(ck))]
 
@@ -514,7 +529,7 @@ def test_itch_delta_checkpoints_rebuild_every_state_exactly(monkeypatch):
             for i in (e - 1, e, e + 1):
                 for w in (0, 1, 300):
                     _same(carnet.read(b, rows=(i, i + w)), {k: v[i:min(i + w, n)] for k, v in t.items()})
-        sizes[every] = len(obf6.sections(b)[b'ORSK'])
+        sizes[every] = len(level_blocks.sections(b)[b'ORSK'])
     assert sizes[32] < sizes[3] < sizes[2] < sizes[1]      # deltas are smaller than full checkpoints on this book
 
 def test_itch_whole_reads_in_parts_check_every_edge(monkeypatch):
@@ -523,7 +538,7 @@ def test_itch_whole_reads_in_parts_check_every_edge(monkeypatch):
     the write's read-back check compares every checkpoint with the replay"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     S = _small_grid(monkeypatch); monkeypatch.setattr(S, 'CK_SPACING', ((1_000_000, 256),)); monkeypatch.setattr(S, 'CK_FULL_EVERY', 4)
-    t = _itch_small(); b = carnet.write(t, index=True); secs = obf6.sections(b); ck, truth = _truth_states(S, b)
+    t = _itch_small(); b = carnet.write(t, index=True); secs = level_blocks.sections(b); ck, truth = _truth_states(S, b)
     as_t = lambda r: {k: v.astype(t[k].dtype) for k, v in r.items()}
     real_replay = S._replay; took = []
     def slow_front(*a, **k):      # the front waits a little per part, so the back replays most parts
@@ -595,7 +610,7 @@ def test_itch_checkpoint_version_1_still_reads(monkeypatch):
     """a file with full checkpoints only (ORSK version 1, written before deltas) gives the same whole reads and range reads"""
     pytest = __import__('pytest'); pytest.importorskip('pcodec')
     S = _small_grid(monkeypatch); t = _itch_small(); n = len(t['ts'])
-    b = open(os.path.join(HERE, 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read(); secs = obf6.sections(b)
+    b = open(os.path.join(HERE, 'golden', 'synth_itch_v3_orsk1_small_grid.obf'), 'rb').read(); secs = level_blocks.sections(b)
     ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])); assert ck.version == 1 and (ck.kind == S.KIND_FULL).all() and len(ck) == 5
     for th in ('1', '2'):
         monkeypatch.setenv('CARNET_THREADS', th); _same(carnet.read(b), t)

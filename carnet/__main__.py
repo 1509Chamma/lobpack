@@ -1,6 +1,6 @@
 """Command line:
-  carnet pack FILE [-o OUT] [--after PREVIOUS.obf6]     a recording (JSON lines, plain or .zst) -> FILE.obf6, checked before it is written
-  carnet unpack FILE.obf6 [-o OUT]                      the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
+  carnet pack FILE [-o OUT] [--after PREVIOUS.carnet]   a recording (JSON lines, plain or .zst) -> FILE.carnet, checked before it is written
+  carnet unpack FILE.carnet [-o OUT]                    the recording again, byte for byte (.jsonl, or -o NAME.jsonl.zst)
   carnet info FILE                                      what a file holds: a recording's venue, symbol and times, or a DataFrame
                                                      file's layout, rows and columns; blocks, bytes per section and versions
   carnet info                                           the version, and which build of the C core this processor runs
@@ -13,7 +13,10 @@
 file, so the feed's checksums need not be stored. Nothing is ever overwritten or deleted."""
 import sys, os, time
 import zstandard as zs
-from . import lob
+from . import fileinfo, level_blocks, lob
+
+# What packed recordings end in: the first is what `pack` writes, the others are from before the project was called Carnet
+PACKED_ENDINGS = ('.carnet', '.lobpack', '.obf6')
 from .fileinfo import describe
 
 class CutShort(Exception): pass
@@ -47,8 +50,19 @@ def _write_new(path, data):
 
 def _utc(ns): return time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime(ns / 1e9)) + ' UTC'
 
+def _packed_ending(path):
+    """The ending of a packed recording's file name, or None if the name has none of them."""
+    return next((ending for ending in PACKED_ENDINGS if path.endswith(ending)), None)
+
+
+def _holds_a_table(file):
+    """Whether the file (its bytes) was written by `carnet.write` and not by `carnet.pack`."""
+    kind, _ = fileinfo._description(level_blocks.sections(file))
+    return kind == 'frame'
+
+
 def pack_dir(src, dst):
-    """Pack every recording under src into the same relative place under dst (.obf6). The hours of a per-order feed are packed in
+    """Pack every recording under src into the same relative place under dst (.carnet). The hours of a per-order feed are packed in
     time order, each after the one before when both are the same venue and symbol and the earlier one ends within a minute of the
     later one's start. Never overwrites, never deletes. Returns (packed, skipped, failed)."""
     lob._ensure_venues()
@@ -63,8 +77,9 @@ def pack_dir(src, dst):
     for root, files in todo.items():
         out_dir = os.path.join(dst, os.path.relpath(root, src)); os.makedirs(out_dir, exist_ok=True); items = []
         for f in files:
-            path = os.path.join(root, f); out = os.path.join(out_dir, _stem(f) + '.obf6'); note = ''
-            if os.path.exists(out): skipped += 1; print('  exists, left as it is:', out); continue
+            path = os.path.join(root, f); stem = os.path.join(out_dir, _stem(f)); out = stem + PACKED_ENDINGS[0]; note = ''
+            there = [stem + ending for ending in PACKED_ENDINGS if os.path.exists(stem + ending)]
+            if there: skipped += 1; print('  exists, left as it is:', there[0]); continue
             try: text = _text(path)
             except CutShort as e:
                 text = _text(path, partial=True); note = f' (CUT SHORT: {e}; packed the {len(text)} bytes of text that could be read, and unpack gives that text, not the damaged file)'
@@ -90,17 +105,20 @@ def pack_dir(src, dst):
     return done, skipped, failed
 
 def unpack_dir(src, dst, compress=True):
-    """Unpack every .obf6 under src into the same relative place under dst. Never overwrites."""
+    """Unpack every packed recording under src into the same relative place under dst. Tables are skipped. Never overwrites."""
     src = os.path.abspath(src); dst = os.path.abspath(dst); n = 0; failed = []
     for root, dirs, files in os.walk(src):
         dirs.sort()
         for f in sorted(files):
-            if not f.endswith('.obf6'): continue
+            ending = _packed_ending(f)
+            if ending is None: continue
             out_dir = os.path.join(dst, os.path.relpath(root, src)); os.makedirs(out_dir, exist_ok=True)
-            out = os.path.join(out_dir, f[:-5] + ('.jsonl.zst' if compress else '.jsonl'))
+            out = os.path.join(out_dir, f.removesuffix(ending) + ('.jsonl.zst' if compress else '.jsonl'))
             if os.path.exists(out): print('  exists, left as it is:', out); continue
             try:
-                text = lob.unpack(open(os.path.join(root, f), 'rb').read())
+                file = open(os.path.join(root, f), 'rb').read()
+                if _holds_a_table(file): print('  a table, not a recording, skipped:', os.path.join(root, f)); continue
+                text = lob.unpack(file)
                 _write_new(out, zs.ZstdCompressor(level=19).compress(text) if compress else text); n += 1
             except Exception as e: failed.append((f, str(e))); print('  FAILED', f, e)
     print(f'unpacked {n} files; {len(failed)} failed'); return n, failed
@@ -156,11 +174,11 @@ def main(a):
         aft = open(a[a.index('--after') + 1], 'rb').read() if '--after' in a else None
         try: buf = lob.pack(text, after=aft)
         except ValueError as e: raise SystemExit(f'{path}: {e}')
-        out = out or path.removesuffix('.zst').removesuffix('.jsonl') + '.obf6'
+        out = out or path.removesuffix('.zst').removesuffix('.jsonl') + PACKED_ENDINGS[0]
         if os.path.exists(out): raise SystemExit(out + ' exists already; nothing written')
         _write_new(out, buf)
         print(f'{out}: {len(buf)} bytes, {100*len(buf)/os.path.getsize(path):.0f}% of {path}; checked: unpacking gives the same {len(text)} bytes of text'); return
-    text = lob.unpack(open(path, 'rb').read()); out = out or path.removesuffix('.obf6') + '.jsonl'
+    text = lob.unpack(open(path, 'rb').read()); out = out or path.removesuffix(_packed_ending(path) or '') + '.jsonl'
     if os.path.exists(out): raise SystemExit(out + ' exists already; nothing written')
     _write_new(out, zs.ZstdCompressor(level=19).compress(text) if out.endswith('.zst') else text); print(f'{out}: {len(text)} bytes of text')
 

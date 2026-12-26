@@ -6,7 +6,7 @@
     arrays = carnet.load(data)        # numbers for analysis, without making text
 
 A venue is a subclass of carnet.LevelFeed (price levels) or carnet.OrderFeed (single orders) registered with @carnet.register; see
-carnet/lob.py. Built in: coinbase (level2), bybit (orderbook.N), kraken (level3). carnet.obf6 is the price-level block format underneath.
+carnet/lob.py. Built in: coinbase (level2), bybit (orderbook.N), kraken (level3). carnet.level_blocks is the price-level block format underneath.
 Command line: carnet pack | unpack | info | pack-dir | unpack-dir | venues"""
 __version__ = "0.29.0"
 from .lob import (pack, unpack, load, meta, register, Feed, LevelFeed, OrderFeed, LevelMessage, OrderMessage, OrderEvent, Record,
@@ -44,6 +44,6 @@ def cpu_features():
     >>> carnet.cpu_features()["build"]  # doctest: +SKIP
     'x86-64-v3'
     """
-    from . import _cpu, obf6
+    from . import _cpu, level_blocks
     from .experimental import ordc
-    return _cpu.describe(obf6.L, ordc.L)
+    return _cpu.describe(level_blocks.L, ordc.L)
