@@ -45,8 +45,8 @@ stored as `levels` instead, with a note saying why. Files of this layout need th
 
 ## Quick start
     pip install .                                   # in the folder with pyproject.toml; builds the C part for this machine
-    Carnet pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
-    Carnet unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
+    carnet pack-dir recordings/ packed/                # every Coinbase, Bybit and Kraken recording, same folder layout
+    carnet unpack-dir packed/ restored/                # the recordings again, byte for byte (.jsonl.zst)
 One file is `carnet pack FILE`, `carnet unpack FILE.obf6` and `carnet info FILE.obf6`. Packing checks that the file unpacks to the same
 text before it writes anything, and nothing is ever overwritten or deleted. Keep your raw files until you trust it.
 
@@ -74,7 +74,7 @@ per-order feed (each line says "order X was added, changed or deleted") subclass
 the recording becomes a message and back, and nothing else: storing it, checking that every line comes back exactly, the starting
 book for per-order feeds, loading as arrays and the command line are shared.
 
-    import re, Carnet
+    import re, carnet
     @carnet.register
     class MyVenue(carnet.LevelFeed):
         name = 'myvenue'
@@ -94,7 +94,7 @@ check values are recomputed from the book instead of stored. The three built-in 
 kraken.py, 45 to 75 lines each; tests/test_all.py defines a made-up CSV venue in fifteen lines. `carnet venues` lists what is installed.
 
 ## Loading for research
-    import Carnet
+    import carnet
     d = carnet.load(open('10.obf6', 'rb').read())
     prices = d['price'] * d['price_scale']              # in the feed's own units (dollars), the same for every venue
 Price-level venues give per message `recv_ns`, `exch_ns`, `n_bids`, `n_asks` and per row `side`, `price`, `size` (bids best
@@ -132,7 +132,7 @@ A full Coinbase day (22 hours, 123 MB recorded) packs in 79 s with a peak of 1.5
 Stores every level-2 update of a feed (price, size, side, receive and exchange time), plus heartbeats and, if asked, the order in
 which the feed listed the rows. Read compatibility as in the promise above; keep your raw files until 1.0.
 
-    from Carnet import obf6                       # after pip install . (the C part is built then; no outside C library)
+    from carnet import obf6                       # after pip install . (the C part is built then; no outside C library)
     nb, na, price, size, order = obf6.sort_feed(changes_per_message, is_bid, price_ticks, size_units)   # feed order -> stored order
     data = obf6.write(recv_ns, exch_us, nb, na, price, size)       # bytes
     cols = obf6.read(data)                     # one row per update: recv_ns, exch_us, side, price, size
@@ -217,13 +217,13 @@ Every stored file must read back to its expected content, the converters must re
 pack them to the same bytes again, and a damaged Kraken file must raise ValueError.
 
 ## Command line
-    Carnet pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
-    Carnet pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
-    Carnet unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-    Carnet info 10.obf6                       # venue, symbol, times and counts; blocks and bytes per section
-    Carnet info table.carnet                 # a file from carnet.write: layout, rows, columns with their dtypes,
+    carnet pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text; never overwrites
+    carnet pack 05.jsonl.zst --after 04.obf6  # Kraken level3: start from the book at the end of the hour before
+    carnet unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
+    carnet info 10.obf6                       # venue, symbol, times and counts; blocks and bytes per section
+    carnet info table.carnet                 # a file from carnet.write: layout, rows, columns with their dtypes,
                                                # bytes per section and the versions that can read it
-    Carnet pack-dir IN OUT  /  Carnet unpack-dir IN OUT [--plain]
+    carnet pack-dir IN OUT  /  carnet unpack-dir IN OUT [--plain]
 It recognises Coinbase level2, Bybit orderbook and Kraken level3 recordings from their first lines. `python -m carnet` does the same.
 
 ## Kraken's per-order feed, byte for byte

@@ -96,7 +96,7 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   processors from about 2015 on. `carnet.cpu_features()` and `carnet info` (with no file) say which build is in use;
   `CARNET_CPU=baseline` forces the baseline one. Files are byte-for-byte the same either way. The timing and write-memory
   scripts under `bench/` record the build they ran (`carnet_build` in each result's manifest).
-- `write(..., coder='obf')` still works and means the package's own whole-number coder, now called `'carnet'`.
+- `write(..., coder='obf')` still works and means the package's own whole-number coder.
 
 ## 0.28.0 (18 Dec 2026)
 
