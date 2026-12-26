@@ -48,13 +48,13 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
-- `lobpack.write` takes a price-level table in which a message has no exchange time (0) or one more than 71 minutes away from its receive
-  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `obf6.write` with blocks longer than
-  71 minutes stored a wrong time after a long silence; it now stores the right one. The format and the reader are unchanged.
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
   and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
 - The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same
   time could see them half filled, on processors that reorder stores (ARM). A damaged header no longer causes an undefined shift.
+- `lobpack.write` takes a price-level table in which a message has no exchange time (0) or one more than 71 minutes away from its receive
+  time. It refused the whole table with "internal error: column 'ts_exch' does not read back exactly". `obf6.write` with blocks longer than
+  71 minutes stored a wrong time after a long silence; it now stores the right one. The format and the reader are unchanged.
 - `lobpack info` no longer crashes on files written by `lobpack.write` (every layout: levels, columns, itch). It looked for the
   section that only whole recordings have. It now describes those files (layout, rows, columns with their dtypes, blocks, bytes
   per section and which versions can read them), adds blocks and bytes per section to its description of recordings, and gives a
