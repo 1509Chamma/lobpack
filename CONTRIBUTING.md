@@ -4,6 +4,7 @@ Thank you for helping. This project stores people's market data, so correctness 
 
 How changes are made (commit messages, branches, pull requests, versions, the definition of done) is set out in
 [docs/ENGINEERING.md](docs/ENGINEERING.md); the reasons behind the main design choices are in [docs/decisions/](docs/decisions/).
+How code is written is set out in [docs/CODE_STYLE.md](docs/CODE_STYLE.md).
 
 ## Getting set up
 
@@ -12,7 +13,7 @@ git clone <this repository> && cd lobpack
 LOBPACK_NATIVE=1 python -m pip install -e ".[test]"   # builds the C parts for this machine (-march=native); see setup.py
 python -m pytest -q --pyargs lobpack.tests
 python tools/fuzz_files.py --rounds 1000    # damaged files must give an error, never a crash
-ruff check lobpack tools                    # lint
+ruff check lobpack tools && ruff format --check lobpack tools    # style, see docs/CODE_STYLE.md
 ```
 
 ## Adding a venue

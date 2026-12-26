@@ -36,11 +36,97 @@ packages = ["lobpack", "lobpack.venues", "lobpack.legacy", "lobpack.experimental
 
 [tool.ruff]
 extend-exclude = ["bench", "proofs", "build"]
+line-length = 120
 
 [tool.ruff.lint]
-select = ["F", "E9"]          # real errors only for now: undefined or unused names, syntax errors
+# docs/CODE_STYLE.md says what these are for
+select = ["F", "E9", "E501", "E70", "E731", "E741", "C901", "N", "D1", "I"]
+ignore = ["D105", "D107"]          # special methods and __init__ need no docstring of their own
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
 
 [tool.ruff.lint.per-file-ignores]
-"lobpack/__init__.py" = ["F401"]   # the public API is re-exported here
-"lobpack/columns.py" = ["F401"]    # re-exports the column coders
+"lobpack/__init__.py" = ["F401", "E501", "I"]   # the public API is re-exported here
+"lobpack/columns.py" = ["F401", "E501", "I"]    # re-exports the column coders
 "lobpack/legacy/*" = ["F841"]      # frozen readers for old files
+"**/tests/*" = ["D1"]              # the name of a test says what it checks
+# Files that do not follow docs/CODE_STYLE.md yet, and the rules they break. This list, and the one below, may only get shorter.
+"lobpack/__main__.py" = ["E70", "E501", "E731", "C901", "N", "D1", "I"]
+"lobpack/_cpu.py" = ["E70", "E501"]
+"lobpack/benchmarks/__init__.py" = ["E501"]
+"lobpack/benchmarks/__main__.py" = ["E70", "E501", "E731"]
+"lobpack/benchmarks/config.py" = ["E70", "E501"]
+"lobpack/benchmarks/data.py" = ["E70", "E501", "C901"]
+"lobpack/benchmarks/formats.py" = ["E501", "D1"]
+"lobpack/benchmarks/runner.py" = ["E70", "E501"]
+"lobpack/convert.py" = ["E70", "E501", "D1", "I"]
+"lobpack/experimental/ordc.py" = ["E70", "E501", "E731", "N", "D1", "I"]
+"lobpack/experimental/ordc_seek.py" = ["E70", "E501", "E731", "C901", "I"]
+"lobpack/experimental/ordc_spec.py" = ["E70", "E501", "E731", "C901", "D1", "I"]
+"lobpack/fileinfo.py" = ["E70", "E501"]
+"lobpack/frames.py" = ["E70", "E501", "E731", "C901", "N", "I"]
+"lobpack/legacy/bybit.py" = ["E70", "E501", "E741", "C901", "N", "D1", "I"]
+"lobpack/legacy/coinbase.py" = ["E70", "E501", "E741", "C901", "N", "D1", "I"]
+"lobpack/legacy/kraken.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D1", "I"]
+"lobpack/legacy/kraken_r65.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D1", "I"]
+"lobpack/lob.py" = ["E70", "E501", "E741", "C901", "N", "D1", "I"]
+"lobpack/obf6.py" = ["E70", "E501", "E731", "C901", "N", "D1", "I"]
+"lobpack/snapshots.py" = ["E70", "E501", "E731", "N"]
+"lobpack/tests/make_samples.py" = ["E70", "E501", "E731", "C901", "N", "I"]
+"lobpack/tests/test_all.py" = ["E70", "E501", "E731", "C901", "N", "I"]
+"lobpack/tests/test_benchmarks.py" = ["E70", "E501"]
+"lobpack/tests/test_levels_threads.py" = ["E70", "E501", "I"]
+"lobpack/tests/test_snapshots.py" = ["E70", "E501", "N", "I"]
+"lobpack/venues/__init__.py" = ["E501", "I"]
+"lobpack/venues/_time.py" = ["E70", "E501", "I"]
+"lobpack/venues/bybit.py" = ["E70", "E501", "E731", "E741", "D1", "I"]
+"lobpack/venues/coinbase.py" = ["E70", "E501", "E741", "D1", "I"]
+"lobpack/venues/kraken.py" = ["E70", "E501", "E731", "E741", "D1", "I"]
+"tools/check_commit_msg.py" = ["E70", "E501", "D1", "I"]
+"tools/docs_hooks.py" = ["E501"]
+"tools/fuzz_files.py" = ["E70", "E501", "N", "D1", "I"]
+
+[tool.ruff.format]
+quote-style = "single"
+exclude = [
+    "lobpack/__init__.py",
+    "lobpack/__main__.py",
+    "lobpack/_cpu.py",
+    "lobpack/benchmarks/__init__.py",
+    "lobpack/benchmarks/__main__.py",
+    "lobpack/benchmarks/config.py",
+    "lobpack/benchmarks/data.py",
+    "lobpack/benchmarks/formats.py",
+    "lobpack/benchmarks/runner.py",
+    "lobpack/columns.py",
+    "lobpack/convert.py",
+    "lobpack/experimental/ordc.py",
+    "lobpack/experimental/ordc_seek.py",
+    "lobpack/experimental/ordc_spec.py",
+    "lobpack/fileinfo.py",
+    "lobpack/frames.py",
+    "lobpack/legacy/bybit.py",
+    "lobpack/legacy/coinbase.py",
+    "lobpack/legacy/kraken.py",
+    "lobpack/legacy/kraken_r65.py",
+    "lobpack/lob.py",
+    "lobpack/obf6.py",
+    "lobpack/snapshots.py",
+    "lobpack/tests/make_samples.py",
+    "lobpack/tests/test_all.py",
+    "lobpack/tests/test_benchmarks.py",
+    "lobpack/tests/test_levels_threads.py",
+    "lobpack/tests/test_snapshots.py",
+    "lobpack/venues/__init__.py",
+    "lobpack/venues/_time.py",
+    "lobpack/venues/bybit.py",
+    "lobpack/venues/coinbase.py",
+    "lobpack/venues/kraken.py",
+    "tools/check_commit_msg.py",
+    "tools/docs_hooks.py",
+    "tools/fuzz_files.py",
+]
