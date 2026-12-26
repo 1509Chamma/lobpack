@@ -24,7 +24,7 @@ ITCH for QQQ it takes about 31 bits an event, half of what Parquet needs (see [b
 ```python
 import numpy as np
 import pandas as pd
-import lobpack
+import carnet
 
 events = pd.DataFrame({
     "ts":      np.array([34_200_000_000_000, 34_200_000_500_000, 34_200_001_000_000], np.uint64),
@@ -35,8 +35,8 @@ events = pd.DataFrame({
     "type":    np.frombuffer(b"AEA", np.uint8),
     "side":    np.frombuffer(b"B\x00S", np.uint8),
 })
-lobpack.write(events, "events.lobpack")
-assert lobpack.read_pandas("events.lobpack").equals(events)
+carnet.write(events, "events.carnet")
+assert carnet.read_pandas("events.carnet").equals(events)
 ```
 
 ## How it is stored
@@ -56,7 +56,7 @@ events carry a checkpoint of the book halfway through, so a reader with two thre
 The layout is built around ITCH's message types, and a table holding any other `type` raises `ValueError` (it is not
 stored in the `columns` layout instead, as a `levels` table that breaks a rule is). Any per-order feed that can be expressed as adds, executions, cancels,
 deletes and replaces fits. For raw per-order recordings that should come back byte for byte, such as Kraken level3, use
-[`lobpack pack`](recordings.md) instead: it uses a separate per-order codec designed around the feed's own lines.
+[`carnet pack`](recordings.md) instead: it uses a separate per-order codec designed around the feed's own lines.
 
-The code is in `lobpack/experimental/`, and `lobpack/experimental/ordc_spec.py` is an executable specification of the codec in
+The code is in `carnet/experimental/`, and `carnet/experimental/ordc_spec.py` is an executable specification of the codec in
 plain Python.

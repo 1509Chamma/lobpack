@@ -1,28 +1,28 @@
 # Benchmarking a storage format
 
-`lobpack.benchmarks` is a small, standard benchmark for storing limit order book data. It ships with lobpack, so anyone can
-measure their own format against lobpack, Parquet, Arrow and Pcodec on the same tables, with the same method.
+`carnet.benchmarks` is a small, standard benchmark for storing limit order book data. It ships with Carnet, so anyone can
+measure their own format against Carnet, Parquet, Arrow and Pcodec on the same tables, with the same method.
 
 ## Run it
 
 ```bash
-python -m lobpack.benchmarks                      # the shipped sample: runs offline in seconds
-python -m lobpack.benchmarks --data itch          # the public Nasdaq ITCH sample day: about 4.8 GB, downloaded once
-python -m lobpack.benchmarks --data itch --stocks AAPL,MSFT --json results.json
+python -m carnet.benchmarks                      # the shipped sample: runs offline in seconds
+python -m carnet.benchmarks --data itch          # the public Nasdaq ITCH sample day: about 4.8 GB, downloaded once
+python -m carnet.benchmarks --data itch --stocks AAPL,MSFT --json results.json
 ```
 
-The ITCH day (30 January 2019) is downloaded from Nasdaq's public sample site into `~/.cache/lobpack` (or `$LOBPACK_DATA`);
-Nasdaq's terms apply to the data, and lobpack never redistributes it. The extracted stocks are cached next to the download, so
+The ITCH day (30 January 2019) is downloaded from Nasdaq's public sample site into `~/.cache/carnet` (or `$CARNET_DATA`);
+Nasdaq's terms apply to the data, and Carnet never redistributes it. The extracted stocks are cached next to the download, so
 later runs start at once. Without `--stocks`, the suite takes the benchmark's stocks: the most active one, then one from each
 tenth of the market by activity, the first by symbol in each.
 
 ## Configuration files
 
 Settings can live in a TOML file, so a run can be repeated or shared as one path instead of a long command. Start from
-[`lobpack/benchmarks/default.toml`](../lobpack/benchmarks/default.toml), which holds the defaults and documents every key:
+[`carnet/benchmarks/default.toml`](../carnet/benchmarks/default.toml), which holds the defaults and documents every key:
 
 ```toml
-formats = ["lobpack", "parquet-zstd3", "mypackage.formats:MyFormat"]
+formats = ["carnet", "parquet-zstd3", "mypackage.formats:MyFormat"]
 runs = 10
 data = "files"                 # your own tables
 profile_dir = "profile"        # every timing, plus a cProfile of each write and read
@@ -34,7 +34,7 @@ rows = 2000000                 # optional: only the first rows
 ```
 
 ```bash
-python -m lobpack.benchmarks --config my-benchmark.toml --runs 3     # options on the command line override the file
+python -m carnet.benchmarks --config my-benchmark.toml --runs 3     # options on the command line override the file
 ```
 
 ## Profiling
@@ -48,7 +48,7 @@ summary in `.prof.txt`. Open the `.prof` files with `python -m pstats` or a view
 A format is a class with a name, the kinds of table it stores, a writer and a reader:
 
 ```python
-import lobpack.benchmarks as lb
+import carnet.benchmarks as lb
 
 class MyFormat(lb.Format):
     name = "myformat"
@@ -62,7 +62,7 @@ results = lb.run([MyFormat(), *lb.builtin_formats()], lb.data.sample())
 print(lb.scoreboard(results))
 ```
 
-or from the command line: `python -m lobpack.benchmarks --formats lobpack,mypackage.formats:MyFormat`. Formats built on pyarrow
+or from the command line: `python -m carnet.benchmarks --formats carnet,mypackage.formats:MyFormat`. Formats built on pyarrow
 can subclass `lb.PyArrowFormat`, which already converts between the benchmark's tables and pyarrow tables, and implement only
 `_write_arrow` and `_read_arrow`; `lb.Parquet` and `lb.ArrowIPC` are built that way.
 

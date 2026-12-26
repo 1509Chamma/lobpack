@@ -15,44 +15,44 @@ convention = "numpy"
 
 [lint.per-file-ignores]
 # Exceptions that stay
-"lobpack/__init__.py" = ["F401", "E501", "D", "I"]   # the public API is re-exported here
-"lobpack/columns.py" = ["F401", "E501", "I"]    # re-exports the column coders
-"lobpack/legacy/*" = ["F841"]      # frozen readers for old files
+"carnet/__init__.py" = ["F401", "E501", "D", "I"]   # the public API is re-exported here
+"carnet/columns.py" = ["F401", "E501", "I"]    # re-exports the column coders
+"carnet/legacy/*" = ["F841"]      # frozen readers for old files
 "**/tests/*" = ["D"]               # the name of a test says what it checks
 
 # Files that do not follow the guide yet, and the rules they break.
 # This list, and the one below, may only get shorter.
-"lobpack/__main__.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
-"lobpack/_cpu.py" = ["E70", "E501", "D"]
-"lobpack/benchmarks/__init__.py" = ["E501", "I"]
-"lobpack/benchmarks/__main__.py" = ["E70", "E501", "E731", "D"]
-"lobpack/benchmarks/config.py" = ["E70", "E501", "D"]
-"lobpack/benchmarks/data.py" = ["E70", "E501", "C901", "D"]
-"lobpack/benchmarks/formats.py" = ["E501", "D"]
-"lobpack/benchmarks/runner.py" = ["E70", "E501", "D"]
-"lobpack/convert.py" = ["E70", "E501", "D", "I"]
-"lobpack/experimental/ordc.py" = ["E70", "E501", "E731", "N", "D", "I"]
-"lobpack/experimental/ordc_seek.py" = ["E70", "E501", "E731", "C901", "D", "I"]
-"lobpack/experimental/ordc_spec.py" = ["E70", "E501", "E731", "C901", "D", "I"]
-"lobpack/fileinfo.py" = ["E70", "E501", "D"]
-"lobpack/frames.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
-"lobpack/legacy/bybit.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"lobpack/legacy/coinbase.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"lobpack/legacy/kraken.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
-"lobpack/legacy/kraken_r65.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
-"lobpack/lob.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
-"lobpack/obf6.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
-"lobpack/snapshots.py" = ["E70", "E501", "E731", "N", "D"]
-"lobpack/tests/make_samples.py" = ["E70", "E501", "E731", "C901", "N", "I"]
-"lobpack/tests/test_all.py" = ["E70", "E501", "E731", "C901", "N", "I"]
-"lobpack/tests/test_benchmarks.py" = ["E70", "E501"]
-"lobpack/tests/test_levels_threads.py" = ["E70", "E501", "I"]
-"lobpack/tests/test_snapshots.py" = ["E70", "E501", "N", "I"]
-"lobpack/venues/__init__.py" = ["E501", "I"]
-"lobpack/venues/_time.py" = ["E70", "E501", "D", "I"]
-"lobpack/venues/bybit.py" = ["E70", "E501", "E731", "E741", "D", "I"]
-"lobpack/venues/coinbase.py" = ["E70", "E501", "E741", "D", "I"]
-"lobpack/venues/kraken.py" = ["E70", "E501", "E731", "E741", "D", "I"]
+"carnet/__main__.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
+"carnet/_cpu.py" = ["E70", "E501", "D"]
+"carnet/benchmarks/__init__.py" = ["E501", "I"]
+"carnet/benchmarks/__main__.py" = ["E70", "E501", "E731", "D"]
+"carnet/benchmarks/config.py" = ["E70", "E501", "D"]
+"carnet/benchmarks/data.py" = ["E70", "E501", "C901", "D"]
+"carnet/benchmarks/formats.py" = ["E501", "D"]
+"carnet/benchmarks/runner.py" = ["E70", "E501", "D"]
+"carnet/convert.py" = ["E70", "E501", "D", "I"]
+"carnet/experimental/ordc.py" = ["E70", "E501", "E731", "N", "D", "I"]
+"carnet/experimental/ordc_seek.py" = ["E70", "E501", "E731", "C901", "D", "I"]
+"carnet/experimental/ordc_spec.py" = ["E70", "E501", "E731", "C901", "D", "I"]
+"carnet/fileinfo.py" = ["E70", "E501", "D"]
+"carnet/frames.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
+"carnet/legacy/bybit.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
+"carnet/legacy/coinbase.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
+"carnet/legacy/kraken.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
+"carnet/legacy/kraken_r65.py" = ["E70", "E501", "E731", "E741", "C901", "N", "D", "I"]
+"carnet/lob.py" = ["E70", "E501", "E741", "C901", "N", "D", "I"]
+"carnet/obf6.py" = ["E70", "E501", "E731", "C901", "N", "D", "I"]
+"carnet/snapshots.py" = ["E70", "E501", "E731", "N", "D"]
+"carnet/tests/make_samples.py" = ["E70", "E501", "E731", "C901", "N", "I"]
+"carnet/tests/test_all.py" = ["E70", "E501", "E731", "C901", "N", "I"]
+"carnet/tests/test_benchmarks.py" = ["E70", "E501"]
+"carnet/tests/test_levels_threads.py" = ["E70", "E501", "I"]
+"carnet/tests/test_snapshots.py" = ["E70", "E501", "N", "I"]
+"carnet/venues/__init__.py" = ["E501", "I"]
+"carnet/venues/_time.py" = ["E70", "E501", "D", "I"]
+"carnet/venues/bybit.py" = ["E70", "E501", "E731", "E741", "D", "I"]
+"carnet/venues/coinbase.py" = ["E70", "E501", "E741", "D", "I"]
+"carnet/venues/kraken.py" = ["E70", "E501", "E731", "E741", "D", "I"]
 "tools/check_commit_msg.py" = ["E70", "E501", "D", "I"]
 "tools/docs_hooks.py" = ["E501", "D"]
 "tools/fuzz_files.py" = ["E70", "E501", "N", "D", "I"]
@@ -60,39 +60,39 @@ convention = "numpy"
 [format]
 quote-style = "single"
 exclude = [
-    "lobpack/__init__.py",
-    "lobpack/__main__.py",
-    "lobpack/_cpu.py",
-    "lobpack/benchmarks/__init__.py",
-    "lobpack/benchmarks/__main__.py",
-    "lobpack/benchmarks/config.py",
-    "lobpack/benchmarks/data.py",
-    "lobpack/benchmarks/formats.py",
-    "lobpack/benchmarks/runner.py",
-    "lobpack/columns.py",
-    "lobpack/convert.py",
-    "lobpack/experimental/ordc.py",
-    "lobpack/experimental/ordc_seek.py",
-    "lobpack/experimental/ordc_spec.py",
-    "lobpack/fileinfo.py",
-    "lobpack/frames.py",
-    "lobpack/legacy/bybit.py",
-    "lobpack/legacy/coinbase.py",
-    "lobpack/legacy/kraken.py",
-    "lobpack/legacy/kraken_r65.py",
-    "lobpack/lob.py",
-    "lobpack/obf6.py",
-    "lobpack/snapshots.py",
-    "lobpack/tests/make_samples.py",
-    "lobpack/tests/test_all.py",
-    "lobpack/tests/test_benchmarks.py",
-    "lobpack/tests/test_levels_threads.py",
-    "lobpack/tests/test_snapshots.py",
-    "lobpack/venues/__init__.py",
-    "lobpack/venues/_time.py",
-    "lobpack/venues/bybit.py",
-    "lobpack/venues/coinbase.py",
-    "lobpack/venues/kraken.py",
+    "carnet/__init__.py",
+    "carnet/__main__.py",
+    "carnet/_cpu.py",
+    "carnet/benchmarks/__init__.py",
+    "carnet/benchmarks/__main__.py",
+    "carnet/benchmarks/config.py",
+    "carnet/benchmarks/data.py",
+    "carnet/benchmarks/formats.py",
+    "carnet/benchmarks/runner.py",
+    "carnet/columns.py",
+    "carnet/convert.py",
+    "carnet/experimental/ordc.py",
+    "carnet/experimental/ordc_seek.py",
+    "carnet/experimental/ordc_spec.py",
+    "carnet/fileinfo.py",
+    "carnet/frames.py",
+    "carnet/legacy/bybit.py",
+    "carnet/legacy/coinbase.py",
+    "carnet/legacy/kraken.py",
+    "carnet/legacy/kraken_r65.py",
+    "carnet/lob.py",
+    "carnet/obf6.py",
+    "carnet/snapshots.py",
+    "carnet/tests/make_samples.py",
+    "carnet/tests/test_all.py",
+    "carnet/tests/test_benchmarks.py",
+    "carnet/tests/test_levels_threads.py",
+    "carnet/tests/test_snapshots.py",
+    "carnet/venues/__init__.py",
+    "carnet/venues/_time.py",
+    "carnet/venues/bybit.py",
+    "carnet/venues/coinbase.py",
+    "carnet/venues/kraken.py",
     "tools/check_commit_msg.py",
     "tools/docs_hooks.py",
     "tools/fuzz_files.py",

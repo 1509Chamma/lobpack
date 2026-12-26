@@ -1,26 +1,26 @@
 # Venues
 
-A venue teaches lobpack one exchange's recording format. Subclass `LevelFeed` or `OrderFeed`, implement the four methods and
+A venue teaches Carnet one exchange's recording format. Subclass `LevelFeed` or `OrderFeed`, implement the four methods and
 decorate the class with `register`. [Adding a venue](../user-guide/recordings.md#adding-a-venue) has a complete example.
 
-::: lobpack.register
+::: carnet.register
 
-::: lobpack.LevelFeed
+::: carnet.LevelFeed
 
-::: lobpack.OrderFeed
+::: carnet.OrderFeed
 
-::: lobpack.Feed
+::: carnet.Feed
 
 ## Messages
 
 What `parse` returns and `render` takes.
 
-::: lobpack.LevelMessage
+::: carnet.LevelMessage
 
-::: lobpack.OrderMessage
+::: carnet.OrderMessage
 
-::: lobpack.OrderEvent
+::: carnet.OrderEvent
 
-::: lobpack.Record
+::: carnet.Record
 
-::: lobpack.OrderBook
+::: carnet.OrderBook

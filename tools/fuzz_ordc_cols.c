@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include "../lobpack/experimental/ordc.c"
+#include "../carnet/experimental/ordc.c"
 /* the column entry point on mutated streams, and its output checked against the struct entry point on clean ones */
 int main(int argc, char **argv) {
     FILE *f = fopen(argv[1], "rb"); fseek(f, 0, SEEK_END); long n = ftell(f) / 34; fseek(f, 0, SEEK_SET);

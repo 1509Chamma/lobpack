@@ -11,10 +11,10 @@ __pycache__/
 .venv/
 venv/
 bench/data/
-*.lobpack
+*.carnet
 *.obf6
-!lobpack/tests/*.obf6
-!lobpack/tests/golden/*
+!carnet/tests/*.obf6
+!carnet/tests/golden/*
 
 # documentation site (mkdocs build)
 site/

@@ -4,7 +4,7 @@
 > On GitHub the sections taken from the [README](../../README.md) appear empty; the documentation site fills them in.
 <!-- /github-only -->
 
-You do not need to know much about markets to use lobpack, but the format makes more sense once you know what it stores.
+You do not need to know much about markets to use Carnet, but the format makes more sense once you know what it stores.
 
 ## What a limit order book is
 
@@ -37,7 +37,7 @@ The same moment in a market, as each kind of feed would describe it:
     An update says, for example, "order 233813 was executed" or "order 233815 was cancelled". Adding up the orders at each
     price gives the price-level view.
 
-In lobpack, price levels are the [`levels` table layout](../user-guide/layouts.md#levels-price-level-updates) and raw recordings
+In Carnet, price levels are the [`levels` table layout](../user-guide/layouts.md#levels-price-level-updates) and raw recordings
 of Coinbase, Bybit and similar feeds. Individual orders are the experimental [`itch` layout](../user-guide/per-order.md) and raw
 Kraken level3 recordings.
 

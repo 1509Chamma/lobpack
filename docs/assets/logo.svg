@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="lobpack logo">
-  <title>lobpack</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" role="img" aria-label="carnet logo">
+  <title>carnet</title>
   <rect x="4" y="4" width="152" height="152" rx="30" fill="#14213d"/>
   <!-- an order book: bids (left, teal) and asks (right, coral), best prices in the middle rows -->
   <g transform="translate(80 0)">

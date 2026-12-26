@@ -1,12 +1,12 @@
 # The documentation site: `pip install -e ".[docs]"`, then `mkdocs serve` to preview or `mkdocs build --strict` to check.
 # Pages are the Markdown files under docs/; root files (CONTRIBUTING.md, PROOFS.md, CHANGELOG.md, parts of README.md) are
 # included by tools/docs_hooks.py, so every text lives in one place and still reads on GitHub.
-site_name: lobpack
+site_name: carnet
 site_description: Compact, lossless storage for limit order book data, readable from pandas and Polars.
-repo_url: https://github.com/1509Chamma/lobpack
-repo_name: 1509Chamma/lobpack
+repo_url: https://github.com/1509Chamma/carnet
+repo_name: 1509Chamma/carnet
 edit_uri: edit/main/docs/
-copyright: lobpack contributors, MIT licence
+copyright: carnet contributors, MIT licence
 
 docs_dir: docs
 hooks:
@@ -144,4 +144,4 @@ validation:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/1509Chamma/lobpack
+      link: https://github.com/1509Chamma/carnet

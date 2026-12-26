@@ -1,12 +1,12 @@
 """Round 60 (ours = obf6 two-table reader for price levels, the same two tables Aura's grouped book returns;
-ours-frames = the flat DataFrame as users write it). Aura (github.com/curvefit/aura, built from source, format 1.0) against lobpack, as users write each.
-Price levels: aura.write_book_grouped (messages, levels, per-message bid and ask counts: the same two tables lobpack stores),
+ours-frames = the flat DataFrame as users write it). Aura (github.com/curvefit/aura, built from source, format 1.0) against carnet, as users write each.
+Price levels: aura.write_book_grouped (messages, levels, per-message bid and ask counts: the same two tables carnet stores),
 ts = receive time, exchange time as a message column, profiles 'default' and 'small'.
 ITCH orders: aura.write_bytes on the event table (Aura has no per-order book), ts = 'ts'.
-Hot reads, single thread (LOBPACK_THREADS=1, aura threads=1), file bytes in memory, paired and interleaved, warm-up discarded.
+Hot reads, single thread (CARNET_THREADS=1, aura threads=1), file bytes in memory, paired and interleaved, warm-up discarded.
 Every decode is checked exactly against the source once. Run with the Aura venv: /home/claude/venv_aura/bin/python."""
 import os, sys, json, time
-os.environ.setdefault('LOBPACK_THREADS', '1')
+os.environ.setdefault('CARNET_THREADS', '1')
 sys.path.insert(0, '/home/claude'); sys.path.insert(0, '/home/claude/bench')
 import numpy as np, harness as h, aura
 

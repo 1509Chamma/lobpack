@@ -1,7 +1,7 @@
 # Tables in pandas and Polars
 
-Most people meet lobpack through two functions: `lobpack.write` stores a DataFrame, and `lobpack.read_pandas` or
-`lobpack.read_polars` gives it back.
+Most people meet Carnet through two functions: `carnet.write` stores a DataFrame, and `carnet.read_pandas` or
+`carnet.read_polars` gives it back.
 
 ## Write a table
 
@@ -18,7 +18,7 @@ A price-level table has one row per update, with six columns:
 
 ```python
 import pandas as pd
-import lobpack
+import carnet
 
 book = pd.DataFrame({
     "ts_recv": [1_700_000_000_000_000_000] * 3 + [1_700_000_000_050_000_000] * 2,
@@ -30,7 +30,7 @@ book = pd.DataFrame({
     "venue_seq": [17, 17, 17, 18, 18],     # any extra column is kept too
 })
 
-data = lobpack.write(book, "book.lobpack")   # returns the file's bytes as well
+data = carnet.write(book, "book.carnet")   # returns the file's bytes as well
 ```
 
 `write` returns the bytes of the file, and writes them to the path if you give one. Leave the path out to keep the file in
@@ -43,11 +43,11 @@ under a temporary name and then renamed, so a crash never leaves half a file und
 ## Read it back
 
 ```python
-df = lobpack.read_pandas("book.lobpack")     # a pandas DataFrame
-df = lobpack.read_polars("book.lobpack")     # a Polars DataFrame
-cols = lobpack.read("book.lobpack")          # {column name: numpy array}, no DataFrame library needed
+df = carnet.read_pandas("book.carnet")     # a pandas DataFrame
+df = carnet.read_polars("book.carnet")     # a Polars DataFrame
+cols = carnet.read("book.carnet")          # {column name: numpy array}, no DataFrame library needed
 
-assert lobpack.read_pandas("book.lobpack").equals(book)
+assert carnet.read_pandas("book.carnet").equals(book)
 ```
 
 Every value and every dtype comes back as written: `100.20` is still the same `float64`, and integer columns keep their width.
@@ -64,13 +64,13 @@ Polars DataFrames are written the same way:
 import polars as pl
 
 pl_book = pl.from_pandas(book)
-lobpack.write(pl_book, "book.lobpack")
+carnet.write(pl_book, "book.carnet")
 
-lf = lobpack.scan_polars("book.lobpack")     # a LazyFrame: only the columns a query uses are decoded
+lf = carnet.scan_polars("book.carnet")     # a LazyFrame: only the columns a query uses are decoded
 bids = lf.filter(pl.col("side") == 1).select("price", "size").collect()
 ```
 
-`scan_polars` uses Polars' IO plugin interface, which Polars itself marks as unstable, so it is experimental in lobpack too. It needs Polars 1.25 or newer.
+`scan_polars` uses Polars' IO plugin interface, which Polars itself marks as unstable, so it is experimental in Carnet too. It needs Polars 1.25 or newer.
 
 ## Tables that are not order books
 
@@ -79,14 +79,14 @@ integers, booleans or floats. It comes back exactly, but without the order-book 
 column formats. Text columns are not supported yet.
 
 ```python
-lobpack.write(pd.DataFrame({"a": [1, 2, 3], "b": [0.5, 1.5, float("nan")]}), "other.lobpack")
+carnet.write(pd.DataFrame({"a": [1, 2, 3], "b": [0.5, 1.5, float("nan")]}), "other.carnet")
 ```
 
 The same happens to a table that has the price-level columns but breaks one of their rules, for example a `side` of `2`. The
-file then records why, and you can see it with `lobpack.frames.meta`:
+file then records why, and you can see it with `carnet.frames.meta`:
 
 ```python
-lobpack.frames.meta("bad.lobpack")["note"]
+carnet.frames.meta("bad.carnet")["note"]
 # 'stored column by column: side must be 1 (bid) or -1 (ask)'
 ```
 
@@ -94,12 +94,12 @@ lobpack.frames.meta("bad.lobpack")["note"]
 
 ## From the command line
 
-`lobpack convert` turns a Parquet, CSV or Arrow file into a lobpack file without any code. Rename columns to the names above
+`carnet convert` turns a Parquet, CSV or Arrow file into a Carnet file without any code. Rename columns to the names above
 with `--rename`:
 
 ```bash
-lobpack convert book.parquet book.lobpack --rename time=ts_recv
-# book.lobpack: 589 bytes, 3 rows, layout levels, 25% of book.parquet; checked: it reads back exactly
+carnet convert book.parquet book.carnet --rename time=ts_recv
+# book.carnet: 589 bytes, 3 rows, layout levels, 25% of book.parquet; checked: it reads back exactly
 ```
 
 It never overwrites a file that already exists.

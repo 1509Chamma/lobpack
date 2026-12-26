@@ -40,7 +40,7 @@
   max-width: 38rem;
 }
 
-/* the first row of a comparison table, where lobpack sits */
+/* the first row of a comparison table, where carnet sits */
 .md-typeset table:not([class]) strong {
   color: var(--md-typeset-a-color);
 }

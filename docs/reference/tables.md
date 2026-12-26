@@ -1,22 +1,22 @@
 # Tables
 
-Write a pandas or Polars DataFrame to a lobpack file and read it back. See the [user guide](../user-guide/layouts.md) for the
+Write a pandas or Polars DataFrame to a Carnet file and read it back. See the [user guide](../user-guide/layouts.md) for the
 layouts these functions choose between.
 
-::: lobpack.write
+::: carnet.write
 
-::: lobpack.read
+::: carnet.read
 
-::: lobpack.read_pandas
+::: carnet.read_pandas
 
-::: lobpack.read_polars
+::: carnet.read_polars
 
-::: lobpack.scan_polars
+::: carnet.scan_polars
 
-::: lobpack.schema
+::: carnet.schema
 
 ## Describing a file
 
-`lobpack info FILE` prints this description; from Python it works on the file's bytes, for tables and recordings alike.
+`carnet info FILE` prints this description; from Python it works on the file's bytes, for tables and recordings alike.
 
-::: lobpack.fileinfo.describe
+::: carnet.fileinfo.describe

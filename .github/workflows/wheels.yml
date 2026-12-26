@@ -19,7 +19,7 @@ jobs:
           CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"   # the Python versions CI tests
           CIBW_SKIP: "*-musllinux_*"                  # the test dependencies have no musl wheels to install
           CIBW_TEST_EXTRAS: test
-          CIBW_TEST_COMMAND: python -m pytest -q --pyargs lobpack.tests
+          CIBW_TEST_COMMAND: python -m pytest -q --pyargs carnet.tests
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}

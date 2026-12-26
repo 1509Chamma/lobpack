@@ -7,7 +7,7 @@ this process's own), so rounds disturbed by other jobs on the machine can be tol
 rounds and of the quiet ones (other processes under OTHER_CPU_QUIET of CPU time during the call).
 
 usage: python3 bench/indexed_reads.py BASELINE_DIR OUT.txt [stock ...]
-  BASELINE_DIR holds the baseline package renamed lobpack_base, built.
+  BASELINE_DIR holds the baseline package renamed carnet_base, built.
   A stock is a locate code of bench/data/itch/ev/<code>.ev, or a path to such a file.
 """
 import os, sys, time, json, platform, resource
@@ -67,8 +67,8 @@ def report(title, res, rounds, la, log, refs=(), unit=1e3, digits=2):
 
 
 def stock_report(name, t, base, new, log):
-    from lobpack.experimental import ordc_seek as S
-    os.environ['LOBPACK_THREADS'] = '1'; n = len(t['ts']); big = n > 1_000_000
+    from carnet.experimental import ordc_seek as S
+    os.environ['CARNET_THREADS'] = '1'; n = len(t['ts']); big = n > 1_000_000
     files = {'plain': new.write(t), 'index': new.write(t, index=True), 'index (base)': base.write(t, index=True)}
     secs = new.obf6.sections(files['index']); ck = S.Checkpoints(secs[b'ORSK'], S.Paged(secs[b'ORDC'])) if b'ORSK' in secs else None
     log(f'\n== {name}: {n:,} events, {len(ck) if ck else 0} checkpoints every {ck.spacing if ck else "-"} events')
@@ -78,19 +78,19 @@ def stock_report(name, t, base, new, log):
         f'plain files byte-identical to the baseline: {files["plain"] == base.write(t)}')
     for k, b in files.items():
         for th in ('1', '2', '3'):
-            os.environ['LOBPACK_THREADS'] = th; assert same((base if 'base' in k else new).read(b), t), (k, th)
+            os.environ['CARNET_THREADS'] = th; assert same((base if 'base' in k else new).read(b), t), (k, th)
     out = {'size': {k: len(v) for k, v in files.items()}, 'read': {}, 'write': {}}
     readers = {'plain': lambda: new.read(files['plain']), 'index': lambda: new.read(files['index']),
                'index (base)': lambda: base.read(files['index (base)'])}
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         out['read'][th] = report(f'whole read, {th} thread(s)', paired(readers, READ_ROUNDS), READ_ROUNDS, la, log, ('plain', 'index (base)'))
     writers = {'plain': lambda: new.write(t), 'index': lambda: new.write(t, index=True), 'index (base)': lambda: base.write(t, index=True)}
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         out['write'][th] = report(f'write (includes the read-back check), {th} thread(s)', paired(writers, WRITE_ROUNDS[big]),
                                   WRITE_ROUNDS[big], la, log, ('plain', 'index (base)'), digits=1)
-    os.environ['LOBPACK_THREADS'] = '1'
+    os.environ['CARNET_THREADS'] = '1'
     out['range'] = range_reads(t, files, base, new, log)
     return out
 
@@ -120,7 +120,7 @@ def range_reads(t, files, base, new, log):
 
 def main():
     base_dir, out = sys.argv[1], sys.argv[2]; stocks = sys.argv[3:] or ['6449', '2']
-    sys.path.insert(0, base_dir); import lobpack_base as base; import lobpack as new
+    sys.path.insert(0, base_dir); import carnet_base as base; import carnet as new
     lines = []
     def log(x): print(x, flush=True); lines.append(x)
     cpu = next((ln.split(':', 1)[1].strip() for ln in open('/proc/cpuinfo') if ln.startswith('model name')), '?')

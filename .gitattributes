@@ -1,4 +1,4 @@
-# The sample recordings are compared byte for byte with what lobpack gives back, so Git must not turn their line endings
+# The sample recordings are compared byte for byte with what carnet gives back, so Git must not turn their line endings
 # into CRLF in a Windows checkout.
 *.jsonl -text
-lobpack/tests/** -text
+carnet/tests/** -text

@@ -3,10 +3,10 @@
 Pack raw feed recordings byte for byte, unpack them and load them as arrays. See
 [recording raw feeds](../user-guide/recordings.md) for the command line.
 
-::: lobpack.pack
+::: carnet.pack
 
-::: lobpack.unpack
+::: carnet.unpack
 
-::: lobpack.load
+::: carnet.load
 
-::: lobpack.meta
+::: carnet.meta

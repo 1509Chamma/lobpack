@@ -3,7 +3,7 @@
 Someone who has never seen a file should be able to read it from top to bottom and say what it does. Everything below serves that one
 aim. If a rule makes a piece of code harder to read, say so in the pull request.
 
-`lobpack/block_times.py` is the model to copy. [Where the rules come from](#where-the-rules-come-from) says what each rule rests on.
+`carnet/block_times.py` is the model to copy. [Where the rules come from](#where-the-rules-come-from) says what each rule rests on.
 
 ## Before and after
 
@@ -107,7 +107,7 @@ are in [Engineering rules](ENGINEERING.md#style).
 
 ## What is checked
 
-`ruff check lobpack tools` and `ruff format --check lobpack tools` run on every pull request, with the settings in `ruff.toml`:
+`ruff check carnet tools` and `ruff format --check carnet tools` run on every pull request, with the settings in `ruff.toml`:
 
 | Rule | Checks |
 |---|---|
@@ -119,7 +119,7 @@ are in [Engineering rules](ENGINEERING.md#style).
 | `I` | imports in order |
 | `F`, `E9` | unused and undefined names, syntax errors |
 
-`lobpack/tests/test_examples.py` runs the examples in the docstrings.
+`carnet/tests/test_examples.py` runs the examples in the docstrings.
 
 Older files do not pass yet. They are listed in `ruff.toml`, and **the list may only get shorter**: a pull request that rewrites a
 file takes it off, and a new file never goes on it.

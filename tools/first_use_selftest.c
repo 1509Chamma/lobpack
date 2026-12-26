@@ -2,7 +2,7 @@
    -fsanitize=thread (tools/first_use_selftest.sh), the thread sanitizer reports any table they do not share safely. */
 #include <pthread.h>
 #include <stdio.h>
-#include "../lobpack/obf6.c"
+#include "../carnet/obf6.c"
 
 enum { THREADS = 8, INDEX_AT = 8, INDEX_ENTRY = 32, CHECKSUM = 8, BYTES_IN_ENTRY = 8 };      /* the file header (docs/SPEC.md section 2) */
 static u8 *block; static i64 block_bytes, rows;

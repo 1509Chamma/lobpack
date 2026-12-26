@@ -1,24 +1,24 @@
 # Recording raw feeds
 
 If you record an exchange's websocket feed yourself, the recording is the most valuable thing you have: everything else can be
-rebuilt from it. lobpack can archive such recordings exactly, byte for byte, in about half the space that zstd gives on the same
+rebuilt from it. Carnet can archive such recordings exactly, byte for byte, in about half the space that zstd gives on the same
 JSON lines, and load them as numpy arrays without making text first.
 
 ## On the command line
 
 ```bash
-lobpack pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text
-lobpack unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
-lobpack info 10.obf6                       # venue, symbol, time range, counts, blocks and bytes per section
-lobpack pack-dir recordings/ packed/       # every recording under a folder, same layout
-lobpack unpack-dir packed/ restored/       # and back, as .jsonl.zst (or .jsonl with --plain)
-lobpack venues                             # the venues this installation knows
+carnet pack 10.jsonl.zst                  # writes 10.obf6 and checks that it unpacks to the same text
+carnet unpack 10.obf6                     # writes 10.jsonl (or -o NAME.jsonl.zst)
+carnet info 10.obf6                       # venue, symbol, time range, counts, blocks and bytes per section
+carnet pack-dir recordings/ packed/       # every recording under a folder, same layout
+carnet unpack-dir packed/ restored/       # and back, as .jsonl.zst (or .jsonl with --plain)
+carnet venues                             # the venues this installation knows
 ```
 
-`python -m lobpack` does the same. Recordings may be plain JSON lines or zstd-compressed. The command line names packed
+`python -m carnet` does the same. Recordings may be plain JSON lines or zstd-compressed. The command line names packed
 recordings `.obf6`, the name of the block format inside.
 
-lobpack is careful with recordings:
+Carnet is careful with recordings:
 
 - `pack` unpacks what it made and compares it with the original before it writes anything.
 - Nothing is ever overwritten or deleted. If the output exists, nothing is written.
@@ -42,12 +42,12 @@ What each packed file keeps, and how big it is, is measured in the [usage notes]
 
 ### Hours that follow each other
 
-A per-order feed such as Kraken level3 sends a checksum of the book with every message. lobpack recomputes it from the book
+A per-order feed such as Kraken level3 sends a checksum of the book with every message. Carnet recomputes it from the book
 instead of storing it, which needs the whole book. When a recording starts in the middle of the day, give it the packed file of
 the hour before:
 
 ```bash
-lobpack pack 05.jsonl.zst --after 04.obf6
+carnet pack 05.jsonl.zst --after 04.obf6
 ```
 
 The final book of the earlier hour is written at the head of the new file, so the new file still unpacks on its own. `pack-dir`
@@ -56,13 +56,13 @@ does this by itself for hours of the same symbol that follow each other within a
 ## In Python
 
 ```python
-import lobpack
+import carnet
 
 text = open("10.jsonl", "rb").read()
-data = lobpack.pack(text)               # the venue is recognised from the first lines
-assert lobpack.unpack(data) == text     # pack checks this itself too
+data = carnet.pack(text)               # the venue is recognised from the first lines
+assert carnet.unpack(data) == text     # pack checks this itself too
 
-d = lobpack.load(data)                  # numbers for analysis, without making text
+d = carnet.load(data)                  # numbers for analysis, without making text
 prices = d["price"] * d["price_scale"]  # in the feed's own units, for example dollars
 ```
 
@@ -71,12 +71,12 @@ For a price-level venue, `load` gives per message `recv_ns`, `exch_ns`, `n_bids`
 own order where the file keeps it). The venue's own per-message numbers are in `d["columns"]` (Bybit's `seq`, say) and lines
 such as heartbeats in `d["records"]`. For a per-order venue it gives per message `recv_ns`, `ts_ns`, `is_snapshot` and
 `first_event`, and per event `msg`, `is_bid`, `kind` (0 add, 1 delete, 2 modify, 3 snapshot entry), `order`, `price`, `qty` and
-`ev_ts_ns`, with the order ids in `d["ids"]`. [`lobpack.load`](../reference/recordings.md#lobpack.load) has the full list.
+`ev_ts_ns`, with the order ids in `d["ids"]`. [`carnet.load`](../reference/recordings.md#carnet.load) has the full list.
 
 ## Adding a venue
 
-Every venue is a small class. A price-level feed subclasses [`lobpack.LevelFeed`](../reference/venues.md#lobpack.LevelFeed) and
-a per-order feed subclasses [`lobpack.OrderFeed`](../reference/venues.md#lobpack.OrderFeed). The class says how one line of the
+Every venue is a small class. A price-level feed subclasses [`carnet.LevelFeed`](../reference/venues.md#carnet.LevelFeed) and
+a per-order feed subclasses [`carnet.OrderFeed`](../reference/venues.md#carnet.OrderFeed). The class says how one line of the
 recording becomes a message and back again, and nothing else: storage, the round-trip check, the starting book, loading as arrays
 and the command line are shared.
 
@@ -84,10 +84,10 @@ Here is a complete venue for a made-up feed whose lines look like `TOY,1000,990,
 
 ```python
 import re
-import lobpack
+import carnet
 
-@lobpack.register
-class Toy(lobpack.LevelFeed):
+@carnet.register
+class Toy(carnet.LevelFeed):
     name = "toy-csv"
 
     @classmethod
@@ -103,7 +103,7 @@ class Toy(lobpack.LevelFeed):
         if not m:
             return None
         rows = [(r[:1] == b"B", int(r.split(b":")[1]), int(r.split(b":")[2])) for r in m.group(3).split(b";")]
-        return lobpack.LevelMessage(int(m.group(1)), int(m.group(2)), rows)
+        return carnet.LevelMessage(int(m.group(1)), int(m.group(2)), rows)
 
     def render(self, msg):                # the line again, byte for byte
         rows = b";".join(b"%s:%d:%d" % (b"B" if b else b"S", p, q) for b, p, q in msg.rows)
@@ -118,4 +118,4 @@ Optional parts let a venue store more as numbers instead of text: `msg_fields` (
 sequence numbers), `records` (other structured lines, such as heartbeats) and `refs` (let prices name earlier rows, which helps
 where orders come and go at the same prices). A per-order feed also gives `id_size`, `id_to_bytes` and `id_from_bytes`, and may
 give `depth`, `order_token` and `checksum` so the feed's own check values are recomputed from the book instead of stored. The
-built-in venues in `lobpack/venues/` are 45 to 75 lines each and make good templates.
+built-in venues in `carnet/venues/` are 45 to 75 lines each and make good templates.

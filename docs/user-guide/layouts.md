@@ -1,6 +1,6 @@
 # Table layouts
 
-`lobpack.write` stores every table in one of four layouts. With the default `layout="auto"` it picks one of three from the column
+`carnet.write` stores every table in one of four layouts. With the default `layout="auto"` it picks one of three from the column
 names; the fourth, `snapshots`, is used only when you ask for it:
 
 | Layout | Chosen when the table has | Stored with | Status |
@@ -10,7 +10,7 @@ names; the fourth, `snapshots`, is used only when you ask for it:
 | `itch` | `ts`, `ref`, `new_ref`, `shares`, `price`, `type`, `side` | the book-aware per-order codec | experimental |
 | `columns` | anything else | each column by itself | stable |
 
-You can also name the layout: `lobpack.write(df, path, layout="levels")`. In every layout, columns beyond the required ones are
+You can also name the layout: `carnet.write(df, path, layout="levels")`. In every layout, columns beyond the required ones are
 kept and come back exactly, and every value comes back with its dtype. "Stable" means that every file written in that layout by
 version 0.23.0 or later will be read by every later version; the [compatibility promise](../USAGE.md#which-files-read-with-which-version)
 gives the details.
@@ -40,12 +40,12 @@ The rules a table must follow:
 - A message lists each side and price at most once.
 - After dividing by the largest whole number that divides them all, prices stay below 2^30 and sizes below 2^56.
 
-Inside a message the rows may come in any order. lobpack stores them bids best first, then asks best first, and if your table
+Inside a message the rows may come in any order. Carnet stores them bids best first, then asks best first, and if your table
 listed them differently it also stores your order, so the rows come back exactly as you gave them. Tables that are already in
 book order are a little smaller and faster to write.
 
 A table that has these columns but breaks a rule is not refused: it is stored in the `columns` layout, and the file's description
-records why (`lobpack.frames.meta(path)["note"]`). Passing `layout="levels"` explicitly does the same.
+records why (`carnet.frames.meta(path)["note"]`). Passing `layout="levels"` explicitly does the same.
 
 !!! tip "Timestamps in other units"
     `ts_recv` and `ts_exch` are nanoseconds. If your data has microseconds or milliseconds, multiply it into nanoseconds before
@@ -55,9 +55,9 @@ records why (`lobpack.frames.meta(path)["note"]`). Passing `layout="levels"` exp
 
 If you sample the book every second or every few seconds, every message is a whole snapshot: every level of the top D, or of the
 whole book. Such a table has the `levels` columns, but most deep levels repeat from one snapshot to the next.
-`lobpack.write(df, path, layout="snapshots")` stores each ten-minute block either as the snapshots or as the changes between
+`carnet.write(df, path, layout="snapshots")` stores each ten-minute block either as the snapshots or as the changes between
 them (the first snapshot whole, then the levels whose size changed, and size 0 for a level that left), whichever is smaller, and
-`lobpack.read` gives the snapshots back exactly. On Coinbase ETH-USD at full depth sampled every second the file is about three
+`carnet.read` gives the snapshots back exactly. On Coinbase ETH-USD at full depth sampled every second the file is about three
 times smaller than the `levels` layout; where whole snapshots are smaller (the top 10 levels) it is the `levels` file plus a few
 bytes. Each snapshot must list its bids best first, then its asks best first, each price once; a table that does not is stored
 as `levels`, with the reason in the description. Versions before 0.29.0 refuse these files with an error.
@@ -81,13 +81,13 @@ Text columns are not supported yet in any layout. Map them to numbers (for examp
 ## Looking inside a file
 
 ```python
-lobpack.schema("book.lobpack")
+carnet.schema("book.carnet")
 # {'ts_recv': 'int64', 'ts_exch': 'int64', 'msg': 'int64', 'side': 'int64', 'price': 'float64', ...}
 
-lobpack.frames.meta("book.lobpack")["layout"]
+carnet.frames.meta("book.carnet")["layout"]
 # 'levels'
 ```
 
 `schema` decodes no data: it reads the file's description, the columns and their dtypes. It does read the whole file into
 memory and check its sections, so on a large file it takes about as long as reading the file from disk. The byte layout of each part is in
-the [specification](../SPEC.md#10e-dataframe-files-lobpackwrite-schema-frame1).
+the [specification](../SPEC.md#10e-dataframe-files-carnetwrite-schema-frame1).

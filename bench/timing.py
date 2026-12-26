@@ -3,7 +3,7 @@ reads every format once, in a rotating order (round-robin), so that drift in the
 Reports the median ns per row with a 95% bootstrap confidence interval of the median (2,000 resamples).
 Every decode is checked once against the reference before timing (harness.same)."""
 import sys, os, time, json, platform, subprocess, resource
-os.environ.setdefault("LOBPACK_THREADS", "1")      # R1 is single-threaded: lobpack readers and writers use one thread
+os.environ.setdefault("CARNET_THREADS", "1")      # R1 is single-threaded: carnet readers and writers use one thread
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import harness as h
 
@@ -15,7 +15,7 @@ def manifest():
         except Exception: vers[m] = '?'
     gcc = subprocess.run(['gcc', '--version'], capture_output=True, text=True).stdout.splitlines()[0]
     return dict(cpu=cpu, cores=os.cpu_count(), python=platform.python_version(), kernel=platform.release(), libs=vers, gcc=gcc,
-                lobpack_build=h.lobpack_build(), threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+                carnet_build=h.carnet_build(), threads=1, cache='hot (bytes in memory)', time=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
 
 def spread(x):
     """how steady the runs were: percentiles of the per-run times, interquartile range and coefficient of variation"""
@@ -87,7 +87,7 @@ def time_decode(name, fmts, n=int(os.environ.get('RUNS', 20))):
 if __name__ == '__main__':
     names = sys.argv[1].split(','); fmts = sys.argv[2].split(',')
     res = dict(manifest=manifest(), results={})
-    print('lobpack build:', json.dumps(res['manifest']['lobpack_build']), flush=True)      # which copy of the C core is timed
+    print('carnet build:', json.dumps(res['manifest']['carnet_build']), flush=True)      # which copy of the C core is timed
     for nm in names:
         rows, o = time_decode(nm, fmts); res['results'][nm] = dict(rows=rows, formats=o)
         print(nm, rows, 'rows')

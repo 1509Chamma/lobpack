@@ -4,27 +4,27 @@
 #                                on any 64-bit PC; on ARM (Apple silicon, Graviton) it targets baseline ARMv8.
 #   MSVC (Windows)               /O2 /std:c11.
 #   x86-64 also gets a second    each codec is built a second time for x86-64-v3 processors (AVX2, BMI1, BMI2, LZCNT, POPCNT:
-#   copy of each codec           Intel from 2013, AMD from 2015) as _libobf6_x86v3 and _libordc_x86v3. lobpack/_cpu.py asks the
+#   copy of each codec           Intel from 2013, AMD from 2015) as _libobf6_x86v3 and _libordc_x86v3. carnet/_cpu.py asks the
 #                                processor at import which copy it can run and loads that one, so a wheel is portable and fast
-#                                (docs/decisions/0007-runtime-cpu-dispatch.md). LOBPACK_CPU=baseline at run time forces the first.
-#   LOBPACK_NATIVE=1             one library per C file, built with -march=native (-mcpu=native on ARM, /arch:AVX2 with MSVC)
+#                                (docs/decisions/0007-runtime-cpu-dispatch.md). CARNET_CPU=baseline at run time forces the first.
+#   CARNET_NATIVE=1             one library per C file, built with -march=native (-mcpu=native on ARM, /arch:AVX2 with MSVC)
 #                                and no second copy: it runs only on processors like this one, so use it for a build you run
 #                                yourself (local work, benchmarks) and never for wheels you hand to others.
-#   LOBPACK_CFLAGS="..."         replaces -O3 or /O2 above for every copy (each copy still names its target first, so the flags
+#   CARNET_CFLAGS="..."         replaces -O3 or /O2 above for every copy (each copy still names its target first, so the flags
 #                                may name their own), e.g. "-O1 -g -fsanitize=address" or "-O3 -DNOSIMD".
 # Every build writes the same bytes: the AVX2 and BMI2 paths and their plain C fallbacks give the same results.
 import os, platform, shlex, sys
 from setuptools import setup, Extension
 from setuptools.command.build_ext import build_ext
 
-# The kind of each library, which it reports through obf6_build() and ordc_build() (lobpack/_cpu.py BUILD_KINDS).
+# The kind of each library, which it reports through obf6_build() and ordc_build() (carnet/_cpu.py BUILD_KINDS).
 BASELINE, X86V3, NATIVE = 0, 1, 2
 # The C libraries: (module name, source file, whether it gets an x86-64-v3 copy). The ITCH reader only parses bytes.
-LIBRARIES = [("lobpack._libobf6", "lobpack/obf6.c", True),
-             ("lobpack.experimental._libordc", "lobpack/experimental/ordc.c", True),
-             ("lobpack.benchmarks._libitch", "lobpack/benchmarks/_itch.c", False)]
+LIBRARIES = [("carnet._libobf6", "carnet/obf6.c", True),
+             ("carnet.experimental._libordc", "carnet/experimental/ordc.c", True),
+             ("carnet.benchmarks._libitch", "carnet/benchmarks/_itch.c", False)]
 V3_SUFFIX = "_x86v3"                              # the x86-64-v3 copy of _libobf6 is _libobf6_x86v3
-DEPENDS = ["lobpack/portable.h"]                  # rebuild every library when the portability header changes
+DEPENDS = ["carnet/portable.h"]                  # rebuild every library when the portability header changes
 GNU_OPT, MSVC_OPT = ["-O3"], ["/O2", "/std:c11"]  # optimisation flags of every build
 # Both x86-64 copies name their target first: setup.py's flags come after the ones Python was built with (and any CFLAGS),
 # which may name a -march of their own. The GitHub Actions Python on Linux made the baseline copy an AVX2 one without this.
@@ -39,8 +39,8 @@ X86_64_MACHINES = ("x86_64", "amd64")             # platform.machine() on x86-64
 
 
 def native():
-    """Whether LOBPACK_NATIVE asks for one build for this processor only."""
-    return os.environ.get("LOBPACK_NATIVE", "") not in ("", "0")
+    """Whether CARNET_NATIVE asks for one build for this processor only."""
+    return os.environ.get("CARNET_NATIVE", "") not in ("", "0")
 
 
 def targets_x86_64(machine=None):
@@ -70,27 +70,27 @@ def cflags(compiler_type, kind=BASELINE, machine=None):
     compiler_type : str
         setuptools' name for the compiler: ``'msvc'``, or ``'unix'`` for GCC and Clang.
     kind : {BASELINE, X86V3, NATIVE}
-        Which copy: the baseline one, the x86-64-v3 one, or the one LOBPACK_NATIVE=1 asks for.
+        Which copy: the baseline one, the x86-64-v3 one, or the one CARNET_NATIVE=1 asks for.
     machine : str, optional
         The target, as `platform.machine` names it; this machine by default.
 
     Returns
     -------
     list of str
-        The target (``-march=x86-64`` for both x86-64 copies with GCC and Clang), the optimisation flags or LOBPACK_CFLAGS,
-        the x86-64-v3 instruction sets for that copy, ``LOBPACK_BUILD=kind`` for the library to report, and the flag that
+        The target (``-march=x86-64`` for both x86-64 copies with GCC and Clang), the optimisation flags or CARNET_CFLAGS,
+        the x86-64-v3 instruction sets for that copy, ``CARNET_BUILD=kind`` for the library to report, and the flag that
         silences warnings.
     """
     machine = (machine or platform.machine()).lower()
     msvc = compiler_type == "msvc"
     flags = list(GNU_BASELINE_X86) if kind != NATIVE and not msvc and targets_x86_64(machine) else []
-    if "LOBPACK_CFLAGS" in os.environ: flags += shlex.split(os.environ["LOBPACK_CFLAGS"])
+    if "CARNET_CFLAGS" in os.environ: flags += shlex.split(os.environ["CARNET_CFLAGS"])
     else:
         flags += MSVC_OPT if msvc else GNU_OPT
         if kind == NATIVE:
             flags.append("/arch:AVX2" if msvc else "-mcpu=native" if machine in ARM_MACHINES else "-march=native")
     if kind == X86V3: flags += V3_MSVC if msvc else V3_GNU
-    return flags + ["/DLOBPACK_BUILD=%d" % kind if msvc else "-DLOBPACK_BUILD=%d" % kind] + (MSVC_QUIET if msvc else GNU_QUIET)
+    return flags + ["/DCARNET_BUILD=%d" % kind if msvc else "-DCARNET_BUILD=%d" % kind] + (MSVC_QUIET if msvc else GNU_QUIET)
 
 
 def _kinds():
@@ -101,7 +101,7 @@ def _kinds():
 
 
 def extensions():
-    """Every library to build, each tagged with its kind (``lobpack_kind``) for `BuildLib`.
+    """Every library to build, each tagged with its kind (``carnet_kind``) for `BuildLib`.
 
     Returns
     -------
@@ -110,7 +110,7 @@ def extensions():
     out = []
     for name, src, has_v3 in LIBRARIES:
         for suffix, kind in _kinds() if has_v3 else [("", NATIVE if native() else BASELINE)]:
-            e = Extension(name + suffix, sources=[src], depends=DEPENDS); e.lobpack_kind = kind; out.append(e)
+            e = Extension(name + suffix, sources=[src], depends=DEPENDS); e.carnet_kind = kind; out.append(e)
     return out
 
 
@@ -124,7 +124,7 @@ class BuildLib(build_ext):
     def build_extension(self, ext):
         """Build one copy, in an object folder of its own: two copies compile the same source file, and the second would
         otherwise link the first one's objects."""
-        ext.extra_compile_args = cflags(self.compiler.compiler_type, ext.lobpack_kind)
+        ext.extra_compile_args = cflags(self.compiler.compiler_type, ext.carnet_kind)
         if self.compiler.compiler_type != "msvc": ext.extra_link_args = ["-pthread"]      # pthread_once: in its own library before glibc 2.34
         temp = self.build_temp; self.build_temp = os.path.join(temp, ext.name)
         try: super().build_extension(ext)

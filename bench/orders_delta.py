@@ -4,7 +4,7 @@ of full checkpoints: files written with a full checkpoint every 8, 16 and 32 che
 Every range read is checked against a slice of the input. Method: bench/DESIGN.md; helpers shared with bench/orders_seek.py.
 
 usage: python3 bench/orders_delta.py BASELINE_DIR OUT.txt [stock ...]
-  BASELINE_DIR holds the baseline package (the full-checkpoint build) renamed lobpack_base, built.
+  BASELINE_DIR holds the baseline package (the full-checkpoint build) renamed carnet_base, built.
   A stock is a locate code of bench/data/itch/ev/<code>.ev, or a path to such a file.
 """
 import os, sys, time, json, platform
@@ -60,7 +60,7 @@ def checkpoint_rebuild(files, base, new, S, log):
         for j in range(len(ck)):
             t0 = time.perf_counter(); ck.state(j); out.append(time.perf_counter() - t0)
         return np.asarray(out)
-    from lobpack_base.experimental import ordc_seek as B
+    from carnet_base.experimental import ordc_seek as B
     for k, pkg, mod in (('full (base)', base, B), ('delta/32', new, S)):
         v = np.median([per_ck(pkg, files[k], mod) for _ in range(5)], axis=0)
         log(f'rebuild one checkpoint, {k:12s} median {1e3 * np.median(v):.3f} ms, max {1e3 * v.max():.3f} ms (median of 5 passes)')
@@ -69,7 +69,7 @@ def checkpoint_rebuild(files, base, new, S, log):
 def whole_reads(files, base, new, log):
     res = {}
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         rd = paired({'no index': lambda: new.read(files['no index']), 'full (base)': lambda: base.read(files['full (base)']),
                      'delta/32': lambda: new.read(files['delta/32'])}, READ_ROUNDS)
         log(f'whole read, {th} thread(s), {READ_ROUNDS} paired rounds (load before {la}, after {loadavg()}):')
@@ -80,14 +80,14 @@ def whole_reads(files, base, new, log):
                     d, dl, dh = paired_diff(rd[ref], v); line += f'; vs {ref} {1e3 * d:+.2f} ms [{1e3 * dl:+.2f}, {1e3 * dh:+.2f}]'
             log(line)
         res[th] = rd
-    os.environ['LOBPACK_THREADS'] = '1'
+    os.environ['CARNET_THREADS'] = '1'
     return res
 
 
 def writes(t, base, new, log):
     big = len(t['ts']) > 1_000_000; res = {}
     for th in ('1', '2'):
-        os.environ['LOBPACK_THREADS'] = th; la = loadavg()
+        os.environ['CARNET_THREADS'] = th; la = loadavg()
         wr = paired({'no index': lambda: new.write(t), 'full (base)': lambda: base.write(t, index=True),
                      'delta/32': lambda: new.write(t, index=True)}, WRITE_ROUNDS[big])
         log(f'write (includes the read-back check), {th} thread(s), {WRITE_ROUNDS[big]} paired rounds (load before {la}, after {loadavg()}):')
@@ -98,7 +98,7 @@ def writes(t, base, new, log):
                     d, dl, dh = paired_diff(wr[ref], v); line += f'; vs {ref} {1e3 * d:+.1f} ms [{1e3 * dl:+.1f}, {1e3 * dh:+.1f}]'
             log(line)
         res[th] = wr
-    os.environ['LOBPACK_THREADS'] = '1'
+    os.environ['CARNET_THREADS'] = '1'
     return res
 
 
@@ -135,8 +135,8 @@ def range_reads(t, files, base, new, S, whole, log):
 
 
 def stock_report(name, t, base, new, log):
-    from lobpack.experimental import ordc_seek as S
-    os.environ['LOBPACK_THREADS'] = '1'
+    from carnet.experimental import ordc_seek as S
+    os.environ['CARNET_THREADS'] = '1'
     files = sizes(name, t, base, new, S, log)
     out = {k: len(v) for k, v in files.items()}
     for k, b in files.items():
@@ -152,7 +152,7 @@ def stock_report(name, t, base, new, log):
 
 def main():
     base_dir, out = sys.argv[1], sys.argv[2]; stocks = sys.argv[3:] or ['6449', '2']
-    sys.path.insert(0, base_dir); import lobpack_base as base; import lobpack as new
+    sys.path.insert(0, base_dir); import carnet_base as base; import carnet as new
     lines = []
     def log(x): print(x, flush=True); lines.append(x)
     cpu = next((ln.split(':', 1)[1].strip() for ln in open('/proc/cpuinfo') if ln.startswith('model name')), '?')

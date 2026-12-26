@@ -11,8 +11,8 @@
 <!-- "Nothing" or: what is written differently, the new version tag, and the reader for older files (docs/SPEC.md updated). -->
 
 ## Checklist
-- [ ] `python -m pytest -q --pyargs lobpack.tests` passes and new behaviour has a test
+- [ ] `python -m pytest -q --pyargs carnet.tests` passes and new behaviour has a test
 - [ ] files written by earlier versions still read (golden tests)
-- [ ] `ruff check lobpack tools` passes
+- [ ] `ruff check carnet tools` passes
 - [ ] CHANGELOG.md has a line under Unreleased (if users would notice)
 - [ ] docs/SPEC.md / docs/USAGE.md updated (if the format or the API changed)

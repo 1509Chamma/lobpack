@@ -124,7 +124,7 @@ theorem chainCost_le_allFullCost (b : ℕ) (L : ℕ → Finset α) (m : ℕ)
   omega
 
 /-- **Clean sufficient condition (survival above `1/b`).** If at every step at least a `1/b`
-share of the live orders survive to the next state (`b` = bits per order in full; for lobpack
+share of the live orders survive to the next state (`b` = bits per order in full; for carnet
 `b ≈ 35`, so 2.9%), the chain of deltas costs no more than a full checkpoint at every state. -/
 theorem chainCost_le_allFullCost_of_survival (b : ℕ) (hb : 0 < b) (L : ℕ → Finset α) (m : ℕ)
     (h : ∀ i < m, (L i).Nonempty →
