@@ -29,6 +29,38 @@ p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
 def _c3(v): v=np.ascontiguousarray(v,np.uint64);a,c,s=(np.zeros(len(v),np.uint8) for _ in range(3));b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc3(p_(v),l_(len(v)),p_(a),p_(c),p_(s),p_(b));return [a.tobytes(),c.tobytes(),s.tobytes(),b[:n].tobytes()]
+def _encode_rows(n_bids, n_asks, price, size, digits, refs, slot):
+    """The 13 streams that hold the prices and sizes, from the C encoder, and whether it used price references."""
+    n = len(price)
+    per_message = [np.ascontiguousarray(x, np.uint32) for x in (n_bids, n_asks)]
+    per_row = [np.ascontiguousarray(x, np.int64) for x in (price, size)]
+    symbols = [np.zeros(2 * n + 600, np.uint8) for _ in range(9)]
+    bits = [np.zeros(9 * n + 64, np.uint8) for _ in range(4)]
+    symbol_lengths, bit_lengths = (l_ * 9)(), (l_ * 4)()
+    options = (1 if refs else 0) | (2 if slot else 0) | (4 if slot == 'undo' else 0)
+    pointers = lambda buffers: (ct.c_void_p * len(buffers))(*[x.ctypes.data for x in buffers])
+    refs_used = L.enc6(12 if digits else 4, options, l_(len(n_bids)), *map(p_, per_message), *map(p_, per_row), pointers(symbols), symbol_lengths,
+                       pointers(bits), bit_lengths)
+    if refs_used < 0: raise MemoryError('lobpack: out of memory while encoding a block')
+    return [x[:k].tobytes() for x, k in zip(symbols + bits, [*symbol_lengths, *bit_lengths])], bool(refs_used)
+
+
+def _pack_bits(values, width):
+    """Whole numbers of ``width`` bits each, one after the other without gaps."""
+    packed = np.zeros(8 * len(values) + 64, np.uint8)
+    n = L.packw(p_(np.ascontiguousarray(values, np.uint64)), l_(len(values)), width, p_(packed))
+    return packed[:n].tobytes()
+
+
+def _compress_stream(raw):
+    """A stream as it is stored: (coding, bytes). It is stored as it is if Huffman coding does not make it smaller."""
+    if not raw: return STORED, raw
+    out = np.zeros(2 * len(raw) + 700, np.uint8)
+    n = L.huf_enc(p_(np.frombuffer(raw, np.uint8)), l_(len(raw)), p_(out))
+    if n == -1: return ONE_VALUE, bytes(out[:1])
+    return (HUFFMAN, out[:n].tobytes()) if 0 < n < len(raw) else (STORED, raw)
+
+
 def encode_block(recv_ns, exch_us, n_bids, n_asks, price, size, level=19, digits=None, refs=False, slot=False, step=None):
     """Encode some messages as one block, which can be read without the others (docs/SPEC.md section 3).
 
@@ -62,38 +94,6 @@ def encode_block(recv_ns, exch_us, n_bids, n_asks, price, size, level=19, digits
                          len(stored), times.flags | (REFS_USED_FLAG if refs_used else 0))
     stream_heads = b''.join(struct.pack('<BII', coding, len(data), len(raw)) for (coding, data), raw in zip(stored, streams))
     return header + stream_heads + b''.join(data for _, data in stored), {name: len(data) for name, (_, data) in zip(NAMES, stored)}
-
-
-def _encode_rows(n_bids, n_asks, price, size, digits, refs, slot):
-    """The 13 streams that hold the prices and sizes, from the C encoder, and whether it used price references."""
-    n = len(price)
-    per_message = [np.ascontiguousarray(x, np.uint32) for x in (n_bids, n_asks)]
-    per_row = [np.ascontiguousarray(x, np.int64) for x in (price, size)]
-    symbols = [np.zeros(2 * n + 600, np.uint8) for _ in range(9)]
-    bits = [np.zeros(9 * n + 64, np.uint8) for _ in range(4)]
-    symbol_lengths, bit_lengths = (l_ * 9)(), (l_ * 4)()
-    options = (1 if refs else 0) | (2 if slot else 0) | (4 if slot == 'undo' else 0)
-    pointers = lambda buffers: (ct.c_void_p * len(buffers))(*[x.ctypes.data for x in buffers])
-    refs_used = L.enc6(12 if digits else 4, options, l_(len(n_bids)), *map(p_, per_message), *map(p_, per_row), pointers(symbols), symbol_lengths,
-                       pointers(bits), bit_lengths)
-    if refs_used < 0: raise MemoryError('lobpack: out of memory while encoding a block')
-    return [x[:k].tobytes() for x, k in zip(symbols + bits, [*symbol_lengths, *bit_lengths])], bool(refs_used)
-
-
-def _pack_bits(values, width):
-    """Whole numbers of ``width`` bits each, one after the other without gaps."""
-    packed = np.zeros(8 * len(values) + 64, np.uint8)
-    n = L.packw(p_(np.ascontiguousarray(values, np.uint64)), l_(len(values)), width, p_(packed))
-    return packed[:n].tobytes()
-
-
-def _compress_stream(raw):
-    """A stream as it is stored: (coding, bytes). It is stored as it is if Huffman coding does not make it smaller."""
-    if not raw: return STORED, raw
-    out = np.zeros(2 * len(raw) + 700, np.uint8)
-    n = L.huf_enc(p_(np.frombuffer(raw, np.uint8)), l_(len(raw)), p_(out))
-    if n == -1: return ONE_VALUE, bytes(out[:1])
-    return (HUFFMAN, out[:n].tobytes()) if 0 < n < len(raw) else (STORED, raw)
 
 
 def round_sizes(q,d):
