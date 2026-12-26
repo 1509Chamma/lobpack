@@ -17,7 +17,7 @@ other    any table of integer, boolean or float columns, each column stored by i
 Any extra columns next to a recognised layout are kept too. Every value comes back exactly as written, with its dtype.
 Text columns are not supported yet.
 """
-import json, struct, os
+import inspect, json, struct, os
 import numpy as np
 from . import obf6, snapshots
 from .columns import enc, dec
@@ -747,6 +747,8 @@ def scan_polars(path):
     >>> lf.filter(pl.col("side") == 1).select("price", "size").collect()  # doctest: +SKIP
     """
     import polars as pl
+    if tuple(int(v) for v in pl.__version__.split('.')[:2]) < (1, 25):      # before 1.25 Polars itself gets .slice() and .tail() over such a source wrong
+        raise ImportError('scan_polars needs Polars 1.25 or newer (this is %s): pip install -U polars' % pl.__version__)
     from polars.io.plugins import register_io_source
     buf = open(path, 'rb').read(); sch = schema(buf)
     pl_schema = {k: pl.Series(k, np.zeros(0, v)).dtype for k, v in sch.items()}
@@ -755,11 +757,11 @@ def scan_polars(path):
         if predicate is not None:                               # the predicate may use columns that are not selected
             need = set(predicate.meta.root_names()); cols_read = cols + [c for c in sch if c in need and c not in cols]
         else: cols_read = cols
-        data = read(buf, cols_read); n = len(next(iter(data.values()))) if data else 0
-        if n_rows is not None: n = min(n, n_rows)
+        data = read(buf, cols_read, rows=None if n_rows is None else (0, n_rows)); n = len(next(iter(data.values()))) if data else 0      # n_rows counts rows before the filter
         step = batch_size or 1_000_000
         for i in range(0, n, step):
             df = pl.DataFrame({k: v[i:i + step] for k, v in data.items()})
             if predicate is not None: df = df.filter(predicate)
             yield df.select(cols)
-    return register_io_source(source, schema=pl_schema, explain_name='lobpack', explain_detail=str(path))
+    label = dict(explain_name='lobpack', explain_detail=str(path)) if 'explain_name' in inspect.signature(register_io_source).parameters else {}      # newer Polars only
+    return register_io_source(source, schema=pl_schema, **label)

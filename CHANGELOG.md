@@ -48,6 +48,10 @@ Versions follow [Semantic Versioning](https://semver.org/); before 1.0 the minor
   +14% instead of +27% on one thread, AAPL level instead of +15%). Files are unchanged (bench/results/r96_indexed_reads.txt).
 
 **Fixed**
+- `scan_polars`: a query that limits the rows of the file itself, such as `.head(5)`, now returns that many rows. It returned whole batches
+  (every row of a table of up to a million rows) with no error. Queries without a row limit were right.
+- `scan_polars` works with Polars 1.25 and newer. It passed `register_io_source` two arguments that only Polars 2 knows, and raised
+  `TypeError` on 1.x. Older versions, which get `.slice()` over such a source wrong themselves, are refused with a clear message.
 - The price-level block reader now refuses blocks that set a header flag bit it does not know (bits 20-31 are reserved,
   and bit 17 is accepted only where the caller rebuilds snapshots), so a block kind added later can never be misread as an old one.
 - The price-level block reader fills its lookup tables under a lock. Two threads that decoded the first blocks of a process at the same

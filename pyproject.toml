@@ -15,7 +15,7 @@ classifiers = ["License :: OSI Approved :: MIT License", "Programming Language :
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.0", "polars>=1.0"]
-polars = ["polars>=1.0"]
+polars = ["polars>=1.25"]
 reference = ["sortedcontainers>=2.4"]
 itch = ["pcodec>=1.0"]
 test = ["pytest>=7", "pandas>=2.0", "polars>=1.0", "pcodec>=1.0"]

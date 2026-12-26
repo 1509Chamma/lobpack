@@ -82,6 +82,27 @@ def test_frames_roundtrip():
         pass
 
 
+def test_scan_polars_matches_polars():
+    """a lazy query over a file gives what the same query gives over the table itself: column choice, filters and row limits"""
+    import os, tempfile, numpy as np, pytest, lobpack
+    pl = pytest.importorskip('polars', minversion='1.25'); c = pl.col
+    rng = np.random.default_rng(3); n = 1000; msg = np.repeat(np.arange(200), 5); t = 1_700_000_000_000_000_000 + msg * 10_000_000_000
+    levels = dict(ts_recv=t, ts_exch=t - 7000, msg=msg, side=np.tile(np.array([1, 1, -1, -1, -1], np.int8), 200),
+                  price=np.round(100 + np.tile([0.0, -0.01, 0.02, 0.03, 0.05], 200), 2), size=np.round(rng.uniform(0, 5, n), 4), note=rng.integers(0, 9, n))
+    other = dict(price=rng.normal(size=n), size=rng.integers(0, 9, n), note=np.arange(n), side=np.tile([1, -1], n // 2))
+    queries = [lambda q: q, lambda q: q.select('size', 'price'), lambda q: q.select('note'), lambda q: q.filter(c('side') == 1).select('price'),
+               lambda q: q.head(5), lambda q: q.head(0), lambda q: q.head(2 * n), lambda q: q.head(100).select('price'), lambda q: q.slice(300, 10), lambda q: q.tail(3),
+               lambda q: q.filter(c('side') == 1).head(7), lambda q: q.head(100).filter(c('side') == 1), lambda q: q.head(10).select(c('note').sum()),
+               lambda q: q.filter(c('note') < 0), lambda q: q.group_by('side').agg(c('note').sum()).sort('side')]
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, 'a.lobpack')
+        for table in (levels, other):
+            df = pl.DataFrame(table); lobpack.write(df, path)
+            for i, query in enumerate(queries):
+                got = query(lobpack.scan_polars(path)).collect(); want = query(df.lazy()).collect()
+                assert got.equals(want) and got.schema == want.schema, 'query %d' % i
+
+
 def test_itch_layout_experimental():
     """the experimental per-order codec: 3,000 synthetic ITCH-style events (tests/make_samples.py) round-trip exactly, and damage is caught"""
     import os, numpy as np, lobpack

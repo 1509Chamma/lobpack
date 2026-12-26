@@ -70,7 +70,7 @@ lf = lobpack.scan_polars("book.lobpack")     # a LazyFrame: only the columns a q
 bids = lf.filter(pl.col("side") == 1).select("price", "size").collect()
 ```
 
-`scan_polars` uses Polars' IO plugin interface, which Polars itself marks as unstable, so it is experimental in lobpack too.
+`scan_polars` uses Polars' IO plugin interface, which Polars itself marks as unstable, so it is experimental in lobpack too. It needs Polars 1.25 or newer.
 
 ## Tables that are not order books
 
