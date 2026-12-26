@@ -1,6 +1,7 @@
 """Order book format, COPY profile, second layout (prototype). Exact. Prices are integer ticks, sizes integers; inside a message bids best-first, then asks best-first."""
 import ctypes as ct, numpy as np, zstandard as zs, struct, os
 from concurrent.futures import ThreadPoolExecutor
+from . import block_times
 # Choosing the slower coding options of each block in write(). Measured on the eight development hours: price references in
 # bench/results/r88_block_refs.txt, the 'size before' kind in the per-block encoding study it cites (bench/results/r86_encoding_choice.txt).
 FEATURE_GAIN=0.97         # a slower feature (the 'size before' kind, price references) is kept in a block only if it makes it more than 3% smaller
@@ -15,7 +16,9 @@ REFS_TRY_BELOW=0.995      # prefix size ratio with / without price references be
                           # blocks the prefix ratio was at most 0.015 above the whole block's, and the hours that need them sit at 0.93-0.97
 REFS_PER_BLOCK='auto'     # write(refs=REFS_PER_BLOCK): choose price references per block (opt-in, size over speed)
 BLOCK_FLAGS_AT=4+6*8+4      # offset of the u32 flags in a block header: "OBB6", six i64 fields, the stream count (docs/SPEC.md section 3)
+REFS_USED_FLAG=1<<16        # block flag: some prices refer to one seen shortly before
 SNAPSHOT_CHANGES=1<<17      # block flag: the block stores changes between snapshots (docs/SPEC.md section 3b)
+STORED,HUFFMAN,ONE_VALUE=0,2,3      # how a stream of a block is stored: as it is, Huffman coded, or as the one byte it repeats
 def _lib():
     from . import _cpu      # on x86-64 the baseline or the x86-64-v3 copy, whichever this processor runs (see _cpu.py)
     lib=_cpu.load(os.path.dirname(os.path.abspath(__file__)),'_libobf6')
@@ -26,36 +29,73 @@ p_=lambda x:x.ctypes.data_as(ct.c_void_p);l_=ct.c_int64
 NAMES=['nb','nb_x','na','na_x','gap_high','delay_high','time_escapes','time_record','pos_first','pos','size_sym','dollar_corr','samedollar_corr','escapes','dictionary','samedollar_row','ref_bin','bits_first','bits_pos','bits_size','bits_ref']
 def _c1(v): v=np.ascontiguousarray(v,np.uint64);s=np.zeros(len(v),np.uint8);b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc1(p_(v),l_(len(v)),p_(s),p_(b));return [s.tobytes(),b[:n].tobytes()]
 def _c3(v): v=np.ascontiguousarray(v,np.uint64);a,c,s=(np.zeros(len(v),np.uint8) for _ in range(3));b=np.zeros(len(v)*9+64,np.uint8);n=L.cenc3(p_(v),l_(len(v)),p_(a),p_(c),p_(s),p_(b));return [a.tobytes(),c.tobytes(),s.tobytes(),b[:n].tobytes()]
-def _smallest_shift(gaps):
-    """The smallest shift that leaves a high part of at most 32 bits, the size of an escape in a block. It is 0 unless a gap is longer than 71 minutes (2**32 microseconds)."""
-    return min(20, max(0, int(gaps.max()).bit_length() - 32))
-def _shift(v,smallest=0):
-    best=None
-    for sh in range(smallest,21):
-        hi=v>>sh;c=np.bincount(np.minimum(hi,255),minlength=256);pr=c[c>0]/len(v);bits=len(v)*(sh-float((pr*np.log2(pr)).sum()))+40*int((hi>=255).sum())
-        if best is None or bits<best[0]-1e-9: best=(bits,sh)
-    return best
-def encode_block(T,ex,nb,na,P,q,level=19,digits=None,refs=False,slot=False,step=None):
-    TM=12 if digits else 4
-    M,n=len(T),len(P);nb=np.ascontiguousarray(nb,np.uint32);na=np.ascontiguousarray(na,np.uint32);S=[np.zeros(2*n+600,np.uint8) for _ in range(9)];ls=(l_*9)();Bt=[np.zeros(n*9+64,np.uint8) for _ in range(4)];lb=(l_*4)();P=np.ascontiguousarray(P,np.int64);q=np.ascontiguousarray(q,np.int64)
-    used=L.enc6(TM,int(bool(refs))|(2 if slot else 0)|(4 if slot=='undo' else 0),l_(M),p_(nb),p_(na),p_(P),p_(q),(ct.c_void_p*9)(*[x.ctypes.data for x in S]),ls,(ct.c_void_p*4)(*[x.ctypes.data for x in Bt]),lb)
-    if used<0: raise MemoryError('lobpack: out of memory while encoding a block')
-    us=T//1000;ns=T-us*1000;scale=1000 if not (us%1000).any() and not (ex%1000).any() else 1
-    drv=np.diff(us,prepend=us[0])//scale;bd=int(drv[1:].min()) if M>1 else 0;drv[0]=bd;lat=(us-ex)//scale;bl=int(lat.min());g=drv-bd;l=lat-bl
-    if (g>>20).max()>=2**32 or (l>>20).max()>=2**32: raise ValueError('time gaps too large')
-    (_,sg),(cl,sl)=_shift(g,_smallest_shift(g)),_shift(l,_smallest_shift(l));tflag=0
-    if step is not False and M>1:      # the exchange time by its own step from the previous message (first message: its distance from the receive time), if that is cheaper
-        eu=1000 if not (ex%1000).any() else 1;stp=np.diff(ex)//eu;bs=int(stp.min());l2=np.r_[0,stp-bs];d0=int(us[0]-ex[0]);l2[0]=(d0<<1)^(d0>>63);c2,s2=_shift(l2,_smallest_shift(l2))
-        if (l2>>20).max()<2**32 and abs(d0)<2**50 and (step or c2<cl): l,bl,sl,tflag=l2,bs,s2,(1<<18)|((1<<19) if eu==1000 else 0)
-    gh,lh=g>>sg,l>>sl;eg,el=np.flatnonzero(gh>=255),np.flatnonzero(lh>=255);o=np.argsort(np.r_[eg*2,el*2+1],kind='stable')
-    rec=np.ascontiguousarray(ns|((g&((1<<sg)-1))<<10)|((l&((1<<sl)-1))<<(10+sg)),np.uint64);rb=np.zeros(M*8+64,np.uint8);rn=L.packw(p_(rec),l_(M),10+sg+sl,p_(rb))
-    parts=_c1(nb)+_c1(na)+[np.minimum(gh,255).astype(np.uint8).tobytes(),np.minimum(lh,255).astype(np.uint8).tobytes(),np.r_[gh[eg],lh[el]][o].astype('<u4').tobytes(),rb[:rn].tobytes()]+[x[:k].tobytes() for x,k in zip(S,ls)]+[x[:k].tobytes() for x,k in zip(Bt,lb)]
-    out=[]
-    for x in parts:
-        src=np.frombuffer(x,np.uint8);dst=np.zeros(len(x)*2+700,np.uint8);k=L.huf_enc(p_(src),l_(len(x)),p_(dst)) if len(x) else 0
-        out.append((3,bytes(dst[:1]),len(x)) if k==-1 else (2,dst[:k].tobytes(),len(x)) if 0<k<len(x) else (0,x,len(x)))
-    h=struct.pack('<4sqqqqqqII',b'OBB6',M,n,int(us[0]),bd,bl,scale,len(out),sg|(sl<<8)|((1<<16) if used else 0)|tflag)+b''.join(struct.pack('<BII',f,len(y),r) for f,y,r in out)
-    return h+b''.join(y for _,y,_ in out),{k:len(out[i][1]) for i,k in enumerate(NAMES)}
+def encode_block(recv_ns, exch_us, n_bids, n_asks, price, size, level=19, digits=None, refs=False, slot=False, step=None):
+    """Encode some messages as one block, which can be read without the others (docs/SPEC.md section 3).
+
+    Parameters
+    ----------
+    recv_ns, exch_us, n_bids, n_asks : array of int, one per message
+    price, size : array of int, one per row
+        The rows of each message, bids best first, then asks best first.
+    level : int
+        Not used any more; kept for older callers.
+    digits : int, optional
+        Given if the sizes were rounded to so many digits, which changes how the C encoder models them.
+    refs : bool
+        Let a price refer to one seen shortly before.
+    slot : {False, True, 'undo'}
+        How a size may refer to the one stored last at its price.
+    step : bool, optional
+        See ``steps`` in `lobpack.block_times.encode`.
+
+    Returns
+    -------
+    block : bytes
+    sizes : dict
+        The bytes each stream takes, by the names in ``NAMES``.
+    """
+    row_streams, refs_used = _encode_rows(n_bids, n_asks, price, size, digits, refs, slot)
+    times = block_times.encode(recv_ns, exch_us, step)
+    streams = [*_c1(n_bids), *_c1(n_asks), times.gap_high, times.delay_high, times.escapes, _pack_bits(times.low_bits, times.low_bits_width), *row_streams]
+    stored = [_compress_stream(raw) for raw in streams]
+    header = struct.pack('<4sqqqqqqII', b'OBB6', len(recv_ns), len(price), times.first_us, times.smallest_gap, times.smallest_delay, times.unit,
+                         len(stored), times.flags | (REFS_USED_FLAG if refs_used else 0))
+    stream_heads = b''.join(struct.pack('<BII', coding, len(data), len(raw)) for (coding, data), raw in zip(stored, streams))
+    return header + stream_heads + b''.join(data for _, data in stored), {name: len(data) for name, (_, data) in zip(NAMES, stored)}
+
+
+def _encode_rows(n_bids, n_asks, price, size, digits, refs, slot):
+    """The 13 streams that hold the prices and sizes, from the C encoder, and whether it used price references."""
+    n = len(price)
+    per_message = [np.ascontiguousarray(x, np.uint32) for x in (n_bids, n_asks)]
+    per_row = [np.ascontiguousarray(x, np.int64) for x in (price, size)]
+    symbols = [np.zeros(2 * n + 600, np.uint8) for _ in range(9)]
+    bits = [np.zeros(9 * n + 64, np.uint8) for _ in range(4)]
+    symbol_lengths, bit_lengths = (l_ * 9)(), (l_ * 4)()
+    options = (1 if refs else 0) | (2 if slot else 0) | (4 if slot == 'undo' else 0)
+    pointers = lambda buffers: (ct.c_void_p * len(buffers))(*[x.ctypes.data for x in buffers])
+    refs_used = L.enc6(12 if digits else 4, options, l_(len(n_bids)), *map(p_, per_message), *map(p_, per_row), pointers(symbols), symbol_lengths,
+                       pointers(bits), bit_lengths)
+    if refs_used < 0: raise MemoryError('lobpack: out of memory while encoding a block')
+    return [x[:k].tobytes() for x, k in zip(symbols + bits, [*symbol_lengths, *bit_lengths])], bool(refs_used)
+
+
+def _pack_bits(values, width):
+    """Whole numbers of ``width`` bits each, one after the other without gaps."""
+    packed = np.zeros(8 * len(values) + 64, np.uint8)
+    n = L.packw(p_(np.ascontiguousarray(values, np.uint64)), l_(len(values)), width, p_(packed))
+    return packed[:n].tobytes()
+
+
+def _compress_stream(raw):
+    """A stream as it is stored: (coding, bytes). It is stored as it is if Huffman coding does not make it smaller."""
+    if not raw: return STORED, raw
+    out = np.zeros(2 * len(raw) + 700, np.uint8)
+    n = L.huf_enc(p_(np.frombuffer(raw, np.uint8)), l_(len(raw)), p_(out))
+    if n == -1: return ONE_VALUE, bytes(out[:1])
+    return (HUFFMAN, out[:n].tobytes()) if 0 < n < len(raw) else (STORED, raw)
+
+
 def round_sizes(q,d):
     q=np.asarray(q,np.int64);e=np.maximum(np.floor(np.log10(np.maximum(q,1))).astype(int)-d+1,0);u=10**e;return np.where(q>0,(q+u//2)//u*u,0)
 class _Done:

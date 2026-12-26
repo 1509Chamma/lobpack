@@ -160,7 +160,7 @@ def _enc(v):
         u=v+np.uint64(1);b=_bitlen(u);nraw=np.maximum(b-2,0);sub=np.where(b>=2,(u>>nraw.astype(np.uint64))&np.uint64(3),u-(np.uint64(1)<<b.astype(np.uint64))).astype(np.int64)
         bits,tot=_putbits(u&((np.uint64(1)<<nraw.astype(np.uint64))-np.uint64(1)),nraw);c=b'\2'+_hb((4*b+sub).astype(np.uint8).tobytes())+struct.pack('<Q',tot)+bits[:(tot+7)//8]
         if len(c)<len(a): a=c
-    s=obf6._shift(v.astype(np.int64))[1] if int(v.max())<2**62 else 20;hi=v>>np.uint64(s);rb=np.zeros(n*8+64,np.uint8);rn=L.packw(p_(np.ascontiguousarray(v&np.uint64((1<<s)-1))),l_(n),s,p_(rb))
+    s=obf6.block_times.cheapest_split(v.astype(np.int64)).low_bits if int(v.max())<2**62 else 20;hi=v>>np.uint64(s);rb=np.zeros(n*8+64,np.uint8);rn=L.packw(p_(np.ascontiguousarray(v&np.uint64((1<<s)-1))),l_(n),s,p_(rb))
     b=b'\1'+struct.pack('<BI',s,rn)+_hb(np.minimum(hi,255).astype(np.uint8).tobytes())+_hb(_var(hi[hi>=255].tolist()))+rb[:rn].tobytes()
     return struct.pack('<I',n)+(a if len(a)<=len(b) else b)
 def _dec(b,o):

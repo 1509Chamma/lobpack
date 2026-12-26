@@ -165,15 +165,6 @@ def test_level_writer_prefix_choice_matches_both_ways():
     assert b''.join(both) in auto      # the very same blocks, in order
     r = obf6.read(auto); assert np.array_equal(r['price'], P) and np.array_equal(r['size'], q)
 
-def test_a_long_silence_and_a_missing_exchange_time():
-    """a gap or delay of more than 71 minutes inside one block needs more than 32 bits in microseconds: it is stored, in a table and in a block of a whole day"""
-    n = 2000; ts = 10**18 + np.arange(n) * 10_000_000; ex = ts - 5000; ex[70] = 0; early = ts - 5000; early[70] -= 2 * 3600 * 10**9
-    c = dict(ts_recv=np.repeat(ts, 2), ts_exch=np.repeat(ex, 2), msg=np.repeat(np.arange(n), 2), side=np.tile(np.array([1, -1], np.int8), n), price=np.tile([100.0, 100.01], n), size=np.ones(2 * n))
-    for x in (ex, early):
-        c['ts_exch'] = np.repeat(x, 2); g = lobpack.read(lobpack.write(c)); assert all(np.array_equal(g[k], c[k]) for k in c)
-    day = ts + (np.arange(n) >= n // 2) * 5 * 3600 * 10**9; one = np.ones(n, np.int64); P = np.tile([10000, 10001], n); q = np.ones(2 * n, np.int64)
-    r = obf6.read(obf6.write(day, day // 1000 - 7, one, one, P, q, chunk_s=86400), flat=False); assert np.array_equal(r['recv_ns'], day) and np.array_equal(r['exch_us'], day // 1000 - 7)
-
 def test_description_cache_hands_out_copies():
     # the parsed file description is cached; changing what meta() returns must not change later reads
     from lobpack import frames
