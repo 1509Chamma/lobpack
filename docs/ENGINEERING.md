@@ -103,7 +103,7 @@ A change is done when:
 ## Style
 
 How code is written, with examples and the vocabulary for names, is set out in [Code style](CODE_STYLE.md) and checked by
-`ruff check` and `ruff format --check`. `pyproject.toml` lists the older files that do not follow it yet. That list may only get
+`ruff check` and `ruff format --check`. `ruff.toml` lists the older files that do not follow it yet. That list may only get
 shorter: whoever rewrites a file takes it off, and a new file never goes on it. Two points belong here:
 
 - **C.** C is C11 and builds with GCC, Clang and MSVC: builtins, 128-bit arithmetic, attributes and exported symbols go through

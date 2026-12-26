@@ -1,1 +1,1 @@
-"""Experimental codecs: working and tested, but their file layout may change between versions."""
+"""Experimental codecs: they work and are tested, but their file layout may change."""

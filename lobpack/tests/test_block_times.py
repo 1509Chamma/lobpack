@@ -1,4 +1,4 @@
-"""The times of a price-level block: long silences, missing exchange times and the choice of low bits."""
+"""The times of a block: long silences, missing exchange times, choice of low bits."""
 
 import numpy as np
 import pytest
@@ -36,11 +36,17 @@ def assert_comes_back(table):
 
 
 def times_after_one_block(recv_ns, exch_us):
-    """Write all messages into one block, whatever time they span, and read their times back."""
+    """Write all messages into one block, however long, and read their times back."""
     n = len(recv_ns)
     one_each = np.ones(n, np.int64)
     file = obf6.write(
-        recv_ns, exch_us, one_each, one_each, np.tile([10000, 10001], n), np.ones(2 * n, np.int64), chunk_s=10**6
+        recv_ns,
+        exch_us,
+        one_each,
+        one_each,
+        np.tile([10000, 10001], n),
+        np.ones(2 * n, np.int64),
+        chunk_s=10**6,
     )
     back = obf6.read(file, flat=False)
     return back['recv_ns'], back['exch_us']
@@ -58,7 +64,9 @@ def test_an_exchange_time_two_hours_early(recv_ns):
     assert_comes_back(level_table(recv_ns, exch_ns))
 
 
-@pytest.mark.parametrize('silence', [HOUR, 71 * HOUR // 60, 72 * HOUR // 60, 5 * HOUR, 48 * HOUR])
+@pytest.mark.parametrize(
+    'silence', [HOUR, 71 * HOUR // 60, 72 * HOUR // 60, 5 * HOUR, 48 * HOUR]
+)
 def test_a_silence_inside_a_block(recv_ns, silence):
     recv_ns[MESSAGES // 2 :] += silence
     exch_us = recv_ns // 1000 - 7
@@ -83,4 +91,5 @@ def test_the_split_keeps_every_high_part_inside_an_escape():
 
 def test_noisy_numbers_keep_their_low_bits_apart():
     noise = np.random.default_rng(1).integers(0, 2**14, 5000)
-    assert block_times.cheapest_split(noise).low_bits >= 6  # 14 random bits: at most 8 of them fit into the high byte
+    # 14 random bits, of which at most 8 fit into the high byte
+    assert block_times.cheapest_split(noise).low_bits >= 6

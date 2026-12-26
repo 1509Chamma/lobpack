@@ -1,22 +1,23 @@
 """How a price-level block stores the times of its messages (docs/SPEC.md, section 5).
 
-Every message has a receive time in nanoseconds and an exchange time in microseconds. A block stores two small numbers a
-message instead of the two times:
+Every message has a receive time in nanoseconds and an exchange time in microseconds. A
+block stores two small numbers a message instead of the two times:
 
 gap
     how long after the previous message it was received
 delay
-    how long after its exchange time it was received, or the step of the exchange time from the previous message if that
-    takes less room
+    how long after its exchange time it was received, or the step of the exchange time
+    from the previous message if that takes less room
 
-The smallest gap and the smallest delay of the block are kept in its header and taken off, so both numbers start at 0.
-Each is then split in two:
+The smallest gap and the smallest delay of the block are kept in its header and taken
+off, so both numbers start at 0. Each is then split in two:
 
 low bits
     close to random, so they are stored as they are, next to the nanoseconds
 high part
-    small and often the same, so it gets one byte, which compresses well. The byte 255 (an escape) says that the high
-    part does not fit in a byte and is stored in a list of 32-bit numbers
+    small and often the same, so it gets one byte, which compresses well. The byte 255
+    (an escape) says that the high part does not fit in a byte and is stored in a list
+    of 32-bit numbers
 """
 
 from typing import NamedTuple
@@ -28,13 +29,14 @@ MAX_LOW_BITS = 20  # the most low bits the format allows for one number
 ESCAPE = 255  # the byte that says: this high part is in the list of escapes
 ESCAPE_BITS = 32  # the size of a high part in that list
 ESCAPE_COST = 8 + ESCAPE_BITS  # bits
-MAX_FIRST_DELAY = 2**50  # microseconds; the first delay is stored with its sign, which takes one more bit
+# In microseconds. The first delay is stored with its sign, which takes one more bit.
+MAX_FIRST_DELAY = 2**50
 STEPS_FLAG = 1 << 18  # block flag: exchange times are stored as steps
 STEPS_IN_MILLISECONDS_FLAG = 1 << 19
 
 
 class Split(NamedTuple):
-    """Where to cut a column of numbers into low bits and high part, and the bits it then takes (an estimate)."""
+    """Where to cut numbers into low bits and high part, and the bits that takes."""
 
     low_bits: int
     cost: float
@@ -59,10 +61,14 @@ class Column(NamedTuple):
 
 
 class EncodedTimes(NamedTuple):
-    """The times of a block: the fields for its header, three finished streams and the low bits, which the caller packs.
+    """The times of a block, ready to be stored.
 
-    ``low_bits`` holds one number a message: its nanoseconds, then the low bits of its gap, then those of its delay.
-    ``unit`` is the microseconds in one unit of the gaps and delays, 1 or 1000.
+    These are the fields for its header, three finished streams and the low bits, which
+    the caller packs.
+
+    ``low_bits`` holds one number a message: its nanoseconds, then the low bits of its
+    gap, then those of its delay. ``unit`` is the microseconds in one unit of the gaps
+    and delays, 1 or 1000.
     """
 
     first_us: int
@@ -84,14 +90,15 @@ def _whole_milliseconds(microseconds):
 def _fewest_low_bits(values):
     """The low bits that must be split off so that every high part fits into an escape.
 
-    An escape holds numbers below 2**32, which is 71 minutes in microseconds. After a longer silence some low bits have
-    to go, even if fewer would make the column smaller.
+    An escape holds numbers below 2**32, which is 71 minutes in microseconds. After a
+    longer silence some low bits have to go, even if fewer would make the column
+    smaller.
     """
     return max(0, int(values.max()).bit_length() - ESCAPE_BITS)
 
 
 def _fits(values):
-    """Whether the format can hold these numbers at all: an escape and the most low bits it allows."""
+    """Whether the format can hold these numbers: an escape and the most low bits."""
     return _fewest_low_bits(values) <= MAX_LOW_BITS
 
 
@@ -106,7 +113,10 @@ def _column(values, smallest):
 
 
 def _gaps(recv_us, unit):
-    """The time since the previous message. The first message has none and gets the smallest, which is stored as 0."""
+    """The time since the previous message.
+
+    The first message has none. It gets the smallest gap, which is stored as 0.
+    """
     gaps = np.diff(recv_us, prepend=recv_us[0]) // unit
     smallest = int(gaps[1:].min()) if len(gaps) > 1 else 0
     gaps[0] = smallest
@@ -121,11 +131,11 @@ def _delays(recv_us, exch_us, unit):
 
 
 def _exchange_steps(recv_us, exch_us):
-    """The step of each exchange time from the one before, and the block flags that say so.
+    """The step of each exchange time from the one before, and the flags for them.
 
-    The steps are None if one is too long for the format. The first message has no step. Its place holds its delay
-    instead, which may be negative and is stored as an unsigned number: twice the delay, or for a negative one twice its
-    size less one.
+    The steps are None if one is too long for the format. The first message has no step.
+    Its place holds its delay instead, which may be negative and is stored as an
+    unsigned number: twice the delay, or for a negative one twice its size less one.
     """
     in_milliseconds = _whole_milliseconds(exch_us)
     steps = np.diff(exch_us) // (1000 if in_milliseconds else 1)
@@ -137,7 +147,8 @@ def _exchange_steps(recv_us, exch_us):
     values[0] = 2 * first_delay if first_delay >= 0 else -2 * first_delay - 1
     if not _fits(values):
         return None, 0
-    return _column(values, smallest), STEPS_FLAG | (STEPS_IN_MILLISECONDS_FLAG if in_milliseconds else 0)
+    flags = STEPS_FLAG | (STEPS_IN_MILLISECONDS_FLAG if in_milliseconds else 0)
+    return _column(values, smallest), flags
 
 
 def _high_bytes(high):
@@ -145,7 +156,7 @@ def _high_bytes(high):
 
 
 def _escapes(gap_high, delay_high):
-    """The high parts that do not fit in a byte, message by message, the gap before the delay."""
+    """The high parts that do not fit in a byte: for each message gap, then delay."""
     both = np.column_stack([gap_high, delay_high]).ravel()
     return both[both >= ESCAPE].astype('<u4').tobytes()
 
@@ -153,8 +164,8 @@ def _escapes(gap_high, delay_high):
 def cheapest_split(values, fewest=0):
     """Find the number of low bits, at least ``fewest``, that makes a column smallest.
 
-    The estimate: low bits cost what they are, high parts their entropy (what a good coder needs for them) and escapes
-    their full size.
+    The estimate: low bits cost what they are, high parts their entropy (what a good
+    coder needs for them) and escapes their full size.
     """
     best = None
     for low_bits in range(fewest, MAX_LOW_BITS + 1):
@@ -162,8 +173,10 @@ def cheapest_split(values, fewest=0):
         counts = np.bincount(np.minimum(high, ESCAPE), minlength=ESCAPE + 1)
         share = counts[counts > 0] / len(values)
         entropy = -float((share * np.log2(share)).sum())
-        cost = len(values) * (low_bits + entropy) + ESCAPE_COST * int((high >= ESCAPE).sum())
-        if best is None or cost < best.cost - 1e-9:  # a tie goes to fewer low bits, whatever the rounding
+        n_escapes = int((high >= ESCAPE).sum())
+        cost = len(values) * (low_bits + entropy) + ESCAPE_COST * n_escapes
+        # A tie goes to fewer low bits, whatever the rounding.
+        if best is None or cost < best.cost - 1e-9:
             best = Split(low_bits, cost)
     return best
 
@@ -176,7 +189,8 @@ def encode(recv_ns, exch_us, steps=None):
     recv_ns, exch_us : ndarray of int64, one per message
         Receive times in nanoseconds and exchange times in microseconds.
     steps : bool, optional
-        Store exchange times as steps (True) or as delays (False). By default the smaller of the two.
+        Store exchange times as steps (True) or as delays (False). By default the
+        smaller of the two.
 
     Returns
     -------
@@ -194,8 +208,9 @@ def encode(recv_ns, exch_us, steps=None):
     flags = 0
     if steps is not False and len(recv_us) > 1:
         exchange_steps, steps_flags = _exchange_steps(recv_us, exch_us)
-        if exchange_steps is not None and (steps or exchange_steps.split.cost < delays.split.cost):
-            delays, flags = exchange_steps, steps_flags
+        if exchange_steps is not None:
+            if steps or exchange_steps.split.cost < delays.split.cost:
+                delays, flags = exchange_steps, steps_flags
 
     gap_bits, delay_bits = gaps.split.low_bits, delays.split.low_bits
     nanoseconds = recv_ns - recv_us * 1000
@@ -208,6 +223,8 @@ def encode(recv_ns, exch_us, steps=None):
         gap_high=_high_bytes(gaps.high),
         delay_high=_high_bytes(delays.high),
         escapes=_escapes(gaps.high, delays.high),
-        low_bits=nanoseconds | gaps.low << NANOSECOND_BITS | delays.low << (NANOSECOND_BITS + gap_bits),
+        low_bits=nanoseconds
+        | gaps.low << NANOSECOND_BITS
+        | delays.low << (NANOSECOND_BITS + gap_bits),
         low_bits_width=NANOSECOND_BITS + gap_bits + delay_bits,
     )
