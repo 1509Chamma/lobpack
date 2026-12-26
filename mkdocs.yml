@@ -65,6 +65,7 @@ nav:
       - Results: benchmark-results.md
       - Benchmark your own format: BENCHMARKS.md
   - Format:
+      - Glossary: GLOSSARY.md
       - Specification: SPEC.md
       - Design decisions:
           - decisions/README.md
@@ -85,6 +86,7 @@ nav:
       - Venues: reference/venues.md
       - Build: reference/build.md
       - Benchmarks: reference/benchmarks.md
+      - "Inside the format: times": reference/block-times.md
   - Contributing:
       - contributing.md
       - Engineering rules: ENGINEERING.md

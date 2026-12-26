@@ -10,6 +10,7 @@ benchmark is available straight from `import lobpack`; the benchmark is `import 
 | [Venues](venues.md) | `register`, `LevelFeed`, `OrderFeed` and the message classes: teaching lobpack a new feed |
 | [Build](build.md) | `cpu_features`: which copy of the C core this process runs |
 | [Benchmarks](benchmarks.md) | `lobpack.benchmarks`: `Format`, `run`, `scoreboard`, `BenchmarkConfig` and the datasets: measuring any format |
+| [Inside the format: times](block-times.md) | `lobpack.block_times`: how a block stores the times of its messages, for people who work on the format |
 
 The command line is described in the [user guide](../user-guide/recordings.md#on-the-command-line) and by `lobpack --help`.
 

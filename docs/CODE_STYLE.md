@@ -75,10 +75,24 @@ meet the parts before the functions that use them.
 
 ## Docstrings and comments
 
-- Everything public has a docstring in the NumPy style (summary, then Parameters, Returns, Raises and, where it helps, Examples): the
-  documentation site is built from them. A private helper gets a line if its name does not say it all.
+The documentation site is built from the docstrings, so **a docstring is a page of the documentation**. Write it for someone who sees only
+that page and has never opened the file.
+
+- **It stands on its own.** It says what its terms mean, even if the top of the module does so too. A term that comes back in several
+  modules also goes into the [glossary](GLOSSARY.md).
+- **It is complete.** The NumPy style: one sentence that says what the thing does, then what the reader needs to know, then every
+  parameter, attribute and result with its type, its meaning and its unit, and what is raised when.
+- **It shows an example** with real numbers wherever the words alone could be misread. Examples run as tests, so they cannot go stale.
+- A private helper needs a line, not a page. It does not appear on the site.
 - A comment says why. If it has to say what, look for a better name first.
-- Plain English and short sentences. Explain a term of the format where it first appears.
+- Plain English and short sentences.
+
+A test for a docstring: could a reader use the function, or write it again in another language, from this text alone?
+
+| | |
+|---|---|
+| Too little | Where to cut numbers into low bits and high part, and the bits that takes. |
+| Enough | Where to cut a column of numbers into low bits and high parts. The low bits of a number are its last binary digits, which are stored as they are. The high part is the rest, which is stored in one byte and compresses well. With 4 low bits, 1300 has the high part 81 and the low bits 4. |
 
 ## Tests
 
@@ -101,14 +115,16 @@ are in [Engineering rules](ENGINEERING.md#style).
 | `E501` | at most 88 characters a line |
 | `N`, `E741` | names in the usual Python form, no `l`, `O` or `I` |
 | `C901` | no function with more than 10 branches |
-| `D1` | a docstring on everything public (not in tests) |
+| `D` | a docstring in the NumPy style on everything public (not in tests) |
 | `I` | imports in order |
 | `F`, `E9` | unused and undefined names, syntax errors |
+
+`lobpack/tests/test_examples.py` runs the examples in the docstrings.
 
 Older files do not pass yet. They are listed in `ruff.toml`, and **the list may only get shorter**: a pull request that rewrites a
 file takes it off, and a new file never goes on it.
 
-The checker cannot tell a good name from a bad one. That is what the review is for.
+The checker cannot tell a good name from a bad one, or a clear docstring from a vague one. That is what the review is for.
 
 ## Where the rules come from
 
@@ -120,7 +136,8 @@ We compared the guides and settings of projects whose users are also ours (Decem
 | A few fixed short forms | [Lawrie and others (2006)](https://www.cs.kent.edu/~jmaletic/cs63902/Papers/Lawrie07.pdf): words are understood best, but well-known abbreviations often do as well and are easier to remember |
 | 88 characters in Python | NumPy, pandas, Polars, scikit-learn and PyArrow all use 88. Zarr uses 100 |
 | 120 characters in C | [DuckDB](https://github.com/duckdb/duckdb/blob/main/CONTRIBUTING.md) |
-| NumPy docstrings | Polars, xarray and Astropy check for the same style |
+| NumPy docstrings, complete and with examples | Polars, xarray and Astropy check for the same style. The [NumPy](https://numpydoc.readthedocs.io/en/latest/format.html) and [pandas](https://pandas.pydata.org/docs/development/contributing_docstring.html) guides say what belongs in each part, and pandas calls the examples one of the most important |
+| A glossary | [Parquet](https://github.com/apache/parquet-format#glossary) and [Arrow](https://arrow.apache.org/docs/format/Glossary.html) each keep one for their format |
 | Named constants, early returns, no commented-out code | DuckDB |
 | `const`, assertions, positive names, code before comments | [Zstandard](https://github.com/facebook/zstd/blob/dev/CONTRIBUTING.md) |
 | At most 10 branches | McCabe's limit from 1976. The weakest rule here: none of the projects above enforces it. Harder control flow does go with [longer reading times](https://arxiv.org/abs/2007.12520), but that was shown for another measure, which `ruff` does not have. We keep the limit as an alarm, because our old functions went far beyond it |
